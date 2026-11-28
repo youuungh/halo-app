@@ -62,7 +62,7 @@ data class CustomSnackbarVisuals(
     val onSecondaryAction: (() -> Unit)? = null  // host가 호출 후 dismiss
 ) : SnackbarVisuals
 
-/** 앱 기본 스낵바 자리, 바텀바 · 키보드 위로 */
+/** 앱 기본 스낵바 자리, 바텀바·키보드 위로 */
 @Composable
 fun DefaultSnackbarHost(
     hostState: SnackbarHostState,

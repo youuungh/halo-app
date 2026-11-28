@@ -261,7 +261,10 @@ internal fun EditProfileScreenContent(
 
                 val isSaveEnabled = state.hasChanges && !state.isSaving
                 GlassActionButton(
-                    onClick = { onIntent(EditProfileIntent.SaveProfile) },
+                    onClick = {
+                        focusManager.clearFocus()
+                        onIntent(EditProfileIntent.SaveProfile)
+                    },
                     modifier = Modifier.align(Alignment.CenterEnd),
                     hazeState = hazeState,
                     enabled = isSaveEnabled

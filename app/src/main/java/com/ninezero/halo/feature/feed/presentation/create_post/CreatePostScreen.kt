@@ -534,7 +534,7 @@ internal fun CreatePostScreenContent(
     )
 }
 
-/** 상단 바: 닫기 · 제목 · 임시 저장 · 게시 */
+/** 상단 바: 닫기·제목·임시 저장·게시 */
 @Composable
 private fun CreatePostHeader(
     state: CreatePostState,
@@ -628,7 +628,7 @@ private fun CreatePostHeader(
     }
 }
 
-/** 글 지우기 · 임시 저장 · 나가기 확인 */
+/** 글 지우기·임시 저장·나가기 확인 */
 @Composable
 private fun CreatePostDialogs(
     isEditMode: Boolean,
@@ -719,7 +719,7 @@ private fun CreatePostDialogs(
     }
 }
 
-/** 임시 저장 · 태그 · 설정 시트 */
+/** 임시 저장·태그·설정 시트 */
 @Composable
 private fun CreatePostSheets(
     state: CreatePostState,

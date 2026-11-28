@@ -74,6 +74,16 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeFormatterBuilder
 
+// 외부 배송 API 시각
+private val trackingLocalFormatter: DateTimeFormatter = DateTimeFormatterBuilder()
+    .append(DateTimeFormatter.ISO_LOCAL_DATE)
+    .optionalStart().appendLiteral('T').optionalEnd()
+    .optionalStart().appendLiteral(' ').optionalEnd()
+    .append(DateTimeFormatter.ISO_LOCAL_TIME)
+    .toFormatter()
+
+private val trackingDisplayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MM.dd HH:mm")
+
 /** 배송 조회 시트 */
 @Composable
 fun ShippingTrackingBottomSheet(
@@ -160,7 +170,7 @@ private fun ShippingTrackingContent(
         ) {
             Spacer(modifier = Modifier.height(headerHeight + 16.dp))
 
-            // 지금 상태 크게, 아래에 마지막 위치 · 시각
+            // 지금 상태 크게, 아래에 마지막 위치·시각
             val currentStatus = shippingStatus?.shippingStatus ?: group?.shippingStatus ?: ShippingStatus.PREPARING
             val latest = progresses.firstOrNull()
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -190,7 +200,7 @@ private fun ShippingTrackingContent(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 택배사 · 운송장
+            // 택배사·운송장
             if (resolvedCarrier != null && resolvedTrackingNumber != null) {
                 TrackingNumberRow(
                     carrier = resolvedCarrier,
@@ -263,7 +273,6 @@ private fun ShippingTrackingContent(
     }
 }
 
-/** 택배사 · 운송장 한 줄, 오른쪽 복사 */
 @Composable
 private fun TrackingNumberRow(
     carrier: String,
@@ -425,16 +434,6 @@ private fun TrackingProgressItemSkeleton() {
         )
     }
 }
-
-// 외부 배송 API 시각
-private val trackingLocalFormatter: DateTimeFormatter = DateTimeFormatterBuilder()
-    .append(DateTimeFormatter.ISO_LOCAL_DATE)
-    .optionalStart().appendLiteral('T').optionalEnd()
-    .optionalStart().appendLiteral(' ').optionalEnd()
-    .append(DateTimeFormatter.ISO_LOCAL_TIME)
-    .toFormatter()
-
-private val trackingDisplayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MM.dd HH:mm")
 
 private fun String.toTrackingDateTime(): LocalDateTime? {
     val text = trim()

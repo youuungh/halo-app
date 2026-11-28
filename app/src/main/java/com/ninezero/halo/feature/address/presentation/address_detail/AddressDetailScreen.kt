@@ -324,7 +324,7 @@ internal fun AddressDetailScreenContent(
     }
 }
 
-/** 위치 아이콘 + 주소 · 우편번호, 오른쪽 '변경' */
+/** 위치 아이콘 + 주소·우편번호, 오른쪽 '변경' */
 @Composable
 private fun AddressRow(
     address: String,

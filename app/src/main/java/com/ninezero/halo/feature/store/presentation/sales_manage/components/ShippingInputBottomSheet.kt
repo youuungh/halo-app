@@ -164,7 +164,6 @@ private fun ShippingInputContent(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(20.dp))
                                     .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                                    // 안 고른 칩은 입력칸 · 등급 칩과 같은 0.5 테두리
                                     .border(
                                         width = 0.5.dp,
                                         color = if (isSelected) Color.Transparent

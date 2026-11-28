@@ -39,12 +39,14 @@ import com.ninezero.halo.core.deeplink.DeepLinks
 import com.ninezero.halo.core.ui.components.overlay.GlobalCenterToastHost
 import com.ninezero.halo.core.ui.components.snackbar.LocalSnackbarRelay
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarRelay
+import com.ninezero.halo.core.ui.components.viewer.LocalViewerContentLayer
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.feature.feed.presentation.report.ReportHost
 import com.ninezero.halo.feature.notification.domain.model.NotificationDestination
 import com.ninezero.halo.feature.notification.domain.model.resolveNotificationDestination
 import com.ninezero.halo.feature.notification.fcm.FcmNotificationHelper
 import com.ninezero.halo.navigation.HaloNavGraph
+import com.ninezero.halo.navigation.rememberViewerContentLayer
 import com.ninezero.halo.navigation.Screen
 import com.ninezero.halo.navigation.navigateUnlessOnTop
 import dagger.hilt.android.AndroidEntryPoint
@@ -170,7 +172,8 @@ class MainActivity : ComponentActivity() {
                         // 전역 overscroll 제거
                         CompositionLocalProvider(
                             LocalOverscrollFactory provides null,
-                            LocalSnackbarRelay provides remember { SnackbarRelay() }
+                            LocalSnackbarRelay provides remember { SnackbarRelay() },
+                            LocalViewerContentLayer provides rememberViewerContentLayer(controller)
                         ) {
                             // 신고는 전역 호스트
                             ReportHost {

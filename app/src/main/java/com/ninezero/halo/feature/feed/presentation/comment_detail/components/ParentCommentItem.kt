@@ -272,7 +272,7 @@ fun ParentCommentItem(
                 linePadStart = horizontalPadding + (avatarSize - lineWidth) / 2,
                 lineWidth = lineWidth,
                 lineColor = lineColor,
-                onMediaClick = { index -> onMediaClick(comment.mediaAttachments.toViewerItems(), index) },
+                onMediaClick = { index -> onMediaClick(comment.toViewerItems(), index) },
                 isVideoPlaying = isVideoPlaying
             )
             // 좋아요·답글 버튼

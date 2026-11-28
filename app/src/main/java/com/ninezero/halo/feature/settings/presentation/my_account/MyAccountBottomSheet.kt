@@ -79,6 +79,8 @@ import kotlinx.coroutines.launch
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
 
+private val CreatorRowShape = RoundedCornerShape(14.dp)
+
 @Composable
 fun MyAccountBottomSheet(
     onDismiss: () -> Unit,
@@ -112,7 +114,7 @@ fun MyAccountBottomSheet(
             onDismiss()
         },
         sheetState = sheetState,
-        showDragHandle = false  // 헤더 안에 있음
+        showDragHandle = false
     ) {
         // 하위 페이지 back은 Root 복귀
         BackHandler(enabled = state.page != MyAccountPage.ROOT) {
@@ -392,8 +394,6 @@ private fun SocialProviderIcon(provider: String) {
         )
     }
 }
-
-private val CreatorRowShape = RoundedCornerShape(14.dp)
 
 /** 크리에이터 한 줄, 신청 상태는 테두리 알약 */
 @Composable

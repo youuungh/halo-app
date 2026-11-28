@@ -141,7 +141,7 @@ fun ProductInfoSection(
             )
         }
 
-        // 멤버십 · 품절임박 태그는 이름 위 한 줄
+        // 멤버십·품절임박 태그는 이름 위 한 줄
         val isMembershipOnly = product.requiredTier != SubscriptionPlanTier.FREE
         val isLowStock = product.stock in 1..10
         if (isMembershipOnly || isLowStock) {

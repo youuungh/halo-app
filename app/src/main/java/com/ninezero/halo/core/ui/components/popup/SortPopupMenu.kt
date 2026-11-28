@@ -30,7 +30,7 @@ import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import dev.chrisbanes.haze.HazeState
 
-/** 정렬 기준 글자 + 펼침 메뉴 */
+/** 정렬 팝업 메뉴 */
 @Composable
 fun <T> SortPopupMenu(
     hazeState: HazeState?,

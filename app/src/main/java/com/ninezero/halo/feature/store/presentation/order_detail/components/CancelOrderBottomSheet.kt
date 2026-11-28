@@ -95,7 +95,7 @@ fun CancelOrderBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         modifier = modifier.windowInsetsPadding(WindowInsets.statusBars),
-        showDragHandle = false,  // 헤더 안에 있음
+        showDragHandle = false,
         dismissEnabled = !isCancelling
     ) {
         CancelOrderContent(
@@ -217,7 +217,7 @@ private fun CancelOrderContent(
                         maxLength = CANCEL_REASON_MAX_LENGTH,
                         showCounter = true,
                         modifier = Modifier.fillMaxWidth(),
-                        bringIntoViewReserve = bottomBarHeight  // 밑변 · 글자 수까지 하단 바 위로
+                        bringIntoViewReserve = bottomBarHeight
                     )
                 }
             }
@@ -328,7 +328,7 @@ private fun CancelSectionLabel(text: String) {
     )
 }
 
-/** 취소할 상품 한 줄: 사진 · 크리에이터 · 상품 수 · 이름 */
+/** 취소할 상품 한 줄: 사진·크리에이터·상품 수·이름 */
 @Composable
 private fun CancelTargetRow(
     imageUrl: String?,

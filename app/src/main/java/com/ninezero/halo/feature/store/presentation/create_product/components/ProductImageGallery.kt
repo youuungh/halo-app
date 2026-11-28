@@ -38,6 +38,8 @@ import com.ninezero.halo.core.ui.components.input.inputBorder
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 
+private val ImageTileSize = 88.dp
+
 @Composable
 fun ProductImageGallery(
     existingImageUrls: List<String>,
@@ -167,8 +169,6 @@ private fun ImageThumbnail(
         }
     }
 }
-
-private val ImageTileSize = 88.dp
 
 @HaloLightDarkPreview
 @Composable

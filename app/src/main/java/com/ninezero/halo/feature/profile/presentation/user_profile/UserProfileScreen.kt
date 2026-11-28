@@ -21,6 +21,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import coil3.SingletonImageLoader
@@ -399,7 +403,13 @@ internal fun UserProfileScreenContent(
     // 알림 벨
     if (state.showNotifyFollowDialog && state.profile != null) {
         ConfirmDialog(
-            title = "알림을 받아보려면\n${state.profile.displayName}님을\n팔로우하세요",
+            annotatedMessage = buildAnnotatedString {
+                append("알림을 받아보려면\n")
+                withStyle(style = SpanStyle(fontWeight = FontWeight.Bold)) {
+                    append(state.profile.displayName)
+                }
+                append("님을\n팔로우하세요")
+            },
             confirmText = "팔로우",
             dismissText = "취소",
             onConfirm = { onIntent(UserProfileIntent.ConfirmNotifyFollow) },

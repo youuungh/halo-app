@@ -46,6 +46,14 @@ import com.ninezero.halo.core.ui.components.loading.LoadingIndicatorSize
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 
+private const val JS_BRIDGE_NAME = "Android"
+
+private val ALLOWED_POSTCODE_HOST_SUFFIXES = listOf(
+    "kakao.com",
+    "kakaocdn.net",
+    "daum.net"
+)
+
 @Composable
 fun DaumPostcodeBottomSheet(
     onDismiss: () -> Unit,
@@ -255,14 +263,6 @@ private class PostcodeJSInterface(
         onReady()
     }
 }
-
-private const val JS_BRIDGE_NAME = "Android"
-
-private val ALLOWED_POSTCODE_HOST_SUFFIXES = listOf(
-    "kakao.com",
-    "kakaocdn.net",
-    "daum.net"
-)
 
 private fun isAllowedUri(uri: Uri): Boolean {
     return when (uri.scheme?.lowercase()) {

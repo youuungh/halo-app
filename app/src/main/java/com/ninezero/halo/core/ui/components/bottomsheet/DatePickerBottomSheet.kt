@@ -78,7 +78,7 @@ fun DatePickerBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         modifier = modifier,
-        showDragHandle = false  // 헤더 안에 있음
+        showDragHandle = false
     ) {
         DatePickerBottomSheetContent(
             title = title,
@@ -187,12 +187,12 @@ private fun CustomCalendar(
             targetState = isWheelPickerMode,
             transitionSpec = {
                 if (targetState) {
-                    // 캘린더→휠: 캘린더는 위로, 휠은 아래에서
+                    // 캘린더 → 휠: 캘린더는 위로, 휠은 아래에서
                     (fadeIn() + slideInVertically { it / 2 }) togetherWith
                             (fadeOut() + slideOutVertically { -it / 2 }) using
                             SizeTransform(clip = false)
                 } else {
-                    // 휠→캘린더: 휠은 아래로, 캘린더는 위에서
+                    // 휠 → 캘린더: 휠은 아래로, 캘린더는 위에서
                     (fadeIn() + slideInVertically { -it / 2 }) togetherWith
                             (fadeOut() + slideOutVertically { it / 2 }) using
                             SizeTransform(clip = false)
@@ -465,7 +465,7 @@ private fun DateWheelPicker(
     val daysInMonth = YearMonth.of(selectedYear, selectedMonth).lengthOfMonth()
     val days = (1..daysInMonth).toList()
 
-    // 월/년 변경으로 일수가 줄면 일을 클램프
+    // 월·년 변경으로 일수가 줄면 일을 clamp
     val clampedDay = selectedDay.coerceAtMost(daysInMonth)
     if (clampedDay != selectedDay) {
         selectedDay = clampedDay

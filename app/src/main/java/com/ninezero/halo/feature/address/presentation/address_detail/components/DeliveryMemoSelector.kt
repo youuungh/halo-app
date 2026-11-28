@@ -127,7 +127,7 @@ fun DeliveryMemoBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars),
-        showDragHandle = false  // 헤더 안에 있음
+        showDragHandle = false
     ) {
 
         Box(modifier = Modifier.fillMaxWidth()) {

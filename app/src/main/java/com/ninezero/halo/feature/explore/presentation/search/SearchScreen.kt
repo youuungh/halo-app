@@ -74,7 +74,7 @@ fun SearchScreen(
 
     LaunchedEffect(state.isSearchFocused) { onSearchFocusChange(state.isSearchFocused) }
 
-    // 기록 · 결과에선 첫 화면으로, 첫 화면에선 탐색으로
+    // 기록·결과에선 첫 화면으로, 첫 화면에선 탐색으로
     BackHandler(enabled = isActive) {
         if (state.isSearchFocused) {
             focusManager.clearFocus()

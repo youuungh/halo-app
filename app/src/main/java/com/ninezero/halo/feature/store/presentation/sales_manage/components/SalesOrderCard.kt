@@ -69,7 +69,7 @@ fun SalesOrderCard(
             .clip(CardShape)
     ) {
         Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp)) {
-            // 상태 · 날짜
+            // 상태·날짜
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -111,7 +111,7 @@ fun SalesOrderCard(
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     if (firstItem != null) {
-                        // 이름 · 값은 위에 붙이고 '배송 정보 ›'만 아래 끝으로
+                        // 이름·값은 위에 붙이고 '배송 정보 ›'만 아래 끝으로
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(

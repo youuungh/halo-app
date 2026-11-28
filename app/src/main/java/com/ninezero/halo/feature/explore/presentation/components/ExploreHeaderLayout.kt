@@ -48,6 +48,9 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlin.math.roundToInt
 
+private val TabCollapsedWidth = 216.dp
+private val TabCollapsedStart = 8.dp
+
 @Composable
 fun ExploreHeaderLayout(
     state: ExploreState,
@@ -268,6 +271,3 @@ fun ExploreHeaderLayout(
         )
     }
 }
-
-private val TabCollapsedWidth = 216.dp
-private val TabCollapsedStart = 8.dp

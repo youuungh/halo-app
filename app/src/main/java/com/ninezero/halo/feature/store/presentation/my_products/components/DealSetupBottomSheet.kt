@@ -56,6 +56,8 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
+private val DealPresetDays = listOf(1L, 3L, 7L)
+
 @Composable
 fun DealSetupBottomSheet(
     product: Product,
@@ -109,7 +111,7 @@ fun DealSetupBottomSheet(
     FloatingBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        showDragHandle = false  // 헤더 안에 있음
+        showDragHandle = false
     ) {
         val density = LocalDensity.current
         val hazeState = remember { HazeState() }
@@ -136,11 +138,11 @@ fun DealSetupBottomSheet(
                     .navigationBarsPadding()
                     .imePadding()
                     .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp)  // 태그 · 상세설정 시트와 같은 아래 여백
+                    .padding(bottom = 24.dp)
             ) {
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // 어떤 상품인지: 사진 · 이름 · 판매가
+                // 사진·이름·판매가
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AsyncImage(
                         model = product.imageUrls.firstOrNull(),
@@ -185,14 +187,13 @@ fun DealSetupBottomSheet(
                     )
                 }
 
-                // 상품 등록과 같은 할인율 줄
+                // 할인율 줄
                 sellingPrice.let { base ->
                     discountRatePercent(base.toString(), dealPrice)?.let { rate ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(start = 2.dp, end = 2.dp, top = 10.dp),
-                            // 이름과 숫자를 붙이고 숫자는 상품 상세 할인율과 같은 빨강
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
@@ -247,9 +248,7 @@ fun DealSetupBottomSheet(
     }
 }
 
-private val DealPresetDays = listOf(1L, 3L, 7L)
-
-/** 기간 탭 + 시작 · 종료 칸, 탭은 시작 + N일 */
+/** 기간 탭 + 시작·종료 칸, 탭은 시작 + N일 */
 @Composable
 private fun DealPeriodField(
     startDate: LocalDateTime,

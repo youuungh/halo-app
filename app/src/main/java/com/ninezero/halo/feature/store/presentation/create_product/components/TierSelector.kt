@@ -62,7 +62,6 @@ fun TierSelector(
                         selectedContainerColor = MaterialTheme.colorScheme.primary,
                         selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                     ),
-                    // 안 고른 칸은 입력칸과 같은 0.5 테두리
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
                         selected = selectedTier == tier,

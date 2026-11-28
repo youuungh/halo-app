@@ -78,6 +78,17 @@ import com.ninezero.halo.feature.store.presentation.components.PriceSubLines
 import dev.chrisbanes.haze.HazeState
 import java.text.NumberFormat
 
+private val BarShape = RoundedCornerShape(32.dp)
+
+// 그림자 없이 가장자리 선만
+private val LightBarOutline = Shadow(radius = 0.dp, spread = 0.5.dp, color = Color.Black.copy(alpha = 0.1f))
+private val DarkBarOutline = Shadow(radius = 0.dp, spread = 0.5.dp, color = Color.White.copy(alpha = 0.12f))
+// 위 가장자리 안쪽 빛
+private val LightBarHighlight = Shadow(radius = 1.dp, color = Color.White.copy(alpha = 0.9f), offset = DpOffset(0.dp, 1.dp))
+private val DarkBarHighlight = Shadow(radius = 1.dp, color = Color.White.copy(alpha = 0.12f), offset = DpOffset(0.dp, 1.dp))
+private val LightBarTint = Color.White.copy(alpha = 0.62f)
+private val DarkBarTint = DarkGlassTint.copy(alpha = 0.62f)
+
 /** 하단 바 가격 내역 */
 @Immutable
 data class CartBarSummary(
@@ -91,17 +102,6 @@ data class CartBarSummary(
     val membership: MembershipBreakdown = MembershipBreakdown()
 )
 
-private val BarShape = RoundedCornerShape(32.dp)
-
-// 그림자 없이 가장자리 선만
-private val LightBarOutline = Shadow(radius = 0.dp, spread = 0.5.dp, color = Color.Black.copy(alpha = 0.1f))
-private val DarkBarOutline = Shadow(radius = 0.dp, spread = 0.5.dp, color = Color.White.copy(alpha = 0.12f))
-// 위 가장자리 안쪽 빛
-private val LightBarHighlight = Shadow(radius = 1.dp, color = Color.White.copy(alpha = 0.9f), offset = DpOffset(0.dp, 1.dp))
-private val DarkBarHighlight = Shadow(radius = 1.dp, color = Color.White.copy(alpha = 0.12f), offset = DpOffset(0.dp, 1.dp))
-private val LightBarTint = Color.White.copy(alpha = 0.62f)
-private val DarkBarTint = DarkGlassTint.copy(alpha = 0.62f)
-
 @Composable
 fun CartBottomBar(
     summary: CartBarSummary,
@@ -110,7 +110,7 @@ fun CartBottomBar(
     backgroundColor: Color,
     onCheckout: () -> Unit,
     onBottomBarHeightChanged: (Dp) -> Unit,
-    // 펼침 · 접힘 중에도 매 프레임 알림
+    // 펼침·접힘 중에도 매 프레임 알림
     onContentHeightChange: (Dp) -> Unit,
     modifier: Modifier = Modifier,
     onContentHeightChanged: (Dp) -> Unit = {},

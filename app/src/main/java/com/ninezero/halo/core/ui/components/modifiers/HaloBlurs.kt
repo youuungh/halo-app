@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.ninezero.halo.core.ui.theme.LocalIsDarkTheme
+import com.ninezero.halo.core.ui.theme.ViewerControlTint
 import dev.chrisbanes.haze.HazeProgressive
 
 /** 화면 공통 블러 스타일 */
@@ -48,12 +50,12 @@ object HaloBlurs {
         noiseFactor = 0f
     )
 
-    /** 팝업 메뉴 블러 */
+    /** 팝업 메뉴 블러, 다크는 배경에 묻히지 않게 진하게 */
     @Composable
     @ReadOnlyComposable
     fun popupMenu() = HaloBlurStyle(
         backgroundColor = MaterialTheme.colorScheme.background,
-        tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+        tint = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalIsDarkTheme.current) 0.7f else 0.5f),
         blurRadius = 30.dp,
         noiseFactor = 0f
     )
@@ -69,7 +71,7 @@ object HaloBlurs {
     /** 미디어 뷰어 컨트롤 블러 */
     val MediaControl = HaloBlurStyle(
         backgroundColor = Color.Black,
-        tint = Color.Black.copy(alpha = 0.34f),
+        tint = ViewerControlTint,
         blurRadius = 16.dp,
         noiseFactor = 0f
     )

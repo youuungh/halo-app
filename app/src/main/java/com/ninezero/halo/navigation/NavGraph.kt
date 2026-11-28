@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.dropUnlessStarted
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDeepLink
@@ -16,6 +17,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navDeepLink
 import androidx.navigation.toRoute
 import com.ninezero.halo.core.deeplink.DeepLinks
+import com.ninezero.halo.core.ui.components.viewer.ViewerContentLayer
 import com.ninezero.halo.feature.address.presentation.address_detail.AddressDetailScreen
 import com.ninezero.halo.feature.address.presentation.address_manage.AddressManageScreen
 import com.ninezero.halo.feature.auth.presentation.forgot_password.ForgotPasswordScreen
@@ -38,6 +40,8 @@ import com.ninezero.halo.feature.feed.presentation.liked_posts.LikedPostsScreen
 import com.ninezero.halo.feature.feed.presentation.post_detail.PostDetailScreen
 import com.ninezero.halo.feature.feed.presentation.reply.ReplyScreen
 import com.ninezero.halo.feature.feed.presentation.saved_posts.SavedPostsScreen
+import com.ninezero.halo.feature.feed.presentation.viewer.FeedViewerLayer
+import com.ninezero.halo.feature.feed.presentation.viewer.FeedViewerNavigation
 import com.ninezero.halo.feature.main.presentation.MainScreen
 import com.ninezero.halo.feature.notification.presentation.NotificationScreen
 import com.ninezero.halo.feature.notification.presentation.creator_notifications.CreatorNotificationsScreen
@@ -1236,6 +1240,21 @@ fun HaloNavGraph(
             }
         }
     }
+}
+
+/** 포스트·댓글 미디어 뷰어 반응 레이어, 화면 이동은 뷰어 위로 */
+@Composable
+fun rememberViewerContentLayer(navController: NavHostController): ViewerContentLayer = remember(navController) {
+    FeedViewerLayer(
+        FeedViewerNavigation(
+            onNavigateToUserProfile = { userId -> navController.navigateUnlessOnTop(Screen.UserProfile(userId)) },
+            onNavigateToCommentDetail = { commentId -> navController.navigateUnlessOnTop(Screen.CommentDetail(commentId)) },
+            onNavigateToPost = { postId -> navController.navigateUnlessOnTop(Screen.PostDetail(postId)) },
+            onNavigateToEditPost = { postId -> navController.navigateUnlessOnTop(Screen.EditPost(postId)) },
+            onNavigateToReply = { postId, parentCommentId -> navController.navigateUnlessOnTop(Screen.Reply(postId, parentCommentId)) },
+            onNavigateToChatRoom = { roomId -> navController.navigateUnlessOnTop(Screen.ChatRoom(roomId.toString())) }
+        )
+    )
 }
 
 /** 예측형 뒤로 가기 미리 보기를 얹는 composable 래퍼 */

@@ -40,6 +40,7 @@ data class CheckoutState(
     val isClaiming: Boolean = false,
     val isCouponLoading: Boolean = true,
     val couponError: String? = null,
+    val couponClaimError: String? = null,
     val subscribedCreatorIds: Set<Int> = emptySet(),
     val creatorTiers: Map<Int, SubscriptionPlanTier> = emptyMap(),
     // 결제수단
@@ -79,6 +80,7 @@ sealed interface CheckoutIntent {
     data class ToggleCoupon(val coupon: Coupon) : CheckoutIntent
     data class UpdateCouponCode(val code: String) : CheckoutIntent
     data object ClaimCoupon : CheckoutIntent
+    data object DismissCouponClaimError : CheckoutIntent
     data object ApplyCoupons : CheckoutIntent
     data object RetryCoupons : CheckoutIntent
     // 결제수단

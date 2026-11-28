@@ -16,7 +16,6 @@ import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 
-/** 결제수단·쿠폰 단일 선택 표시 */
 @Composable
 fun SelectionRadio(
     selected: Boolean,

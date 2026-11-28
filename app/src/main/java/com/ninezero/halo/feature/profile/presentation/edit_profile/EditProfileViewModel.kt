@@ -182,13 +182,10 @@ class EditProfileViewModel @Inject constructor(
 
         updateProfileUseCase(request)
             .onSuccess {
-                val message = if (avatarUploadFailed) {
-                    "프로필이 저장되었습니다 (아바타 업로드 실패)"
-                } else {
-                    "프로필이 저장되었습니다"
-                }
                 reduce { state.copy(isSaving = false) }
-                postSideEffect(EditProfileSideEffect.ShowToast(message))
+                if (avatarUploadFailed) {
+                    postSideEffect(EditProfileSideEffect.ShowToast("프로필이 저장되었습니다 (아바타 업로드 실패)"))
+                }
                 postSideEffect(EditProfileSideEffect.NavigateBack)
             }
             .onFailure { error ->

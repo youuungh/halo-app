@@ -205,7 +205,7 @@ fun BottomNavBar(  // Kyant liquid glass
                     )
                 }
 
-                // 바 글래스 패널
+                // 바 유리 패널
                 Row(
                     Modifier
                         .fillMaxSize()

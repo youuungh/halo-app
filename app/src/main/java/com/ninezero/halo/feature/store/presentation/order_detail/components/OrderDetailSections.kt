@@ -72,7 +72,7 @@ fun ReviewPickerSheet(
     }
 }
 
-/** 배송 정보: 이름 · 전화 한 줄, 주소, 메모 */
+/** 배송 정보: 이름·전화 한 줄, 주소, 메모 */
 @Composable
 fun OrderShippingInfo(name: String, phone: String, address: String, memo: String?) {
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -117,7 +117,7 @@ data class OrderPaymentAmounts(
     val paymentProviderText: String?
 )
 
-/** 결제 정보, 배송비 · 적립은 누르면 내역 */
+/** 결제 정보 */
 @Composable
 fun OrderPaymentSection(
     amounts: OrderPaymentAmounts,

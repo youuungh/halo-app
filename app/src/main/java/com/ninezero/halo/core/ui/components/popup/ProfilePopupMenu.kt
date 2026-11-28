@@ -82,7 +82,7 @@ fun ProfilePopupMenu(
             color = MaterialTheme.colorScheme.outlineVariant
         )
 
-        // 팔로우 / 팔로우 취소
+        // 팔로우·팔로우 취소
         Box(
             modifier = Modifier
                 .fillMaxWidth()

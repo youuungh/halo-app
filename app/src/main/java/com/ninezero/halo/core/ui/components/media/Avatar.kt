@@ -19,7 +19,7 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 
-/** 프로필 사진, 원형 · 회색 바탕 · 사진이 없으면 기본 그림 */
+/** 프로필 사진 */
 @Composable
 fun Avatar(
     model: Any?,

@@ -1325,13 +1325,20 @@ class ChatRoomViewModel @Inject constructor(
     // 뒤 화면·백그라운드에선 읽음 처리 안 함
     private fun isRoomVisible(): Boolean = ActiveChatRoomTracker.activeRoomId == roomId
 
+    // 전송 결과는 방을 나간 뒤에도 올 수 있어, 보이면 스낵바·아니면 토스트
+    private suspend fun Syntax<ChatRoomState, ChatRoomSideEffect>.notifyTransfer(message: String) {
+        if (isRoomVisible()) {
+            reduce { state.copy(snackbarState = SnackbarState(message)) }
+        } else {
+            postSideEffect(ChatRoomSideEffect.ShowToast(message))
+        }
+    }
+
     private fun observeUploadResults() {
         chatMediaRepository.uploadEvents
             .onEach { result ->
                 if (result !is ChatUploadEvent.Failure || result.roomId != roomId) return@onEach
-                intent {
-                    postSideEffect(ChatRoomSideEffect.ShowToast("업로드 실패: ${result.errorMessage}"))
-                }
+                intent { notifyTransfer("업로드 실패: ${result.errorMessage}") }
             }
             .launchIn(viewModelScope)
     }
@@ -1352,12 +1359,12 @@ class ChatRoomViewModel @Inject constructor(
 
                         is ChatDownloadEvent.Success -> {
                             reduce { state.copy(downloadingFiles = state.downloadingFiles - result.fileUrl) }
-                            postSideEffect(ChatRoomSideEffect.ShowToast("${result.fileName} 다운로드 완료"))
+                            notifyTransfer("${result.fileName} 다운로드 완료")
                         }
 
                         is ChatDownloadEvent.Failure -> {
                             reduce { state.copy(downloadingFiles = state.downloadingFiles - result.fileUrl) }
-                            postSideEffect(ChatRoomSideEffect.ShowToast("다운로드 실패"))
+                            notifyTransfer("다운로드 실패")
                         }
                     }
                 }

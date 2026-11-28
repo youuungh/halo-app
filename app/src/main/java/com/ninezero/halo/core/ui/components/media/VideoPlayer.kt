@@ -103,7 +103,7 @@ fun VideoPlayer(
         modifier = modifier
             .width(targetWidth)
             .height(targetHeight)
-            // 정지/로딩 자리는 검정 배경
+            // 정지·로딩 자리는 검정 배경
             .background(Color.Black)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },

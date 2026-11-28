@@ -29,7 +29,6 @@ import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.core.util.toFormattedParts
 
-/** 자리수별 슬라이드 카운터 */
 @Composable
 fun AnimatedCounter(  // suffix 있으면 쉼표 포맷, 없으면 축약
     count: Int,

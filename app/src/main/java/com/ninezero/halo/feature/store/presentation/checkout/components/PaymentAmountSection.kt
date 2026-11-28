@@ -27,7 +27,7 @@ import com.ninezero.halo.feature.store.presentation.components.PriceSubLine
 import com.ninezero.halo.feature.store.presentation.components.PriceSubLines
 import java.text.NumberFormat
 
-/** 결제 금액 내역, 장바구니 바 펼침과 같은 구성 */
+/** 결제 금액 내역 */
 @Composable
 fun PaymentAmountSection(
     productAmount: Long,

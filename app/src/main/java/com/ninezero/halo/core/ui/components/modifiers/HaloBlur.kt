@@ -19,7 +19,9 @@ import dev.chrisbanes.haze.blur.HazeBlurStyleScope
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 
-/** haloBlur에 넘기는 바탕 · 색 · 반경 묶음 */
+private val SoftFadeOutEasing = CubicBezierEasing(0.4f, 0f, 0.95f, 1f)
+
+/** haloBlur에 넘기는 바탕·색·반경 묶음 */
 @Immutable
 data class HaloBlurStyle(
     val backgroundColor: Color = Color.Unspecified,
@@ -65,8 +67,6 @@ private fun HazeBlurStyleScope.applyHaloStyle(style: HaloBlurStyle) {
     if (style.fallbackTint.isSpecified) fallbackColorEffect(HazeColorEffect.tint(style.fallbackTint))
     style.progressive?.let { progressive(it.softFadeOut()) }
 }
-
-private val SoftFadeOutEasing = CubicBezierEasing(0.4f, 0f, 0.95f, 1f)
 
 private fun HazeProgressive.softFadeOut(): HazeProgressive =
     if (this is HazeProgressive.LinearGradient && startIntensity > endIntensity) copy(easing = SoftFadeOutEasing) else this

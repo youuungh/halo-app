@@ -84,7 +84,6 @@ fun ChatRoomProfileHeader(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // 0.5 테두리 작은 알약
         Box(
             modifier = Modifier
                 .bounceClick()

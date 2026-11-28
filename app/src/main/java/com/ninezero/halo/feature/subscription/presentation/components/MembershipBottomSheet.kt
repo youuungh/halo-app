@@ -113,7 +113,7 @@ fun MembershipBottomSheet(
             if (subscribingPlanId == null) onDismiss()
         },
         sheetState = sheetState,
-        showDragHandle = false,  // 헤더 안에 있음
+        showDragHandle = false,
         dismissEnabled = subscribingPlanId == null
     ) {
         MembershipBottomSheetContent(
@@ -397,7 +397,7 @@ private fun MembershipPlansContent(
     }
 }
 
-/** 사진 · 이름, 구독 중이면 이용 중 알약 */
+/** 사진·이름, 구독 중이면 이용 중 알약 */
 @Composable
 private fun CreatorHeader(
     creatorName: String,
@@ -470,7 +470,7 @@ private fun CreatorHeader(
     }
 }
 
-/** 고른 플랜의 가격 · 설명 · 혜택 */
+/** 고른 플랜의 가격·설명·혜택 */
 @Composable
 private fun PlanDetailContent(plan: SubscriptionPlan) {
     var isExpanded by remember(plan.id) { mutableStateOf(false) }

@@ -29,7 +29,6 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 
-/** 구역 머리: 제목 · 접으면 회색 요약 · 오른쪽 화살표 */
 @Composable
 fun CollapsibleSectionHeader(
     title: String,
@@ -82,7 +81,6 @@ fun CollapsibleSectionHeader(
     }
 }
 
-/** 구역 사이 6dp 띠 */
 @Composable
 fun SectionBand() {
     HorizontalDivider(

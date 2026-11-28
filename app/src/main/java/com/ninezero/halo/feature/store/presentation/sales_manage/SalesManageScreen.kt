@@ -163,7 +163,7 @@ internal fun SalesManageScreenContent(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        // 내 멤버십 · 내 쿠폰처럼 제목 한 줄
+                        // 내 멤버십·내 쿠폰처럼 제목 한 줄
                         Text(
                             text = if (state.selectedFilter == OrderFilter.ALL) "들어온 주문이 없어요" else "${state.selectedFilter.label} 주문이 없어요",
                             style = MaterialTheme.typography.bodyLarge,

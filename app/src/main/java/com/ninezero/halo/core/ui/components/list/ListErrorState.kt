@@ -21,7 +21,7 @@ import com.ninezero.halo.core.ui.components.modifiers.bounceClick
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 
-/** 불러오기 실패 상태, 제목 · 이유 · 다시 시도 */
+/** 불러오기 실패 상태 */
 @Composable
 fun ListErrorState(
     title: String,

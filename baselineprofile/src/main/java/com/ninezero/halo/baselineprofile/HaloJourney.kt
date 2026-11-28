@@ -90,7 +90,7 @@ internal fun MacrobenchmarkScope.browseFeed() {
     }
 }
 
-/** 탐색 · 메시지 · 프로필 탭 돌기 */
+/** 탐색·메시지·프로필 탭 돌기 */
 internal fun MacrobenchmarkScope.visitTabs() {
     // 읽음 처리가 생기지 않게 채팅방엔 안 들어감
     for (tab in listOf("탐색", "메시지", "프로필")) {

@@ -86,7 +86,7 @@ fun EditorDetailImageBlock(
             error = ColorPainter(placeholderColor)
         )
 
-        // 세로로 긴 이미지에만 펼쳐보기 / 접기 오버레이
+        // 세로로 긴 이미지에만 펼쳐보기·접기 오버레이
         if (isTall) {
             Box(
                 modifier = Modifier

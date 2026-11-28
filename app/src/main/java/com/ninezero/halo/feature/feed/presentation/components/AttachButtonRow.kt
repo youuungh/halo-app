@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 
-/** 사진 · 영상 · 카메라 첨부 버튼 */
+/** 사진·영상·카메라 첨부 버튼 */
 @Composable
 internal fun AttachButtonRow(
     startPadding: Dp,

@@ -43,6 +43,11 @@ import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+private val GlowHeight = 280.dp
+private val HeaderFadeDistance = 96.dp
+private val TopBarRevealDistance = 56.dp
+private val TopBarBlurInDistance = 24.dp
+
 @Composable
 fun CollapsibleHeaderLayout(
     state: MyProfileState,
@@ -357,8 +362,3 @@ fun CollapsibleHeaderLayout(
         )
     }
 }
-
-private val GlowHeight = 280.dp
-private val HeaderFadeDistance = 96.dp
-private val TopBarRevealDistance = 56.dp
-private val TopBarBlurInDistance = 24.dp

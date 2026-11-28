@@ -121,7 +121,7 @@ internal fun ApplicationStatusContent(
             textAlign = TextAlign.Center
         )
 
-        // 반려/해제 사유
+        // 반려·해제 사유
         if (application.status in listOf(CreatorApplicationStatus.REJECTED, CreatorApplicationStatus.REVOKED) && !application.rejectionReason.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(20.dp))
 
@@ -196,7 +196,7 @@ internal fun ApplicationStatusContent(
                     isLoading = isSubmitting
                 )
             }
-            CreatorApplicationStatus.APPROVED -> { /* 추가 액션 없음 */ }
+            CreatorApplicationStatus.APPROVED -> {}
         }
     }
 }

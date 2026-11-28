@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -37,12 +38,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.components.bottomsheet.FloatingBottomSheet
+import com.ninezero.halo.core.ui.components.bottomsheet.SheetHeader
 import com.ninezero.halo.core.ui.components.button.PrimaryButton
 import com.ninezero.halo.core.ui.components.button.PrimaryButtonStyle
 import com.ninezero.halo.core.ui.components.input.CouponCodeInputField
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
 import com.ninezero.halo.core.ui.components.modifiers.cardBorder
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
+import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
+import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
 import com.ninezero.halo.core.ui.components.toggle.SelectionRadio
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
@@ -72,39 +76,59 @@ fun CouponSelectBottomSheet(
     isClaiming: Boolean,
     isLoading: Boolean,
     error: String?,
+    claimError: String?,
     onToggleCoupon: (Coupon) -> Unit,
     onUpdateCouponCode: (String) -> Unit,
     onClaimCoupon: () -> Unit,
     onApply: () -> Unit,
     onDismiss: () -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onClaimErrorDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val snackbarHostState = remember { SnackbarHostState() }
 
     FloatingBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        showDragHandle = false,
         fullHeight = true
     ) {
-        CouponSelectContent(
-            coupons = coupons,
-            orderAmountByCreatorId = orderAmountByCreatorId,
-            couponInfoByCreator = couponInfoByCreator,
-            draftSelectedCoupons = draftSelectedCoupons,
-            couponCode = couponCode,
-            isClaiming = isClaiming,
-            isLoading = isLoading,
-            error = error,
-            onToggleCoupon = onToggleCoupon,
-            onUpdateCouponCode = onUpdateCouponCode,
-            onClaimCoupon = onClaimCoupon,
-            onApply = onApply,
-            onDismiss = onDismiss,
-            onRetry = onRetry,
-            // 쿠폰 수·로딩과 상관없이 높이 고정, 목록만 스크롤
-            modifier = Modifier.fillMaxHeight()
-        )
+        Box {
+            CouponSelectContent(
+                coupons = coupons,
+                orderAmountByCreatorId = orderAmountByCreatorId,
+                couponInfoByCreator = couponInfoByCreator,
+                draftSelectedCoupons = draftSelectedCoupons,
+                couponCode = couponCode,
+                isClaiming = isClaiming,
+                isLoading = isLoading,
+                error = error,
+                onToggleCoupon = onToggleCoupon,
+                onUpdateCouponCode = onUpdateCouponCode,
+                onClaimCoupon = onClaimCoupon,
+                onApply = onApply,
+                onDismiss = onDismiss,
+                onRetry = onRetry,
+                // 쿠폰 수·로딩과 상관없이 높이 고정, 목록만 스크롤
+                modifier = Modifier.fillMaxHeight()
+            )
+
+            // 시트 window에 가려지지 않게 시트 안에서 표시
+            DefaultSnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 64.dp)  // 버튼 48 + 하단 여백 16
+            )
+        }
     }
+
+    SnackbarHandler(
+        message = claimError,
+        hostState = snackbarHostState,
+        onDismiss = onClaimErrorDismiss
+    )
 }
 
 @Composable
@@ -147,12 +171,13 @@ private fun CouponSelectContent(
     )
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = "할인쿠폰",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 12.dp)
+        // 위는 흰 면 고정, 목록이 밑으로 들어가면 선만
+        SheetHeader(
+            title = "할인쿠폰",
+            onClose = onDismiss,
+            hazeState = hazeState,
+            onHeightChange = {},
+            blur = false
         )
 
         CouponCodeInputField(
@@ -160,7 +185,7 @@ private fun CouponSelectContent(
             onValueChange = onUpdateCouponCode,
             onClaimClick = onClaimCoupon,
             isClaiming = isClaiming,
-            modifier = Modifier.padding(horizontal = 20.dp)
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp)
         )
 
         Box(

@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 
-/** 로딩 원 크기 · 선 굵기 단계 */
 enum class LoadingIndicatorSize(val size: Dp, val strokeWidth: Dp) {
     Small(16.dp, 2.dp),
     Medium(24.dp, 2.dp),
@@ -60,7 +59,7 @@ fun CenteredLoadingIndicator(
 @Composable
 fun ListLoadMoreIndicator(
     modifier: Modifier = Modifier,
-    size: LoadingIndicatorSize = LoadingIndicatorSize.Medium,
+    size: LoadingIndicatorSize = LoadingIndicatorSize.Large,
     color: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
     Box(

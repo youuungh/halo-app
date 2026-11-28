@@ -23,6 +23,15 @@ import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.feature.store.domain.model.ShippingStatus
 
+/** 배송 단계와 짧은 이름 */
+internal val SHIPPING_STEPS = listOf(
+    ShippingStatus.PREPARING to "준비중",
+    ShippingStatus.SHIPPED to "발송",
+    ShippingStatus.IN_TRANSIT to "배송중",
+    ShippingStatus.OUT_FOR_DELIVERY to "배송출발",
+    ShippingStatus.DELIVERED to "배송완료"
+)
+
 /** 배송 단계 */
 @Composable
 fun ShippingTracker(
@@ -97,15 +106,6 @@ private fun StepRow(content: @Composable () -> Unit) {
         }
     }
 }
-
-/** 배송 단계와 짧은 이름 */
-internal val SHIPPING_STEPS = listOf(
-    ShippingStatus.PREPARING to "준비중",
-    ShippingStatus.SHIPPED to "발송",
-    ShippingStatus.IN_TRANSIT to "배송중",
-    ShippingStatus.OUT_FOR_DELIVERY to "배송출발",
-    ShippingStatus.DELIVERED to "배송완료"
-)
 
 @HaloLightDarkPreview
 @Composable

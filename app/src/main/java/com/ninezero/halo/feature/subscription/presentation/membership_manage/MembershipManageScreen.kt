@@ -87,7 +87,7 @@ internal fun MembershipManageScreenContent(
             )
         }
     ) { listState, headerHeight ->
-        // 첫 로딩 · 빈 목록은 셸이 보여 줌
+        // 첫 로딩·빈 목록은 셸이 보여 줌
         if (state.plans.isEmpty()) return@PagedListScreenShell
         LazyColumn(
             state = listState,
@@ -110,7 +110,6 @@ internal fun MembershipManageScreenContent(
                     plan = plan,
                     onMoreOptions = { onIntent(MembershipManageIntent.ShowPlanOptions(plan)) },
                     modifier = Modifier
-                        // 위치 이동 애니메이션은 끔, 따로 출렁임 방지
                         .animateItem(placementSpec = null)
                         .padding(bottom = 10.dp)
                 )
@@ -134,7 +133,7 @@ internal fun MembershipManageScreenContent(
         )
     }
 
-    // 플랜 생성/수정 BottomSheet
+    // 플랜 생성·수정 BottomSheet
     if (state.showPlanBottomSheet) {
         SubscriptionPlanBottomSheet(
             plan = state.editingPlan,

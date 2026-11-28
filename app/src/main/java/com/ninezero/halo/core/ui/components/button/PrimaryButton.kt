@@ -29,14 +29,13 @@ import com.ninezero.halo.core.ui.components.modifiers.bounceClick
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 
-/** 주 버튼 모양, 채움 · 테두리 · 옅은 채움 */
 enum class PrimaryButtonStyle {
     Filled,
     Outlined,
     Tonal
 }
 
-/** 화면 · 시트의 주 버튼, 높이 48 알약 */
+/** 주 버튼 */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -54,7 +53,7 @@ fun PrimaryButton(
 
     val content: @Composable () -> Unit = {
         Box(modifier = Modifier.fillMaxWidth()) {
-            // 글자는 labelLarge · SemiBold
+            // 글자는 labelLarge·SemiBold
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
@@ -123,7 +122,7 @@ fun PrimaryButton(
     }
 }
 
-/** 금액 카운터 · 로딩처럼 글자 대신 다른 내용을 넣는 주 버튼 */
+/** 금액 카운터·로딩처럼 글자 대신 다른 내용을 넣는 주 버튼 */
 @Composable
 fun PrimaryButton(
     onClick: () -> Unit,
@@ -145,7 +144,7 @@ fun PrimaryButton(
     )
 }
 
-// 비활성은 앱 전체에서 회색 바탕 · 회색 글자
+// 비활성은 앱 전체에서 회색 바탕·회색 글자
 @Composable
 private fun filledColors() = ButtonDefaults.buttonColors(
     disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,

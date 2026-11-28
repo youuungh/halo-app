@@ -253,7 +253,7 @@ private fun SubscriptionPlanBottomSheetContent(
                 }
             }
 
-            // 혜택: 고정 · 내 혜택 · '혜택 추가' 줄
+            // 혜택: 고정·내 혜택·'혜택 추가' 줄
             item {
                 FormSection(title = "혜택") {
                     BenefitGroup(

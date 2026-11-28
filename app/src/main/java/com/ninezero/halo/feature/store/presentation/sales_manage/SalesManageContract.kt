@@ -18,7 +18,7 @@ data class SalesManageState(
     val error: String? = null,
     // 필터
     val selectedFilter: OrderFilter = OrderFilter.ALL,
-    // 배송 정보 · 배송 조회 시트
+    // 배송 정보·배송 조회 시트
     val deliveryInfoOrderId: Int? = null,
     val trackingSheetOrderId: Int? = null,
     val trackingStatus: ShippingStatusResponse? = null,
@@ -48,7 +48,7 @@ sealed interface SalesManageIntent {
     data object OpenSalesStats : SalesManageIntent
     // 필터
     data class SelectFilter(val filter: OrderFilter) : SalesManageIntent
-    // 배송 정보 · 배송 조회
+    // 배송 정보·배송 조회
     data class ShowDeliveryInfo(val orderId: Int) : SalesManageIntent
     data object DismissDeliveryInfo : SalesManageIntent
     data class ShowTrackingSheet(val orderId: Int) : SalesManageIntent

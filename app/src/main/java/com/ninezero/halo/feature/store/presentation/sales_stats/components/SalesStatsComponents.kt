@@ -82,7 +82,7 @@ fun SalesTrendBars(
             Offset(centerX(i), areaTop + areaH * (1f - ratio))
         }
 
-        // 막대 + 값 라벨, 선택한 달 · 최고 달만
+        // 막대 + 값 라벨, 선택한 달·최고 달만
         trend.forEachIndexed { i, item ->
             val cx = tops[i].x
             val isSelected = item.month == selectedMonth

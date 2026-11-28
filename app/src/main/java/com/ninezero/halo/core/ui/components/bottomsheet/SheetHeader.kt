@@ -1,5 +1,6 @@
 package com.ninezero.halo.core.ui.components.bottomsheet
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,7 +35,6 @@ import dev.chrisbanes.haze.HazeState
 
 private val HeaderButtonSize = 36.dp
 
-/** 시트 맨 위 손잡이 · 제목 · 닫기 · 확인 */
 @Composable
 fun SheetHeader(
     title: String,
@@ -47,14 +47,15 @@ fun SheetHeader(
     confirmDescription: String = "확인",
     subtitle: String? = null,
     topInset: Dp = 0.dp,  // 맨 위로 펼친 시트는 상태바만큼 내림
-    handleAlpha: Float = 1f
+    handleAlpha: Float = 1f,
+    blur: Boolean = true
 ) {
     val surface = MaterialTheme.colorScheme.surface
     val density = LocalDensity.current
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .haloBlur(hazeState, HaloBlurs.fadeDown(surface))
+            .then(if (blur) Modifier.haloBlur(hazeState, HaloBlurs.fadeDown(surface)) else Modifier.background(surface))
             .pointerInput(Unit) { detectTapGestures { } }
             .onGloballyPositioned { onHeightChange(with(density) { it.size.height.toDp() }) }
     ) {

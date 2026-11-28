@@ -7,7 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
-/** 테두리, 옅은 0.5 선 */
+/** 카드 테두리 */
 @Composable
 fun Modifier.cardBorder(shape: Shape): Modifier =
     border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), shape)

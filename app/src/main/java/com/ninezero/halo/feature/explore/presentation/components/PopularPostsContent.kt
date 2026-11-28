@@ -144,7 +144,7 @@ fun PopularPostsContent(
                         onShareClick = { onIntent(ExploreIntent.SharePost(post.id)) },
                         onMoreClick = { onIntent(ExploreIntent.ShowPostOptions(post)) },
                         onMediaClick = { index ->
-                            onShowMediaViewer(post.mediaAttachments.toViewerItems(), index)
+                            onShowMediaViewer(post.toViewerItems(), index)
                         }
                     )
                     HorizontalDivider(

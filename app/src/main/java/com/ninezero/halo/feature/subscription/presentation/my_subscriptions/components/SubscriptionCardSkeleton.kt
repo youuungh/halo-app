@@ -54,7 +54,7 @@ fun SubscriptionCardSkeleton(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // 플랜명 · 가격
+            // 플랜명·가격
             Box(
                 modifier = Modifier
                     .width(140.dp)
@@ -65,7 +65,7 @@ fun SubscriptionCardSkeleton(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // 다음 결제일 · 이용 끝나는 날
+            // 다음 결제일·이용 끝나는 날
             Box(
                 modifier = Modifier
                     .width(160.dp)

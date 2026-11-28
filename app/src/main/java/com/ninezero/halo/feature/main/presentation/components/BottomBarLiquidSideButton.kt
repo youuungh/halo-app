@@ -59,6 +59,25 @@ import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import androidx.compose.ui.graphics.shadow.Shadow as DropShadow
 
+/** 바가 비켜나는 폭 */
+internal val SideButtonSlot = BottomBarDefaults.PillHeight + 8.dp
+
+private val LiquidSpread = 16.dp
+private val DropInset = 24.dp  // 녹아 있을 때 물방울이 바 끝 안쪽으로 들어가 있는 거리
+private val LiquidBlend = 8.dp  // 두 원 사이가 이 절반만큼 벌어지면 목이 끊김
+private const val SURFACE_ALPHA = 0.16f
+private const val DROP_MIN_SCALE = 0.7f
+private const val SETTLE_FRAMES = 2
+private const val SHOW_MILLIS = 340
+private const val SHOW_SCALE_MILLIS = 460
+private const val HIDE_MILLIS = 260
+private const val ICON_FADE_MILLIS = 160
+private const val ICON_DELAY_MILLIS = 120
+private val ShowEasing = CubicBezierEasing(0.25f, 0.9f, 0.3f, 1f)
+private val HideEasing = CubicBezierEasing(0.35f, 0.1f, 0.6f, 1f)
+private val HideScaleEasing = CubicBezierEasing(0.36f, -0.3f, 0.6f, 1f)
+private val ShowScaleEasing = CubicBezierEasing(0.34f, 1.45f, 0.5f, 1f)
+
 /** 바에서 물방울처럼 떨어지고 붙는 버튼 움직임 */
 @Stable
 internal class SideButtonMotion {
@@ -98,9 +117,6 @@ internal fun rememberSideButtonMotion(visible: Boolean): SideButtonMotion {
     }
     return motion
 }
-
-/** 바가 비켜나는 폭 */
-internal val SideButtonSlot = BottomBarDefaults.PillHeight + 8.dp
 
 /** 바 끝과 한 모양으로 합친 굴절 유리 물방울과 아이콘 */
 @Composable
@@ -361,19 +377,3 @@ half4 main(float2 coord) {
     return half4(color * coverage);
 }
 """
-
-private val LiquidSpread = 16.dp
-private val DropInset = 24.dp  // 녹아 있을 때 물방울이 바 끝 안쪽으로 들어가 있는 거리
-private val LiquidBlend = 8.dp  // 두 원 사이가 이 절반만큼 벌어지면 목이 끊김
-private const val SURFACE_ALPHA = 0.16f
-private const val DROP_MIN_SCALE = 0.7f
-private const val SETTLE_FRAMES = 2
-private const val SHOW_MILLIS = 340
-private const val SHOW_SCALE_MILLIS = 460
-private const val HIDE_MILLIS = 260
-private const val ICON_FADE_MILLIS = 160
-private const val ICON_DELAY_MILLIS = 120
-private val ShowEasing = CubicBezierEasing(0.25f, 0.9f, 0.3f, 1f)
-private val HideEasing = CubicBezierEasing(0.35f, 0.1f, 0.6f, 1f)
-private val HideScaleEasing = CubicBezierEasing(0.36f, -0.3f, 0.6f, 1f)
-private val ShowScaleEasing = CubicBezierEasing(0.34f, 1.45f, 0.5f, 1f)

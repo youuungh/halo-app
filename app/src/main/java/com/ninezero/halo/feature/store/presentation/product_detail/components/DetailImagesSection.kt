@@ -2,14 +2,14 @@ package com.ninezero.halo.feature.store.presentation.product_detail.components
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -102,6 +101,7 @@ fun ProductDescriptionSection(
     modifier: Modifier = Modifier
 ) {
     var hasTextOverflow by remember { mutableStateOf(false) }
+    val backgroundColor = MaterialTheme.colorScheme.background
 
     Column(
         modifier = modifier
@@ -112,41 +112,60 @@ fun ProductDescriptionSection(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        Text(
-            text = description,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = if (isExpanded) Int.MAX_VALUE else 3,
-            overflow = TextOverflow.Ellipsis,
-            onTextLayout = { result ->
-                if (!isExpanded) {
-                    hasTextOverflow = result.hasVisualOverflow
+        Box {
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = if (isExpanded) Int.MAX_VALUE else 3,
+                overflow = TextOverflow.Clip,
+                onTextLayout = { result ->
+                    if (!isExpanded) {
+                        hasTextOverflow = result.hasVisualOverflow
+                    }
                 }
+            )
+
+            // 접힘이면 마지막 줄 흐림
+            if (hasTextOverflow && !isExpanded) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(20.dp)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, backgroundColor)))
+                )
             }
-        )
+        }
 
         if (hasTextOverflow || isExpanded) {
-            Spacer(modifier = Modifier.height(12.dp))
-
-            OutlinedButton(
-                onClick = onToggleExpanded,
-                shape = MaterialTheme.shapes.small,
+            Row(
                 modifier = Modifier
+                    .padding(top = 8.dp)
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 1.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+                    .height(32.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onToggleExpanded
+                    ),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isExpanded) "상품정보 접기" else "상품정보 펼쳐보기",
-                    style = MaterialTheme.typography.bodyMedium
+                    text = if (isExpanded) "상품 정보 접기" else "상품 정보 더보기",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(2.dp))
                 Icon(
                     painter = painterResource(
                         if (isExpanded) R.drawable.ic_chevron_up_small
                         else R.drawable.ic_chevron_down_small
                     ),
                     contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp)
                 )
             }

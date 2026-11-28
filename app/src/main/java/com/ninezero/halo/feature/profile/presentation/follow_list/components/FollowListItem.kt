@@ -116,10 +116,11 @@ fun FollowListItem(
                             hazeState = hazeState,
                             alignment = Alignment.TopEnd,
                             onDismiss = { showPopupMenu = false },
-                            offset = IntOffset(24, with(density) { 24.dp.roundToPx() })
+                            offset = IntOffset(0, with(density) { 24.dp.roundToPx() })  // 오른쪽 끝을 더보기 끝선에
                         ) {
                             Box(
                                 modifier = Modifier
+                                    .fillMaxWidth()  // 메뉴 폭 전체가 눌림 · 물결
                                     .clickable {
                                         showPopupMenu = false
                                         onUnfollowClick()

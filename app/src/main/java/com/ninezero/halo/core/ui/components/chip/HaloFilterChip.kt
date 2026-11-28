@@ -26,7 +26,7 @@ import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 import dev.chrisbanes.haze.HazeState
 
-/** 필터 칩, 고르면 파란 85% · 아니면 흰 50% */
+/** 필터 칩 */
 @Composable
 fun HaloFilterChip(
     selected: Boolean,
@@ -37,7 +37,7 @@ fun HaloFilterChip(
     hazeBackgroundColor: Color = MaterialTheme.colorScheme.background
 ) {
     Box(modifier = modifier.bounceClick()) {
-        // 칩 뒤 유리 효과, 목록이 살짝 비침
+        // 칩 뒤 유리 효과
         if (hazeState != null) {
             Box(
                 modifier = Modifier

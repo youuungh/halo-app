@@ -60,7 +60,7 @@ private fun MyProductCardSkeleton() {
             }
         }
         Spacer(modifier = Modifier.height(14.dp))
-        // 재고 · 판매 · 조회 한 줄
+        // 재고·판매·조회 한 줄
         Box(
             modifier = Modifier
                 .width(160.dp)

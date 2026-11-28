@@ -61,6 +61,8 @@ import java.util.concurrent.TimeUnit
 // 여러 건 주문 카드 아래 사진 줄에 보이는 최대 장수
 private const val STRIP_MAX_IMAGES = 4
 
+private val InTransitStatuses = setOf(ShippingStatus.SHIPPED, ShippingStatus.IN_TRANSIT, ShippingStatus.OUT_FOR_DELIVERY)
+
 @Composable
 fun OrderCard(
     order: Order,
@@ -162,7 +164,7 @@ fun OrderCard(
                 OrderPill(primaryAction, Modifier.fillMaxWidth())
             }
         } else {
-            // 여러 건: 이름 · 건수 · 금액, 아래 사진 줄
+            // 여러 건: 이름·건수·금액, 아래 사진 줄
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -252,7 +254,7 @@ fun OrderCard(
                 }
             }
 
-            // 모두 보기 · 접기 알약
+            // 모두 보기·접기 알약
             Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier
@@ -295,8 +297,6 @@ private fun reviewDeadlineLabel(deadlineMillis: Long): String {
     }
 }
 
-private val InTransitStatuses = setOf(ShippingStatus.SHIPPED, ShippingStatus.IN_TRANSIT, ShippingStatus.OUT_FOR_DELIVERY)
-
 /** 올해는 '10.15', 이전 해는 '2025.10.15' */
 private fun orderDateLabel(createdAt: Long): String {
     val year = Calendar.getInstance().apply { timeInMillis = createdAt }.get(Calendar.YEAR)
@@ -311,7 +311,7 @@ private data class OrderPillData(
     val onClick: () -> Unit
 )
 
-/** 리뷰 쓰기 · 배송조회 전용 */
+/** 리뷰 쓰기·배송조회 전용 */
 @Composable
 private fun OrderPill(pill: OrderPillData, modifier: Modifier = Modifier) {
     val contentColor = MaterialTheme.colorScheme.primary

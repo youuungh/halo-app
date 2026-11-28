@@ -68,10 +68,8 @@ fun <K : Any> rememberAutoplayTarget(  // 빠른 플링에서는 새 시작 보�
     keyOf: (LazyListItemInfo) -> K?
 ): State<K?> {
     val target = remember { mutableStateOf<K?>(null) }
-    // keyOf는 최신 것을 쓰도록 추적
-    val keyState = rememberUpdatedState(keyOf)
-    // 숨겨진 탭에서는 정지
-    val enabled = LocalAutoplayEnabled.current
+    val keyState = rememberUpdatedState(keyOf)  // keyOf는 최신 것을 쓰도록 추적
+    val enabled = LocalAutoplayEnabled.current  // 숨겨진 탭에서는 정지
 
     // 스크롤 속도, 플링 중 새 시작 차단용, 정착 판정은 isScrollInProgress
     val scrollVelocity = remember { mutableFloatStateOf(0f) }

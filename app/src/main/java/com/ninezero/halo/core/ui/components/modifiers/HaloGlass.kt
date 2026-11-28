@@ -28,6 +28,24 @@ import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.OpticalSizeValue
 import dev.chrisbanes.haze.glass.hazeGlass
 
+private val DarkLightPosition = BiasAlignment(0f, -0.5f)
+
+// 뒤 내용을 우유빛으로 덮는 키트의 면 색
+private val LightGlassFills = listOf(
+    GlassFill(Color.Black.copy(alpha = 0.25f)),
+    GlassFill(Color.White.copy(alpha = 0.25f)),
+    GlassFill(Color(0xFF444444).copy(alpha = 0.6f), BlendMode.Plus),
+    GlassFill(Color(0xFFF8F8F8).copy(alpha = 0.2f), BlendMode.Luminosity)
+)
+private val DarkGlassFills = listOf(GlassFill(Color(0xFF999999).copy(alpha = 0.17f), BlendMode.Luminosity))
+
+private val LightGlassRim = GlassRim(0.09f, 0.18f, GlassLightTone, LightGlassFills)
+private val DarkGlassRim = GlassRim(0f, 0.1f, DarkGlassLightTone, DarkGlassFills)
+
+// 강조 버튼은 테두리 선 없이 좌우만 연하게
+private val LightAccentRim = GlassRim(0f, 0.1f, GlassLightTone)
+private val DarkAccentRim = GlassRim(0f, 0.1f, DarkGlassLightTone)
+
 /** 앱 테마를 따르는 유리 버튼 배경 */
 @Composable
 fun Modifier.haloGlass(
@@ -90,8 +108,6 @@ fun Modifier.haloGlass(
         .clip(shape)
 }
 
-private val DarkLightPosition = BiasAlignment(0f, -0.5f)
-
 /** 유리 버튼의 테두리와 볼록한 명암 */
 private class GlassRim(
     outlineAlpha: Float,
@@ -116,23 +132,7 @@ private class GlassRim(
 }
 
 /** 유리 위아래 안쪽에 맺히는 빛, 메뉴도 같이 씀 */
-internal fun glassEdgeLight(y: Dp, color: Color) =
+private fun glassEdgeLight(y: Dp, color: Color) =
     Shadow(radius = 10.dp, color = color, spread = (-40).dp, offset = DpOffset(0.dp, y), blendMode = BlendMode.Plus)
 
 private class GlassFill(val color: Color, val blendMode: BlendMode = BlendMode.SrcOver)
-
-// 뒤 내용을 우유빛으로 덮는 키트의 면 색
-private val LightGlassFills = listOf(
-    GlassFill(Color.Black.copy(alpha = 0.25f)),
-    GlassFill(Color.White.copy(alpha = 0.25f)),
-    GlassFill(Color(0xFF444444).copy(alpha = 0.6f), BlendMode.Plus),
-    GlassFill(Color(0xFFF8F8F8).copy(alpha = 0.2f), BlendMode.Luminosity)
-)
-private val DarkGlassFills = listOf(GlassFill(Color(0xFF999999).copy(alpha = 0.17f), BlendMode.Luminosity))
-
-private val LightGlassRim = GlassRim(0.09f, 0.18f, GlassLightTone, LightGlassFills)
-private val DarkGlassRim = GlassRim(0f, 0.1f, DarkGlassLightTone, DarkGlassFills)
-
-// 강조 버튼은 테두리 선 없이 좌우만 연하게
-private val LightAccentRim = GlassRim(0f, 0.1f, GlassLightTone)
-private val DarkAccentRim = GlassRim(0f, 0.1f, DarkGlassLightTone)

@@ -80,7 +80,11 @@ fun LikedPostsScreen(
 
     ShareSheetHost(
         visible = state.showShareSheet && state.sharePostId != null,
-        shareAction = { shareViewModel -> state.sharePostId?.let { shareViewModel.onIntent(ShareIntent.SharePost(it)) } },
+        shareAction = { shareViewModel ->
+            state.sharePostId?.let {
+                shareViewModel.onIntent(ShareIntent.SharePost(it))
+            }
+        },
         onDismiss = { viewModel.onIntent(LikedPostsIntent.DismissShareSheet) },
         onShareSuccess = { roomIds, count ->
             viewModel.onIntent(
@@ -209,11 +213,7 @@ internal fun LikedPostsScreenContent(
                                     post = post,
                                     isVideoPlaying = visiblePostId == post.id,
                                     onPostClick = {
-                                        onIntent(
-                                            LikedPostsIntent.NavigateToPostDetail(
-                                                post.id
-                                            )
-                                        )
+                                        onIntent(LikedPostsIntent.NavigateToPostDetail(post.id))
                                     },
                                     onProfileClick = { offset ->
                                         if (state.currentUserId == post.author.id) {
@@ -230,19 +230,12 @@ internal fun LikedPostsScreenContent(
                                         }
                                     },
                                     onCommentClick = {
-                                        onIntent(
-                                            LikedPostsIntent.NavigateToPostDetail(
-                                                post.id
-                                            )
-                                        )
+                                        onIntent(LikedPostsIntent.NavigateToPostDetail(post.id))
                                     },
                                     onShareClick = { onIntent(LikedPostsIntent.SharePost(post.id)) },
                                     onMoreClick = { onIntent(LikedPostsIntent.ShowPostOptions(post)) },
                                     onMediaClick = { index ->
-                                        onShowMediaViewer(
-                                            post.mediaAttachments.toViewerItems(),
-                                            index
-                                        )
+                                        onShowMediaViewer(post.toViewerItems(), index)
                                     }
                                 )
                             }
@@ -271,22 +264,14 @@ internal fun LikedPostsScreenContent(
                                         }
                                     },
                                     onReplyClick = {
-                                        onIntent(
-                                            LikedPostsIntent.NavigateToCommentDetail(
-                                                comment.id
-                                            )
-                                        )
+                                        onIntent(LikedPostsIntent.NavigateToCommentDetail(comment.id))
                                     },
                                     onMoreClick = {
-                                        onIntent(
-                                            LikedPostsIntent.ShowCommentOptions(
-                                                comment
-                                            )
-                                        )
+                                        onIntent(LikedPostsIntent.ShowCommentOptions(comment))
                                     },
                                     onProfileClick = { offset ->
                                         when {
-                                            comment.author.isDeleted -> Unit  // 탈퇴자는 프로필로 이동 안 함
+                                            comment.author.isDeleted -> Unit
                                             state.currentUserId == comment.author.id ->
                                                 onIntent(LikedPostsIntent.NavigateToUserProfile(comment.author.id))
                                             else -> profilePopupState.show(comment.author.id, offset)
@@ -294,17 +279,12 @@ internal fun LikedPostsScreenContent(
                                     },
                                     onCommentClick = {
                                         onIntent(
-                                            LikedPostsIntent.NavigateToCommentDetail(
-                                                comment.id
-                                            )
+                                            LikedPostsIntent.NavigateToCommentDetail(comment.id)
                                         )
                                     },
                                     showReplyButton = false,
                                     onMediaClick = { index ->
-                                        onShowMediaViewer(
-                                            comment.mediaAttachments.toViewerItems(),
-                                            index
-                                        )
+                                        onShowMediaViewer(comment.toViewerItems(), index)
                                     },
                                     modifier = Modifier.padding(top = 8.dp)
                                 )
@@ -354,7 +334,7 @@ internal fun LikedPostsScreenContent(
             onReport = { reportRequester(ReportTargetType.POST, state.selectedPost.id) },
             // 피드 고정은 크리에이터 피드의 내 글만
             canPin = isOwnPost && state.isCurrentUserCreator &&
-                state.selectedPost.contextType == PostContextType.CREATOR_FEED,
+                    state.selectedPost.contextType == PostContextType.CREATOR_FEED,
             isPinned = state.selectedPost.isPinned,
             onPin = { onIntent(LikedPostsIntent.PinPost) }
         )

@@ -56,6 +56,8 @@ import dev.chrisbanes.haze.hazeSource
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
 
+private const val CHIP_SLOT_KEY = "point_filter_chips"
+
 @Composable
 fun PointScreen(
     onNavigateBack: () -> Unit,
@@ -82,8 +84,6 @@ fun PointScreen(
         snackbarHostState = snackbarHostState
     )
 }
-
-private const val CHIP_SLOT_KEY = "point_filter_chips"
 
 @Composable
 internal fun PointScreenContent(

@@ -23,17 +23,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.draw.innerShadow
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -43,10 +40,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
-import com.ninezero.halo.core.ui.components.modifiers.glassEdgeLight
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
-import com.ninezero.halo.core.ui.theme.DarkGlassLightTone
-import com.ninezero.halo.core.ui.theme.GlassLightTone
 import com.ninezero.halo.core.ui.theme.LocalIsDarkTheme
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
@@ -58,6 +52,11 @@ private const val COLLAPSED_SCALE = 0.4f
 
 // 그림자와 튕김이 창에 잘리지 않는 여유
 private val MenuWindowMargin = 24.dp
+
+private val MenuElevation = 6.dp
+private val MenuShadowColor = Color.Black.copy(alpha = 0.7f)
+private val LightMenuBorder = Color.Black.copy(alpha = 0.14f)
+private val DarkMenuBorder = Color.White.copy(alpha = 0.16f)
 
 /** 누른 자리에서 펼쳐지는 블러 팝업 메뉴 */
 @Composable
@@ -72,7 +71,7 @@ fun HaloPopupMenu(
     val visibleState = remember { MutableTransitionState(false).apply { targetState = true } }
     val margin = with(LocalDensity.current) { MenuWindowMargin.roundToPx() }
     val positionProvider = remember(alignment, offset, margin) { MenuPositionProvider(alignment, offset, margin) }
-    val rim = if (LocalIsDarkTheme.current) DarkMenuRim else LightMenuRim
+    val border = if (LocalIsDarkTheme.current) DarkMenuBorder else LightMenuBorder
 
     // 바깥 탭과 뒤로가기는 접힌 뒤에 닫음
     if (visibleState.isIdle && !visibleState.targetState) {
@@ -111,14 +110,12 @@ fun HaloPopupMenu(
             surface = {
                 Box(
                     modifier = Modifier
-                        .dropShadow(MenuShape, rim.floating)
-                        // 블러가 첫 프레임을 그리기 전에 안쪽 그림자가 비치지 않게
+                        .shadow(MenuElevation, MenuShape, clip = false, ambientColor = MenuShadowColor, spotColor = MenuShadowColor)
+                        // 블러가 첫 프레임을 그리기 전에 뒤가 비치지 않게
                         .background(MaterialTheme.colorScheme.surface, MenuShape)
                         .clip(MenuShape)
                         .then(if (hazeState != null) Modifier.haloBlur(hazeState, HaloBlurs.popupMenu()) else Modifier)
-                        .innerShadow(MenuShape, rim.top)
-                        .innerShadow(MenuShape, rim.bottom)
-                        .border(0.5.dp, rim.border, MenuShape)
+                        .border(0.5.dp, border, MenuShape)
                 )
             }
         ) {
@@ -188,15 +185,3 @@ private class MenuPositionProvider(
         )
     }
 }
-
-/** 메뉴의 그림자 · 테두리 · 위아래 빛 */
-private class MenuRim(light: Color, val border: Color, floatingAlpha: Float) {
-    val floating = Shadow(radius = 16.dp, color = Color.Black.copy(alpha = floatingAlpha), offset = DpOffset(0.dp, 8.dp))
-    val top = glassEdgeLight(40.dp, light)
-    val bottom = glassEdgeLight((-40).dp, light)
-}
-
-private val LightMenuRim = MenuRim(GlassLightTone, Color.Black.copy(alpha = 0.14f), 0.12f)
-
-// 다크에서 어두운 선은 검은 고리로 보여 밝은 선으로 둠
-private val DarkMenuRim = MenuRim(DarkGlassLightTone, Color.White.copy(alpha = 0.1f), 0.28f)

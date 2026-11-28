@@ -105,7 +105,7 @@ internal fun SubscriptionCard(
 
             Spacer(modifier = Modifier.height(2.dp))
 
-            // 플랜명 · 가격
+            // 플랜명·가격
             val price = numberFormat.format(subscription.planPrice)
             Text(
                 text = "${subscription.planName} · ${price}원/월",

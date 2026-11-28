@@ -305,15 +305,19 @@ object FcmNotificationHelper {
         context.getSystemService(NotificationManager::class.java).notify(notificationId, builder.build())
     }
 
-    private fun lineTextOf(msg: Message): CharSequence =
-        msg.content?.takeIf { it.isNotBlank() } ?: when (msg.chatMessageType) {
-            ChatMessageType.IMAGE -> "사진"
-            ChatMessageType.VIDEO -> "동영상"
-            ChatMessageType.FILE -> "파일"
-            ChatMessageType.PRODUCT_LINK -> "상품"
-            ChatMessageType.POST_LINK -> "포스트"
-            ChatMessageType.TEXT -> "메시지"
+    private fun lineTextOf(msg: Message): CharSequence {
+        val content = msg.content
+        if (!content.isNullOrBlank()) return content.take(50)
+        val count = msg.mediaAttachments?.size ?: 1
+        return when (msg.chatMessageType) {
+            ChatMessageType.TEXT -> "[메시지]"
+            ChatMessageType.IMAGE -> if (count > 1) "[이미지 ${count}장]" else "[이미지]"
+            ChatMessageType.VIDEO -> if (count > 1) "[비디오 ${count}개]" else "[비디오]"
+            ChatMessageType.FILE -> if (count > 1) "[파일 ${count}개]" else "[파일]"
+            ChatMessageType.PRODUCT_LINK -> "[상품]"
+            ChatMessageType.POST_LINK -> "[포스트]"
         }
+    }
 
     private suspend fun loadNotificationBitmap(context: Context, url: String?): Bitmap? {
         if (url.isNullOrBlank()) return null

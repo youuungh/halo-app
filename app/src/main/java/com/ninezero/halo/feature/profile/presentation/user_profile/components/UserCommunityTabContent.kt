@@ -200,9 +200,7 @@ fun UserCommunityTabContent(
                     onMoreClick = {
                         if (!post.isUploading) onIntent(UserProfileIntent.ShowCommunityPostOptions(post))
                     },
-                    onMediaClick = { index ->
-                        onShowMediaViewer(post.mediaAttachments.toViewerItems(), index)
-                    }
+                    onMediaClick = { index -> onShowMediaViewer(post.toViewerItems(), index) }
                 )
 
                 HorizontalDivider(

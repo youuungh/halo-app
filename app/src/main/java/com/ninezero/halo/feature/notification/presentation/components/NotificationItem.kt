@@ -80,7 +80,7 @@ fun NotificationItem(
 ) {
     val density = LocalDensity.current
     val actionWidthPx = with(density) { 80.dp.toPx() }
-    // 닫힘 0 · 열림 -80, 놓으면 가까운 자리로
+    // 닫힘 0·열림 -80, 놓으면 가까운 자리로
     val swipeState = remember(actionWidthPx) {
         AnchoredDraggableState(
             initialValue = SwipeValue.Closed,

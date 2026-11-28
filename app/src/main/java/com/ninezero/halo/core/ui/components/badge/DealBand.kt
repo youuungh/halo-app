@@ -32,6 +32,22 @@ import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 
+private val DealOverlayHeight = 48.dp
+
+private val DealOverlayBlur = HaloBlurStyle(
+    backgroundColor = Color.Black,
+    tint = Color.Black.copy(alpha = 0.1f),
+    blurRadius = 12.dp,
+    noiseFactor = 0f,
+    progressive = HazeProgressive.verticalGradient(startIntensity = 0f, endIntensity = 1f)
+)
+
+private val DealOverlayScrim = Brush.verticalGradient(
+    0f to Color.Transparent,
+    0.35f to Color.Black.copy(alpha = 0.08f),
+    1f to Color.Black.copy(alpha = 0.42f)
+)
+
 /** 타임딜 띠 */
 @Composable
 fun DealBand(
@@ -102,22 +118,6 @@ fun DealCountdownImageOverlay(
         )
     }
 }
-
-private val DealOverlayHeight = 48.dp
-
-private val DealOverlayBlur = HaloBlurStyle(
-    backgroundColor = Color.Black,
-    tint = Color.Black.copy(alpha = 0.1f),
-    blurRadius = 12.dp,
-    noiseFactor = 0f,
-    progressive = HazeProgressive.verticalGradient(startIntensity = 0f, endIntensity = 1f)
-)
-
-private val DealOverlayScrim = Brush.verticalGradient(
-    0f to Color.Transparent,
-    0.35f to Color.Black.copy(alpha = 0.08f),
-    1f to Color.Black.copy(alpha = 0.42f)
-)
 
 @HaloLightDarkPreview
 @Composable

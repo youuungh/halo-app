@@ -47,7 +47,6 @@ import com.ninezero.halo.feature.store.presentation.components.ProductStatusImag
 
 private const val THUMB_SIZE_DP = 80
 
-/** 위시 줄: 사진 · 이름 · 가격 · 버튼, 오른쪽 X */
 @Composable
 fun WishlistItem(
     wishlist: Wishlist,
@@ -161,7 +160,6 @@ fun WishlistItem(
     }
 }
 
-/** 장바구니 상태 태그와 같은 색 */
 @Composable
 private fun WishlistStatusTag(state: WishlistPurchaseState) {
     val isDark = LocalIsDarkTheme.current

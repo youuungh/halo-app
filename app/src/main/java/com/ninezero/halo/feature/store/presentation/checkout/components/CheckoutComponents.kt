@@ -56,7 +56,6 @@ fun CheckoutSectionTitle(
     }
 }
 
-/** 테두리 카드 */
 @Composable
 fun CheckoutCard(
     modifier: Modifier = Modifier,

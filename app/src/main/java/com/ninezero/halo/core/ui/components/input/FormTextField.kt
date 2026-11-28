@@ -98,7 +98,7 @@ fun FormTextField(
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             decorationBox = { innerTextField ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // ₩ · %는 글자 높이가 달라 가운데가 아닌 기준선으로 맞춤
+                    // ₩·%는 글자 높이가 달라 가운데가 아닌 기준선으로 맞춤
                     if (prefix != null) {
                         Text(
                             text = prefix,

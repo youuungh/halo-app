@@ -54,7 +54,6 @@ import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** 프로필 사진 뷰어 열림 · 사진 주소 */
 data class ProfileImageViewerState(
     val isVisible: Boolean = false,
     val imageUrl: String? = null
@@ -105,8 +104,7 @@ private fun ProfileImageViewerContent(
         if (dismissingByDrag) onDismiss()
     }
 
-    // dismiss 거리 임계값 px
-    val dismissThreshold = 350f
+    val dismissThreshold = 350f  // dismiss 거리 임계값 px
 
     // 중앙 복귀
     val springBack: () -> Unit = {

@@ -1,5 +1,7 @@
 package com.ninezero.halo.feature.store.domain.model
 
+private val TRAILING_CODE_REGEX = Regex("\\s*\\([A-Za-z0-9_ .-]+\\)\\s*$")
+
 data class BillingCard(
     val registered: Boolean,
     val cardCompany: String? = null,
@@ -9,8 +11,6 @@ data class BillingCard(
 
 fun isBillingAuthCanceled(code: String?): Boolean =
     code == null || code == "PAY_PROCESS_CANCELED" || code == "USER_CANCEL"
-
-private val TRAILING_CODE_REGEX = Regex("\\s*\\([A-Za-z0-9_ .-]+\\)\\s*$")
 
 /** 토스 실패 사유 */
 fun billingAuthFailMessage(message: String?): String =

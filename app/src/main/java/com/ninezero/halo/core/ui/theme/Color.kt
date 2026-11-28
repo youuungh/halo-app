@@ -13,7 +13,7 @@ val Secondary = Color(0xFFFF2D55)
 val SecondaryVariant = Color(0xFFFF375F)
 val OnSecondary = Color.White
 
-// 배경 · 표면
+// 배경·표면
 val Background = Color.White
 val Surface = Color.White
 val SurfaceVariant = Color(0xFFF5F5F5)
@@ -26,7 +26,7 @@ val OnSurfaceVariant = Color(0xFF767676)
 val Error = Color(0xFFFF3B30)
 val OnError = Color.White
 
-// 다크 배경 · 표면
+// 다크 배경·표면
 val DarkBackground = Color(0xFF121212)
 val DarkSurface = Color(0xFF1E1E1E)
 val DarkSurfaceVariant = Color(0xFF2D2D2D)
@@ -35,7 +35,7 @@ val DarkOnBackground = Color(0xFFE1E1E1)
 val DarkOnSurface = Color(0xFFE1E1E1)
 val DarkOnSurfaceVariant = Color(0xFF8A8A8A)
 
-// 외곽선 · 구분선
+// 외곽선·구분선
 val Outline = Color(0xFFE0E0E0)
 val OutlineVariant = Color(0xFFBDBDBD)
 val DarkOutline = Color(0xFF3D3D3D)
@@ -47,7 +47,7 @@ val OnInverseSurface = Color.White
 val DarkInverseSurface = Color(0xFFE1E1E1)
 val DarkOnInverseSurface = Color(0xFF1E1E1E)
 
-// 성공 · 경고
+// 성공·경고
 val Success = Color(0xFF34C759)
 val Warning = Color(0xFFFF9500)
 
@@ -59,6 +59,11 @@ val Info = Color(0xFF5AC8FA)
 
 // 좋아요
 val Like = Color(0xFFFF6B6B)
+
+// 미디어 뷰어
+val ViewerControlTint = Color(0x66000000)
+val ViewerControlBorder = Color(0x2EFFFFFF)
+val ViewerSeekBubble = Color(0xD9FFFFFF)
 
 // 로그인 브랜드
 val KakaoYellow = Color(0xFFFEE500)
@@ -82,7 +87,7 @@ val MembershipTextStart = Color(0xFF5B5FE0)
 val MembershipTextEnd = Color(0xFF2F8FE8)
 val MembershipSparkle = Color(0xFFB6C4FF)
 
-// 유리 안쪽 빛, 버튼 · 팝업 공용
+// 유리 안쪽 빛, 버튼·팝업 공용
 val GlassLightTone = Color(0xFF282828)
 val DarkGlassLightTone = Color(0xFF1A1A1A)
 

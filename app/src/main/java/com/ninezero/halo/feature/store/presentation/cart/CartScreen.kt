@@ -26,6 +26,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -173,6 +175,15 @@ internal fun CartScreenContent(
     DisposableEffect(Unit) {
         onDispose { focusManager.clearFocus(force = true) }
     }
+    var isQuantityFocused by remember { mutableStateOf(false) }
+    var pendingCheckout by remember { mutableStateOf(false) }
+
+    // 수량 칸 입력은 포커스가 풀린 다음 프레임에 확정돼, 주문은 그 뒤에
+    LaunchedEffect(pendingCheckout, isQuantityFocused) {
+        if (!pendingCheckout || isQuantityFocused) return@LaunchedEffect
+        pendingCheckout = false
+        onCheckout()
+    }
     val cart = state.cart
     val hasItems = cart != null && cart.items.isNotEmpty()
     val isInitialLoading = state.isLoading && cart == null
@@ -208,7 +219,9 @@ internal fun CartScreenContent(
         HaloPullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefresh,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .onFocusChanged { isQuantityFocused = it.hasFocus },
             indicatorPadding = PaddingValues(top = headerHeight)
         ) {
             when {
@@ -330,7 +343,10 @@ internal fun CartScreenContent(
                                                     quantity
                                                 )
                                             },
-                                            onQuantityLimit = onQuantityLimit,
+                                            onQuantityLimit = { max ->
+                                                pendingCheckout = false  // 줄어든 수량을 보고 다시 누르게
+                                                onQuantityLimit(max)
+                                            },
                                             onRemove = { onRemoveItem(cartItem.id) },
                                             isMembershipCard = isSubscribed,
                                             bottomReservedSpace = barContentHeight,
@@ -413,8 +429,7 @@ internal fun CartScreenContent(
                 )
             }
 
-            // 선택 바
-            // 스켈레톤 중에도 렌더해 headerHeight 고정
+            // 선택 바, 스켈레톤 중에도 렌더해 headerHeight 고정
             if (hasItems || isInitialLoading) {
                 Row(
                     modifier = Modifier
@@ -433,7 +448,6 @@ internal fun CartScreenContent(
                         ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // 체크는 48 터치 칸 자리, 글자 쪽만 11로 붙임
                         HaloCheckbox(
                             checked = isAllSelected,
                             modifier = Modifier.padding(start = 15.dp, top = 15.dp, end = 11.dp, bottom = 15.dp)
@@ -476,8 +490,12 @@ internal fun CartScreenContent(
                 hazeState = hazeState,
                 backgroundColor = backgroundColor,
                 onCheckout = {
-                    focusManager.clearFocus()  // 수량 칸 입력을 먼저 확정
-                    onCheckout()
+                    if (isQuantityFocused) {
+                        pendingCheckout = true
+                        focusManager.clearFocus()
+                    } else {
+                        onCheckout()
+                    }
                 },
                 onBottomBarHeightChanged = { bottomBarHeight = it },
                 onContentHeightChange = { barVisibleHeight = it },
@@ -521,7 +539,6 @@ private fun buildCartBarSummary(
     )
 }
 
-/** 바 윗선을 따라가는 스낵바, 높이는 여기서만 읽음 */
 @Composable
 private fun BottomBarSnackbarHost(
     hostState: SnackbarHostState,

@@ -27,7 +27,7 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 
-/** 첨부 전에 고른 사진 · 영상 한 칸, 삭제 버튼 */
+/** 첨부 전에 고른 사진 */
 @Composable
 internal fun SelectedMediaPreviewItem(
     uri: Uri,

@@ -207,13 +207,7 @@ internal fun SavedPostsScreenContent(
                                 PostCard(
                                     post = post,
                                     isVideoPlaying = visiblePostId == post.id,
-                                    onPostClick = {
-                                        onIntent(
-                                            SavedPostsIntent.NavigateToPostDetail(
-                                                post.id
-                                            )
-                                        )
-                                    },
+                                    onPostClick = { onIntent(SavedPostsIntent.NavigateToPostDetail(post.id)) },
                                     onProfileClick = { offset ->
                                         if (state.currentUserId == post.author.id) {
                                             onIntent(SavedPostsIntent.NavigateToUserProfile(post.author.id))
@@ -228,18 +222,10 @@ internal fun SavedPostsScreenContent(
                                             onIntent(SavedPostsIntent.LikePost(post.id))
                                         }
                                     },
-                                    onCommentClick = {
-                                        onIntent(
-                                            SavedPostsIntent.NavigateToPostDetail(
-                                                post.id
-                                            )
-                                        )
-                                    },
+                                    onCommentClick = { onIntent(SavedPostsIntent.NavigateToPostDetail(post.id)) },
                                     onShareClick = { onIntent(SavedPostsIntent.SharePost(post.id)) },
                                     onMoreClick = { onIntent(SavedPostsIntent.ShowPostOptions(post)) },
-                                    onMediaClick = { index ->
-                                        onShowMediaViewer(post.mediaAttachments.toViewerItems(), index)
-                                    }
+                                    onMediaClick = { index -> onShowMediaViewer(post.toViewerItems(), index) }
                                 )
                             }
                         }
@@ -266,22 +252,14 @@ internal fun SavedPostsScreenContent(
                                         }
                                     },
                                     onReplyClick = {
-                                        onIntent(
-                                            SavedPostsIntent.NavigateToCommentDetail(
-                                                comment.id
-                                            )
-                                        )
+                                        onIntent(SavedPostsIntent.NavigateToCommentDetail(comment.id))
                                     },
                                     onMoreClick = {
-                                        onIntent(
-                                            SavedPostsIntent.ShowCommentOptions(
-                                                comment
-                                            )
-                                        )
+                                        onIntent(SavedPostsIntent.ShowCommentOptions(comment))
                                     },
                                     onProfileClick = { offset ->
                                         when {
-                                            comment.author.isDeleted -> Unit  // 탈퇴자는 프로필로 이동 안 함
+                                            comment.author.isDeleted -> Unit
                                             state.currentUserId == comment.author.id ->
                                                 onIntent(SavedPostsIntent.NavigateToUserProfile(comment.author.id))
                                             else -> profilePopupState.show(comment.author.id, offset)
@@ -289,9 +267,7 @@ internal fun SavedPostsScreenContent(
                                     },
                                     onCommentClick = { onIntent(SavedPostsIntent.NavigateToCommentDetail(comment.id)) },
                                     showReplyButton = false,
-                                    onMediaClick = { index ->
-                                        onShowMediaViewer(comment.mediaAttachments.toViewerItems(), index)
-                                    },
+                                    onMediaClick = { index -> onShowMediaViewer(comment.toViewerItems(), index) },
                                     modifier = Modifier.padding(top = 8.dp)
                                 )
                             }

@@ -177,7 +177,7 @@ fun CreatorCouponCard(
                 )
             }
 
-            // 코드 · 기간, 코드는 누르면 복사
+            // 코드·기간
             Spacer(modifier = Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(

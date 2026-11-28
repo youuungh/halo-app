@@ -7,7 +7,7 @@ import com.ninezero.halo.core.media.MediaUtils
 /** 고른 첨부의 검사 결과, 걸러진 이유는 순서대로 */
 internal class MediaSelection(val validUris: List<Uri>, val errors: List<String>)
 
-/** 크기 · 영상 형식이 맞는 첨부만 남김 */
+/** 크기·영상 형식이 맞는 첨부만 남김 */
 internal fun checkMediaSelection(mediaFileReader: MediaFileReader, uris: List<Uri>, maxSizeBytes: Long): MediaSelection {
     val errors = mutableListOf<String>()
     val validUris = uris.filter { uri ->

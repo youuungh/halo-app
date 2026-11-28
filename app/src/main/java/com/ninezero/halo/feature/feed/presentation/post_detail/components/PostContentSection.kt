@@ -33,11 +33,13 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.badge.SecretPostBadge
 import com.ninezero.halo.core.ui.components.badge.VerifiedBadge
 import com.ninezero.halo.core.ui.components.button.FollowButton
+import com.ninezero.halo.core.ui.components.button.OutlinedCircleIconButton
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
 import com.ninezero.halo.core.ui.components.post.BlindedPostNotice
 import com.ninezero.halo.core.ui.components.post.PostMediaAttachments
 import com.ninezero.halo.core.ui.components.text.AnimatedCounter
 import com.ninezero.halo.core.ui.components.text.buildHashtagAnnotatedString
+import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
 import com.ninezero.halo.core.ui.components.viewer.LocalViewerOverlayHostState
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
@@ -61,7 +63,10 @@ fun PostContentSection(
     modifier: Modifier = Modifier,
     onShareClick: () -> Unit = {},
     onMediaClick: (index: Int) -> Unit = {},
-    isVideoPlaying: Boolean = false
+    isVideoPlaying: Boolean = false,
+    showMedia: Boolean = true,  // 뷰어 시트는 미디어가 위에 떠 있어 뺌
+    onMoreClick: (() -> Unit)? = null,  // 위쪽 줄이 없는 뷰어 시트만
+    showViewCount: Boolean = false
 ) {
     val horizontalPadding = 8.dp
     val profileSize = 40.dp
@@ -135,6 +140,15 @@ fun PostContentSection(
             if (!isOwnPost && (!isFollowing || showFollowingButton)) {
                 FollowButton(isFollowing = isFollowing, onClick = onFollowClick)
             }
+
+            if (onMoreClick != null) {
+                Spacer(modifier = Modifier.width(6.dp))
+                OutlinedCircleIconButton(
+                    icon = painterResource(R.drawable.ic_ellipsis_horizontal),
+                    contentDescription = "더보기",
+                    onClick = onMoreClick
+                )
+            }
         }
 
         // 본문, 미디어만 있는 글은 본문 줄 없음
@@ -154,7 +168,7 @@ fun PostContentSection(
         }
 
         // 미디어 첨부
-        if (post.mediaAttachments.isNotEmpty()) {
+        if (showMedia && post.mediaAttachments.isNotEmpty()) {
             Spacer(modifier = Modifier.height(12.dp))
             // 영상 뷰어가 열리면 인라인 재생 정지
             val overlayOpen = LocalViewerOverlayHostState.current?.pauseInlineVideo ?: false
@@ -175,7 +189,9 @@ fun PostContentSection(
         val likeColor = if (post.isLiked && actionsEnabled) Like else actionColor
 
         Row(
-            modifier = Modifier.padding(horizontal = horizontalPadding),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = horizontalPadding),
             horizontalArrangement = Arrangement.spacedBy(20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -263,6 +279,15 @@ fun PostContentSection(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+
+            if (showViewCount) {
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = "조회 ${rememberKoreanNumberFormat().format(post.viewCount)}회",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 

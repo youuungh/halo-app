@@ -67,7 +67,7 @@ fun PointSection(
         }
     }
 
-    // 입력칸 · 안내 문구까지 결제 바 위로
+    // 입력칸·안내 문구까지 결제 바 위로
     CheckoutCard(modifier = Modifier.bringIntoViewOnFocus(isFocused, bottomBarHeight)) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(

@@ -451,7 +451,6 @@ private fun CommentActionButtons(
     }
 }
 
-/** 펼쳐 본 블라인드 댓글을 다시 가리는 버튼 */
 @Composable
 fun BlindHideButton(
     onClick: () -> Unit,
@@ -529,7 +528,7 @@ fun CommentItem(
         avatarSize = avatarSize,
         lineBottomSpacing = lineBottomSpacing,
         isUploading = isUploading,
-        onMediaClick = { index -> onMediaClick(comment.mediaAttachments.toViewerItems(), index) },
+        onMediaClick = { index -> onMediaClick(comment.toViewerItems(), index) },
         isVideoPlaying = isVideoPlaying
     )
 }

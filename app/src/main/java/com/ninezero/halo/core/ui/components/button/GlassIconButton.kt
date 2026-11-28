@@ -28,7 +28,7 @@ import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 import dev.chrisbanes.haze.HazeState
 
-/** 글래스 아이콘 버튼 */
+/** 유리 아이콘 버튼 */
 @Composable
 fun GlassIconButton(
     onClick: () -> Unit,

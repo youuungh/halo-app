@@ -170,13 +170,16 @@ class ChatRepositoryImpl @Inject constructor(
     }
 
     private fun generateMessagePreview(message: Message): String {
+        val content = message.content
+        if (!content.isNullOrBlank()) return content.take(50)
+        val count = message.mediaAttachments?.size ?: 1
         return when (message.chatMessageType) {
-            ChatMessageType.TEXT -> message.content.orEmpty()
-            ChatMessageType.IMAGE -> "사진"
-            ChatMessageType.VIDEO -> "동영상"
-            ChatMessageType.FILE -> "파일"
-            ChatMessageType.PRODUCT_LINK -> message.productInfo?.name?.let { "상품: $it" } ?: "상품"
-            ChatMessageType.POST_LINK -> "포스트 공유"
+            ChatMessageType.TEXT -> "[메시지]"
+            ChatMessageType.IMAGE -> if (count > 1) "[이미지 ${count}장]" else "[이미지]"
+            ChatMessageType.VIDEO -> if (count > 1) "[비디오 ${count}개]" else "[비디오]"
+            ChatMessageType.FILE -> if (count > 1) "[파일 ${count}개]" else "[파일]"
+            ChatMessageType.PRODUCT_LINK -> "[상품]"
+            ChatMessageType.POST_LINK -> "[포스트]"
         }
     }
 

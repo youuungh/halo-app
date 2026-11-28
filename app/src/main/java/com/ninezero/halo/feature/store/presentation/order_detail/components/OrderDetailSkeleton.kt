@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.components.modifiers.shimmer
 
 fun LazyListScope.orderDetailSkeleton() {
-    // 주문 정보: 주문번호 · 주문일시
+    // 주문 정보: 주문번호·주문일시
     item(key = "skeleton_order_info") {
         SectionHeaderSkeleton()
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -49,7 +49,7 @@ fun LazyListScope.orderDetailSkeleton() {
         OrderSectionDivider()
     }
 
-    // 배송 정보: 이름 · 연락처 한 줄, 주소 한 줄
+    // 배송 정보: 이름·연락처 한 줄, 주소 한 줄
     item(key = "skeleton_shipping") {
         SectionHeaderSkeleton()
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {

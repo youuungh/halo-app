@@ -20,7 +20,6 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 
-/** 시트 선택지 한 줄, 고른 것은 굵게 + 체크 */
 @Composable
 fun SheetOptionItem(
     text: String,

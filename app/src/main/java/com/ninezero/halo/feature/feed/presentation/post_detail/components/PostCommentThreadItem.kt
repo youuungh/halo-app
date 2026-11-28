@@ -129,7 +129,7 @@ fun PostCommentThreadItem(
                 { onCommentClick(comment.id) }
             },
             onMediaClick = { index ->
-                onMediaClick(comment.mediaAttachments.toViewerItems(), index)
+                onMediaClick(comment.toViewerItems(), index)
             },
             isVideoPlaying = isVideoPlaying
         )
@@ -315,7 +315,7 @@ fun PostCommentThreadItem(
                             onProfileClick = { offset -> if (!reply.author.isDeleted) onProfileClick(reply.author.id, offset) },
                             onCommentClick = { onCommentClick(reply.id) },
                             onMediaClick = { mediaIndex ->
-                                onMediaClick(reply.mediaAttachments.toViewerItems(), mediaIndex)
+                                onMediaClick(reply.toViewerItems(), mediaIndex)
                             },
                             isVideoPlaying = isVideoPlaying
                         )

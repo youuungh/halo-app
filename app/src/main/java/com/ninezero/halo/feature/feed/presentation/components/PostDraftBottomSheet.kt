@@ -81,7 +81,7 @@ fun PostDraftBottomSheet(
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(0.dp) }
 
-    // X 버튼 · 뒤로가기로만 닫힘
+    // X 버튼·뒤로가기로만 닫힘
     val sheetProperties = remember {
         ModalBottomSheetProperties(
             shouldDismissOnBackPress = true,

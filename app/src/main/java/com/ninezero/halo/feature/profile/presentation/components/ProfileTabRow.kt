@@ -49,6 +49,10 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+val ProfileTabRowHeight = CapsuleTabDefaults.Height + 16.dp
+
+private const val INDICATOR_JUMP_THRESHOLD = 0.5f
+
 enum class ProfileTab(val displayName: String) {
     // 기본 유저 탭
     POSTS("포스트"),
@@ -58,10 +62,6 @@ enum class ProfileTab(val displayName: String) {
     COMMUNITY("커뮤니티"),
     STORE("스토어")
 }
-
-val ProfileTabRowHeight = CapsuleTabDefaults.Height + 16.dp
-
-private const val INDICATOR_JUMP_THRESHOLD = 0.5f
 
 @Composable
 fun ProfileTabRow(

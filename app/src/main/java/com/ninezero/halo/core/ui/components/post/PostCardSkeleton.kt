@@ -21,7 +21,6 @@ import com.ninezero.halo.core.ui.components.modifiers.shimmer
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 
-/** 포스트 카드 스켈레톤 */
 @Composable
 fun PostCardSkeleton(
     modifier: Modifier = Modifier

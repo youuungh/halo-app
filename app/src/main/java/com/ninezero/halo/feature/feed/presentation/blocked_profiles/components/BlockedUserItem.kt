@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -18,8 +16,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.model.UserSummary
+import com.ninezero.halo.core.ui.components.button.OutlinedPillButton
 import com.ninezero.halo.core.ui.components.media.Avatar
-import com.ninezero.halo.core.ui.components.modifiers.bounceClick
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 
@@ -63,19 +61,7 @@ fun BlockedUserItem(
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        OutlinedButton(
-            onClick = onUnblockClick,
-            shape = MaterialTheme.shapes.small,
-            modifier = Modifier
-                .height(32.dp)
-                .bounceClick()
-        ) {
-            Text(
-                text = "차단 해제",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
+        OutlinedPillButton(text = "차단 해제", onClick = onUnblockClick)
     }
 }
 

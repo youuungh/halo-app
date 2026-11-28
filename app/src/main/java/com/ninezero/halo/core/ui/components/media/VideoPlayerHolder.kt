@@ -13,10 +13,10 @@ import androidx.media3.ui.PlayerView
 
 /** 공유 ExoPlayer 홀더 */
 @OptIn(UnstableApi::class)
-object VideoPlayerHolder {  // owner 토큰으로 재생 주체 추적
+object VideoPlayerHolder {
     private var player: ExoPlayer? = null
     private var currentUrl: String? = null
-    private var owner: Any? = null
+    private var owner: Any? = null  // owner 토큰으로 재생 주체 추적
     private var attachedView: PlayerView? = null
     private var pausedForBackground = false
 

@@ -60,6 +60,10 @@ import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import dev.chrisbanes.haze.HazeState
 
+// 접힌 알약 = 돋보기 칸 46 + 선 + 더보기 칸 46
+private val PillCollapsedWidth = 93.dp
+private val PillIconSlot = 46.dp
+
 @Composable
 fun ChatRoomTopBar(
     otherUser: UserSummary?,
@@ -169,11 +173,7 @@ fun ChatRoomTopBar(
     )
 }
 
-// 접힌 알약 = 돋보기 칸 46 + 선 + 더보기 칸 46
-private val PillCollapsedWidth = 93.dp
-private val PillIconSlot = 46.dp
-
-/** 검색 · 더보기 유리 알약, 펼치면 검색창 */
+/** 검색·더보기 유리 알약, 펼치면 검색창 */
 @Composable
 private fun ExpandingSearchPill(
     expanded: Boolean,

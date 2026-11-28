@@ -180,7 +180,7 @@ fun PostPreviewSection(
                 // 포스트 작성자 프로필 + 연결선 시작
                 AvatarWithLine(avatarSize, lineWidth, lineColor) {
                     if (isCovered) {
-                        // 차단/관심없음 시 아바타 자리표시
+                        // 차단·관심없음 시 아바타 자리표시
                         AvatarPlaceholder(avatarSize)
                     } else {
                         AsyncImage(
@@ -541,7 +541,7 @@ fun PostPreviewSection(
                     }
                 }
 
-                // 이미지 아래 좋아요/댓글 버튼 + 선
+                // 이미지 아래 좋아요·댓글 버튼 + 선
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()

@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
@@ -272,17 +273,7 @@ internal fun PostDetailScreenContent(
         commentHighlight.animateTo(0f, animationSpec = tween(durationMillis = 1200))
     }
 
-    SnackbarHandler(
-        snackbarState = state.snackbarState,
-        hostState = snackbarHostState,
-        onAction = {
-            val roomId = state.navigateRoomId
-            if (state.snackbarState?.actionLabel == "채팅 열기" && roomId != null) {
-                onIntent(PostDetailIntent.NavigateToChatRoom(roomId))
-            }
-        },
-        onDismiss = { onIntent(PostDetailIntent.SnackbarDismissed) }
-    )
+    PostDetailSnackbar(state = state, hostState = snackbarHostState, onIntent = onIntent)
 
     // 작성자 섹션이 스크롤을 벗어났는지 감지
     val showHeaderProfile by remember {
@@ -318,126 +309,17 @@ internal fun PostDetailScreenContent(
                 Spacer(modifier = Modifier.height(headerHeight + 16.dp))
             }
 
-            // 포스트 본문
-            item(key = "post_content") {
-                PostContentItem(
-                    state = state,
-                    isVideoPlaying = activeVideoItemKey == "post_content",
-                    onAuthorSectionPositioned = { authorSectionBottom = it },
-                    onIntent = onIntent,
-                    onNavigateToReply = onNavigateToReply,
-                    onShowMediaViewer = onShowMediaViewer
-                )
-            }
-
-            // 댓글이 있거나 로딩 중이면 구분선, 정렬은 댓글이 있거나 정렬을 바꾸는 중일 때만
-            if (allComments.isNotEmpty() || state.isCommentsLoading) {
-                // 구분선
-                item {
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                }
-
-                if (allComments.isNotEmpty() || state.isChangingSort) {
-                    // 정렬 드롭다운
-                    item {
-                        SortPopupMenu(
-                            hazeState = hazeState,
-                            options = CommentSortType.entries,
-                            currentSort = state.commentSortBy,
-                            label = { it.displayName },
-                            onSortChange = { onIntent(PostDetailIntent.ChangeSortType(it)) }
-                        )
-                    }
-
-                    // 정렬 밑 구분선
-                    item {
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
-                    }
-                }
-            }
-
-            // 댓글 로딩
-            if (state.isCommentsLoading && state.comments.isEmpty()) {
-                items(3) {
-                    CommentItemSkeleton(
-                        modifier = Modifier.padding(top = 12.dp),
-                        showLine = false
-                    )
-                }
-            }
-
-            // 댓글 목록
-            itemsIndexed(
-                items = allComments,
-                key = { _, comment -> comment.listKey() }
-            ) { index, comment ->
-                // COMMENT 알림 진입 하이라이트 배경
-                val isHighlightTarget =
-                    !comment.isUploading && comment.id == state.highlightCommentId
-                CommentListItem(
-                    comment = comment,
-                    state = state,
-                    showTopDivider = index > 0,
-                    isVideoPlaying = activeVideoItemKey == comment.listKey(),
-                    highlightProgress = if (isHighlightTarget) {
-                        { commentHighlight.value }
-                    } else {
-                        null
-                    },
-                    onIntent = onIntent,
-                    onShowMediaViewer = onShowMediaViewer
-                )
-            }
-
-            // 마지막 댓글 뒤 구분선
-            if (allComments.isNotEmpty()) {
-                item {
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                }
-            }
-
-            // 추가 로딩
-            if (state.isCommentsLoading && state.comments.isNotEmpty()) {
-                items(2) {
-                    CommentItemSkeleton(
-                        modifier = Modifier.padding(top = 12.dp),
-                        showLine = false
-                    )
-                }
-            }
-
-            // 댓글이 없는 경우
-            if (state.post != null && !state.isCommentsLoading && state.comments.isEmpty()) {
-                item {
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                }
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "첫 번째 댓글을 남겨보세요",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
+            postDetailItems(
+                state = state,
+                allComments = allComments,
+                activeVideoItemKey = activeVideoItemKey,
+                hazeState = hazeState,
+                commentHighlight = { commentHighlight.value },
+                onAuthorSectionPositioned = { authorSectionBottom = it },
+                onIntent = onIntent,
+                onNavigateToReply = onNavigateToReply,
+                onShowMediaViewer = onShowMediaViewer
+            )
 
             // 하단 여백
             item {
@@ -463,41 +345,17 @@ internal fun PostDetailScreenContent(
             onMoreClick = { onIntent(PostDetailIntent.ShowPostOptions) }
         )
 
-        // 댓글 입력창, 로드 성공 시에만
-        if (!(state.isCommentsLoading && state.comments.isEmpty() && !state.isChangingSort) && state.commentsError == null) {
-            // 잠금 글: 댓글 열람은 열어두되 작성은 구독자 전용
-            val snackbarRelay = LocalSnackbarRelay.current
-            val subscribeRequester = LocalSubscribeRequester.current
-            CommentInputBar(
-                targetAuthorName = state.post?.author?.displayName ?: state.post?.author?.username,
-                replyTo = state.replyToComment,
-                hazeState = hazeState,
-                onInputClick = {
-                    state.post?.let { post ->
-                        when {
-                            post.isRestricted && post.isSecret ->
-                                snackbarRelay.showOrToast(context, "크리에이터만 댓글을 남길 수 있습니다")
-
-                            post.isRestricted ->
-                                subscribeRequester(
-                                    post.author.id,
-                                    post.author.displayName ?: post.author.username
-                                )
-
-                            else -> onNavigateToReply(post.id, state.replyToComment?.id)
-                        }
-                    }
-                },
-                onCancelReply = { onIntent(PostDetailIntent.SetReplyTo(null)) },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .onGloballyPositioned { coordinates ->
-                        inputBarHeight = with(density) { coordinates.size.height.toDp() }
-                    },
-                actionText = "댓글",
-                disabledText = if (state.post?.isBlinded == true) "블라인드된 포스트에는 댓글을 남길 수 없습니다" else null
-            )
-        }
+        PostDetailCommentInput(
+            state = state,
+            hazeState = hazeState,
+            onIntent = onIntent,
+            onNavigateToReply = onNavigateToReply,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .onGloballyPositioned { coordinates ->
+                    inputBarHeight = with(density) { coordinates.size.height.toDp() }
+                }
+        )
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
@@ -511,7 +369,185 @@ internal fun PostDetailScreenContent(
     PostDetailSheets(state = state, onIntent = onIntent)
 }
 
-/** 상단 바: 스크롤하면 작성자 사진 · 이름, 조회수 */
+/** 본문·정렬·댓글 목록, 상세 화면과 뷰어 시트가 같이 씀 */
+internal fun LazyListScope.postDetailItems(
+    state: PostDetailState,
+    allComments: List<Comment>,
+    activeVideoItemKey: Any?,
+    hazeState: HazeState,
+    commentHighlight: () -> Float,
+    onAuthorSectionPositioned: (Int) -> Unit,
+    onIntent: (PostDetailIntent) -> Unit,
+    onNavigateToReply: (Int, Int?) -> Unit,
+    onShowMediaViewer: (List<ViewerMediaItem>, Int) -> Unit,
+    inViewerSheet: Boolean = false
+) {
+    // 포스트 본문
+    item(key = "post_content") {
+        PostContentItem(
+            state = state,
+            isVideoPlaying = activeVideoItemKey == "post_content",
+            onAuthorSectionPositioned = onAuthorSectionPositioned,
+            onIntent = onIntent,
+            onNavigateToReply = onNavigateToReply,
+            onShowMediaViewer = onShowMediaViewer,
+            inViewerSheet = inViewerSheet
+        )
+    }
+
+    // 댓글이 있거나 로딩 중이면 구분선, 정렬은 댓글이 있거나 정렬을 바꾸는 중일 때만
+    if (allComments.isNotEmpty() || state.isCommentsLoading) {
+        // 구분선
+        item {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+        }
+
+        if (allComments.isNotEmpty() || state.isChangingSort) {
+            // 정렬 드롭다운
+            item {
+                SortPopupMenu(
+                    hazeState = hazeState,
+                    options = CommentSortType.entries,
+                    currentSort = state.commentSortBy,
+                    label = { it.displayName },
+                    onSortChange = { onIntent(PostDetailIntent.ChangeSortType(it)) }
+                )
+            }
+
+            // 정렬 밑 구분선
+            item {
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+            }
+        }
+    }
+
+    // 댓글 로딩
+    if (state.isCommentsLoading && state.comments.isEmpty()) {
+        items(3) {
+            CommentItemSkeleton(
+                modifier = Modifier.padding(top = 12.dp),
+                showLine = false
+            )
+        }
+    }
+
+    // 댓글 목록
+    itemsIndexed(
+        items = allComments,
+        key = { _, comment -> comment.listKey() }
+    ) { index, comment ->
+        // COMMENT 알림 진입 하이라이트 배경
+        val isHighlightTarget =
+            !comment.isUploading && comment.id == state.highlightCommentId
+        CommentListItem(
+            comment = comment,
+            state = state,
+            showTopDivider = index > 0,
+            isVideoPlaying = activeVideoItemKey == comment.listKey(),
+            highlightProgress = if (isHighlightTarget) {
+                commentHighlight
+            } else {
+                null
+            },
+            onIntent = onIntent,
+            onShowMediaViewer = onShowMediaViewer
+        )
+    }
+
+    // 마지막 댓글 뒤 구분선
+    if (allComments.isNotEmpty()) {
+        item {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+        }
+    }
+
+    // 추가 로딩
+    if (state.isCommentsLoading && state.comments.isNotEmpty()) {
+        items(2) {
+            CommentItemSkeleton(
+                modifier = Modifier.padding(top = 12.dp),
+                showLine = false
+            )
+        }
+    }
+
+    // 댓글이 없는 경우
+    if (state.post != null && !state.isCommentsLoading && state.comments.isEmpty()) {
+        item {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+        }
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "첫 번째 댓글을 남겨보세요",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+/** 댓글 입력창, 댓글 로드 성공 시에만·잠금 글은 작성만 막음 */
+@Composable
+internal fun PostDetailCommentInput(
+    state: PostDetailState,
+    hazeState: HazeState,
+    onIntent: (PostDetailIntent) -> Unit,
+    onNavigateToReply: (Int, Int?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (!(state.isCommentsLoading && state.comments.isEmpty() && !state.isChangingSort) && state.commentsError == null) {
+        // 잠금 글: 댓글 열람은 열어두되 작성은 구독자 전용
+        val context = LocalContext.current
+        val snackbarRelay = LocalSnackbarRelay.current
+        val subscribeRequester = LocalSubscribeRequester.current
+        CommentInputBar(
+            targetAuthorName = state.post?.author?.displayName ?: state.post?.author?.username,
+            replyTo = state.replyToComment,
+            hazeState = hazeState,
+            onInputClick = {
+                state.post?.let { post ->
+                    when {
+                        post.isRestricted && post.isSecret ->
+                            snackbarRelay.showOrToast(context, "크리에이터만 댓글을 남길 수 있습니다")
+
+                        post.isRestricted ->
+                            subscribeRequester(
+                                post.author.id,
+                                post.author.displayName ?: post.author.username
+                            )
+
+                        else -> onNavigateToReply(post.id, state.replyToComment?.id)
+                    }
+                }
+            },
+            onCancelReply = { onIntent(PostDetailIntent.SetReplyTo(null)) },
+            modifier = modifier,
+            actionText = "댓글",
+            disabledText = if (state.post?.isBlinded == true) "블라인드된 포스트에는 댓글을 남길 수 없습니다" else null
+        )
+    }
+}
+
+/** 상단 바: 스크롤하면 작성자 사진·이름, 조회수 */
 @Composable
 private fun PostDetailHeader(
     state: PostDetailState,
@@ -658,7 +694,8 @@ private fun PostContentItem(
     onAuthorSectionPositioned: (Int) -> Unit,
     onIntent: (PostDetailIntent) -> Unit,
     onNavigateToReply: (Int, Int?) -> Unit,
-    onShowMediaViewer: (List<ViewerMediaItem>, Int) -> Unit
+    onShowMediaViewer: (List<ViewerMediaItem>, Int) -> Unit,
+    inViewerSheet: Boolean
 ) {
     val context = LocalContext.current
     if (state.isLoading) {
@@ -730,9 +767,16 @@ private fun PostContentItem(
                     onIntent(PostDetailIntent.SharePost)
                 },
                 onMediaClick = { index ->
-                    onShowMediaViewer(post.mediaAttachments.toViewerItems(), index)
+                    onShowMediaViewer(post.toViewerItems(), index)
                 },
-                isVideoPlaying = isVideoPlaying
+                isVideoPlaying = isVideoPlaying,
+                showMedia = !inViewerSheet,
+                onMoreClick = if (inViewerSheet) {
+                    { onIntent(PostDetailIntent.ShowPostOptions) }
+                } else {
+                    null
+                },
+                showViewCount = inViewerSheet && state.isViewCountLoaded
             )
         }
     }
@@ -805,9 +849,29 @@ private fun CommentListItem(
     }
 }
 
-/** 포스트 · 댓글 옵션 시트, 차단 확인, 공유 시트 */
+/** 상세 스낵바, 공유 결과의 채팅 열기 포함 */
 @Composable
-private fun PostDetailSheets(
+internal fun PostDetailSnackbar(
+    state: PostDetailState,
+    hostState: SnackbarHostState,
+    onIntent: (PostDetailIntent) -> Unit
+) {
+    SnackbarHandler(
+        snackbarState = state.snackbarState,
+        hostState = hostState,
+        onAction = {
+            val roomId = state.navigateRoomId
+            if (state.snackbarState?.actionLabel == "채팅 열기" && roomId != null) {
+                onIntent(PostDetailIntent.NavigateToChatRoom(roomId))
+            }
+        },
+        onDismiss = { onIntent(PostDetailIntent.SnackbarDismissed) }
+    )
+}
+
+/** 포스트·댓글 옵션 시트, 차단 확인, 공유 시트 */
+@Composable
+internal fun PostDetailSheets(
     state: PostDetailState,
     onIntent: (PostDetailIntent) -> Unit
 ) {
@@ -881,4 +945,4 @@ private fun PostDetailSheets(
 }
 
 // 대기 행과 서버 id가 안 겹치는 key
-private fun Comment.listKey(): String = pendingId?.let { "pending_$it" } ?: "comment_$id"
+internal fun Comment.listKey(): String = pendingId?.let { "pending_$it" } ?: "comment_$id"

@@ -97,7 +97,7 @@ private fun DeliveryInfoContent(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // 이름 위 · 값 아래 줄을 테두리 한 묶음으로
+        // 이름 위·값 아래 줄을 테두리 한 묶음으로
         val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
         Column(
             modifier = Modifier

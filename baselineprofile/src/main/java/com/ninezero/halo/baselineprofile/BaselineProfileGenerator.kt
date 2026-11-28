@@ -6,7 +6,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Baseline · Startup Profile 생성기 */
+/** Baseline·Startup Profile 생성기 */
 @RunWith(AndroidJUnit4::class)
 class BaselineProfileGenerator {
 

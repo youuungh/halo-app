@@ -254,7 +254,7 @@ internal fun PostMessageContent(
                 }
             }
 
-            // 좋아요 · 댓글 · 공유 수
+            // 좋아요·댓글·공유 수
             Row(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,

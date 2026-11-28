@@ -40,7 +40,7 @@ fun MonthPickerBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         modifier = modifier,
-        showDragHandle = false  // 헤더 안에 있음
+        showDragHandle = false
     ) {
         MonthPickerContent(
             availableMonths = availableMonths,

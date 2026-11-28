@@ -31,7 +31,6 @@ import com.ninezero.halo.core.ui.components.loading.LoadingIndicatorSize
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 
-/** 쿠폰 코드 입력칸과 받기 버튼 */
 @Composable
 internal fun CouponCodeInputField(
     value: String,

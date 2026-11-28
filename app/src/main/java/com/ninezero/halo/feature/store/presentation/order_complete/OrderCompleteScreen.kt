@@ -230,7 +230,7 @@ internal fun OrderCompleteScreenContent(
     }
 }
 
-/** 주문 요약 카드: 상품 · 금액 · 적립 · 배송지 */
+/** 주문 요약 카드: 상품·금액·적립·배송지 */
 @Composable
 private fun OrderSummaryCard(order: Order) {
     val numberFormat = rememberKoreanNumberFormat()

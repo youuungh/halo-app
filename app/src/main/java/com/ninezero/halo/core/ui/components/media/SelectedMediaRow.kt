@@ -53,7 +53,7 @@ class MediaPreviewSizes(
     }
 }
 
-/** 고른 사진 · 영상 미리보기, 하나면 크게 여럿이면 가로 줄 */
+/** 고른 사진·영상 미리보기 */
 @Composable
 fun SelectedMediaRow(
     uris: List<Uri>,

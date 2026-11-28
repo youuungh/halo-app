@@ -44,7 +44,7 @@ private val DismissDistance = 120.dp
 private const val DISMISS_VELOCITY = 1800f
 private val ReturnSpec = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
 
-/** 화면 가장자리에서 떠 있는 짧은 시트 */
+/** 플로팅 시트 */
 @Composable
 fun FloatingBottomSheet(
     onDismissRequest: () -> Unit,

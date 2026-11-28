@@ -290,7 +290,7 @@ fun CommentThreadItem(
                     linePadStart = horizontalPadding + (avatarSize - lineWidth) / 2,
                     lineWidth = lineWidth,
                     lineColor = lineColor,
-                    onMediaClick = { index -> onMediaClick(postMediaItems.toViewerItems(), index, postMediaOwnerKey) },
+                    onMediaClick = { index -> onMediaClick(postMediaItems.toViewerItems().map { it.copy(postId = thread.post.id) }, index, postMediaOwnerKey) },
                     isVideoPlaying = activeVideoKey == postVideoKey(thread.post.id),
                     mediaOwnerKey = postMediaOwnerKey
                 )
@@ -423,7 +423,7 @@ fun CommentThreadItem(
                 onMoreClick = { onCommentMoreClick(comment.id) },
                 onProfileClick = { offset -> if (!comment.author.isDeleted) onProfileClick(comment.author.id, offset) },
                 onMediaClick = { index ->
-                    onMediaClick(comment.mediaAttachments.toViewerItems(), index, commentMediaOwnerKey)
+                    onMediaClick(comment.mediaAttachments.toViewerItems().map { it.copy(commentId = comment.id) }, index, commentMediaOwnerKey)
                 },
                 isVideoPlaying = activeVideoKey == commentVideoKey(comment.id),
                 mediaOwnerKey = commentMediaOwnerKey

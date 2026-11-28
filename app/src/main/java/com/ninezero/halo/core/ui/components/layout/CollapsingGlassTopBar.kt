@@ -82,7 +82,7 @@ class GestureStartFlag {
         isNew = true
     }
 
-    /** 새 손짓의 첫 스크롤이면 한 번만 true */
+    // 새 손짓의 첫 스크롤이면 한 번만 true
     fun takeNew(): Boolean = isNew.also { isNew = false }
 }
 

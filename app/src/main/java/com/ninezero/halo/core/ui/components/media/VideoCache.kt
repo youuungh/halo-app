@@ -12,9 +12,9 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import java.io.File
 
-/** 비디오 디스크 캐시 */
+/** 비디오 디스크 캐시(인라인·뷰어 공유) */
 @OptIn(UnstableApi::class)
-object VideoCache {  // 인라인·뷰어 공유
+object VideoCache {
     private const val MAX_BYTES = 200L * 1024 * 1024  // 200MB
 
     @Volatile

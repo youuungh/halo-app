@@ -27,7 +27,7 @@ object ImageThumbnailInfoStore {  // 뷰어 placeholder와 비율 박스용
     /** AsyncImage onSuccess에서 캐시 키·비율 저장 */
     fun onSuccessCapture(url: String): (AsyncImagePainter.State.Success) -> Unit = { state ->
         val image = state.result.image
-        // 로드 모델도 보관, 오프라인 폴백용
+        // 로드 모델도 보관(오프라인 폴백용)
         val loadedThumbnailUrl = (state.result.request.data as? String)?.takeIf { it != url }
         put(
             url = url,

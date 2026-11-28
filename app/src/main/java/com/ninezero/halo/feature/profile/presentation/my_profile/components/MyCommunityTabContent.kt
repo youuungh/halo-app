@@ -128,7 +128,7 @@ fun MyCommunityTabContent(
                         onLikeClick = { onIntent(MyProfileIntent.LikeCommunityPost(post.id)) },
                         onShareClick = { onIntent(MyProfileIntent.SharePost(post.id)) },
                         onMoreClick = { onIntent(MyProfileIntent.ShowCommunityPostOptions(post)) },
-                        onMediaClick = { index -> onShowMediaViewer(post.mediaAttachments.toViewerItems(), index) },
+                        onMediaClick = { index -> onShowMediaViewer(post.toViewerItems(), index) },
                         onProfileClick = { offset -> onProfileClick(post.author.id, offset) }
                     )
                     HorizontalDivider(
@@ -152,7 +152,7 @@ fun MyCommunityTabContent(
                     onLikeClick = { if (!post.isUploading) onIntent(MyProfileIntent.LikeCommunityPost(post.id)) },
                     onShareClick = { if (!post.isUploading) onIntent(MyProfileIntent.SharePost(post.id)) },
                     onMoreClick = { if (!post.isUploading) onIntent(MyProfileIntent.ShowCommunityPostOptions(post)) },
-                    onMediaClick = { mediaIndex -> onShowMediaViewer(post.mediaAttachments.toViewerItems(), mediaIndex) },
+                    onMediaClick = { mediaIndex -> onShowMediaViewer(post.toViewerItems(), mediaIndex) },
                     onProfileClick = { offset -> if (!post.isUploading) onProfileClick(post.author.id, offset) }
                 )
                 HorizontalDivider(

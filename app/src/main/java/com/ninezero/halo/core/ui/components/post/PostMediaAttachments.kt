@@ -121,7 +121,7 @@ internal fun PostMediaAttachments(
                     contentScale = ContentScale.Crop,
                     placeholder = ColorPainter(placeholderColor),
                     error = ColorPainter(placeholderColor),
-                    // 뷰어 morph용 캐시 키/비율 보관
+                    // 뷰어 morph용 캐시 키·비율 보관
                     onSuccess = ImageThumbnailInfoStore.onSuccessCapture(media.url)
                 )
             }

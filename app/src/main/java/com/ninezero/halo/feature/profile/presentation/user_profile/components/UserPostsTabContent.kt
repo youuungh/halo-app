@@ -132,9 +132,7 @@ fun UserPostsTabContent(
                         onCommentClick = { onIntent(UserProfileIntent.NavigateToPostDetail(post.id)) },
                         onShareClick = { onIntent(UserProfileIntent.SharePost(post.id)) },
                         onMoreClick = { onIntent(UserProfileIntent.ShowPostOptions(post)) },
-                        onMediaClick = { index ->
-                            onShowMediaViewer(post.mediaAttachments.toViewerItems(), index)
-                        }
+                        onMediaClick = { index -> onShowMediaViewer(post.toViewerItems(), index) }
                     )
                     HorizontalDivider(
                         thickness = 0.25.dp,

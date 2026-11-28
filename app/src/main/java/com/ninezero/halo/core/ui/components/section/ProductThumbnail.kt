@@ -56,6 +56,8 @@ import com.ninezero.halo.feature.subscription.domain.model.SubscriptionPlanTier
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 
+private val ThumbnailTagShape = RoundedCornerShape(5.dp)
+
 /** 상품 썸네일 */
 @Composable
 fun ProductThumbnail(
@@ -210,7 +212,7 @@ fun ProductThumbnail(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // 태그 또는 품절/판매종료
+        // 태그 또는 품절·판매종료
         if (isDiscontinued) {
             Box(
                 modifier = Modifier
@@ -313,7 +315,7 @@ fun ProductThumbnailSkeleton(
     }
 }
 
-/** 타임딜 뱃지 */
+/** 썸네일 뱃지 */
 @Composable
 private fun ThumbnailTag(text: String, large: Boolean, modifier: Modifier = Modifier) {
     Text(
@@ -324,8 +326,6 @@ private fun ThumbnailTag(text: String, large: Boolean, modifier: Modifier = Modi
         modifier = modifier.padding(horizontal = if (large) 7.dp else 6.dp, vertical = if (large) 3.dp else 2.dp)
     )
 }
-
-private val ThumbnailTagShape = RoundedCornerShape(5.dp)
 
 private val previewCreator = UserSummary(
     id = 1,

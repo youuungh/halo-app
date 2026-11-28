@@ -23,7 +23,6 @@ import com.ninezero.halo.feature.store.domain.model.OrderStatus
 import com.ninezero.halo.feature.store.domain.model.PaymentStatus
 import com.ninezero.halo.feature.store.domain.model.ShippingStatus
 
-/** 상태 색: 할 일 주황 · 진행 파랑 · 끝 회색 · 취소 빨강 */
 private object StatusColors {
     val todo: Color = Warning
     val progress: Color @Composable get() = MaterialTheme.colorScheme.primary

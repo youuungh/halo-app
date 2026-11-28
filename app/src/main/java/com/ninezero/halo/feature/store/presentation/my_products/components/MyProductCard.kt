@@ -251,7 +251,7 @@ fun MyProductCard(
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
-            // 재고 · 판매 · 조회 한 줄
+            // 재고·판매·조회 한 줄
             Text(
                 text = buildStatsLine(product),
                 style = MaterialTheme.typography.bodySmall,
@@ -261,7 +261,7 @@ fun MyProductCard(
     }
 }
 
-/** 재고 5개 이하 · 품절은 빨강으로 강조 */
+/** 재고 5개 이하·품절은 빨강으로 강조 */
 @Composable
 private fun buildStatsLine(product: Product): AnnotatedString {
     val isSoldOut = product.stock <= 0 || product.status == ProductStatus.SOLD_OUT

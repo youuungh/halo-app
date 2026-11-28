@@ -12,6 +12,13 @@ import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
+// 관대한 설정 파싱
+private val errorJson = Json {
+    ignoreUnknownKeys = true
+    coerceInputValues = true
+    isLenient = true
+}
+
 /** ApiResponse 호출 래퍼 */
 suspend inline fun <reified T> safeApiCall(
     apiCall: suspend () -> Response<ApiResponse<T>>
@@ -128,13 +135,6 @@ private fun backendError(errorMessage: String?, statusCode: Int): ApiException {
         statusCode >= 500 -> ApiException(500, "서버 오류가 발생했습니다")
         else -> ApiException(statusCode, errorMessage ?: "알 수 없는 오류")
     }
-}
-
-// 관대한 설정 파싱
-private val errorJson = Json {
-    ignoreUnknownKeys = true
-    coerceInputValues = true
-    isLenient = true
 }
 
 private fun decodeApiError(raw: String?): ApiResponse<Unit>? {

@@ -23,7 +23,6 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 
-/** 체크박스 */
 @Composable
 fun HaloCheckbox(
     checked: Boolean,

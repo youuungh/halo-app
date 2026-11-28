@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.delay
 
-/** 카운트다운 남은 시간, 일 · 시 · 분 · 초 */
 data class CountdownRemaining(
     val totalMillis: Long,
     val days: Long,
@@ -40,8 +39,7 @@ fun rememberCountdown(targetMillis: Long): State<CountdownRemaining> {  // value
             val remaining = countdownRemainingOf(targetMillis, now)
             state.value = remaining
             if (remaining.isFinished) break
-            // 다음 초 경계까지 정렬 대기
-            delay(1000L - (now % 1000L))
+            delay(1000L - (now % 1000L))  // 다음 초 경계까지 정렬 대기
         }
     }
     return state

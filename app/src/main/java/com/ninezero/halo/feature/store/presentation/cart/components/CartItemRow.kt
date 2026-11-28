@@ -233,7 +233,7 @@ fun CartItemRow(
     }
 }
 
-/** 금액 · 수량 한 줄, 모자라면 수량을 다음 줄로 */
+/** 금액·수량 한 줄, 모자라면 수량을 다음 줄로 */
 @Composable
 private fun PriceStepperLayout(
     price: @Composable () -> Unit,

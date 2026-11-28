@@ -26,7 +26,6 @@ import com.ninezero.halo.core.ui.components.modifiers.shimmer
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 
-/** 댓글 스켈레톤 */
 @Composable
 fun CommentItemSkeleton(
     modifier: Modifier = Modifier,

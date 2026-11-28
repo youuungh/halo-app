@@ -504,7 +504,7 @@ internal fun OrderDetailScreenContent(
     }
 }
 
-/** 그룹 아래 글자 버튼: 취소 · 배송조회 · 리뷰 */
+/** 그룹 아래 글자 버튼: 취소·배송조회·리뷰 */
 @Composable
 private fun groupActions(
     group: OrderCreatorGroup,

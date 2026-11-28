@@ -73,7 +73,7 @@ fun LabeledTextField(
         label = "labelColor"
     )
 
-    // 칸 아래 오류 · 글자 수까지 키보드 위로
+    // 칸 아래 오류·글자 수까지 키보드 위로
     Column(modifier = modifier.fillMaxWidth().bringIntoViewOnFocus(isFocused)) {
         Box(
             modifier = Modifier

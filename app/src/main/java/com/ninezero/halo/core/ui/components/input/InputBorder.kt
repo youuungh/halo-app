@@ -10,7 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
-/** 입력칸 테두리, 입력 중 · 오류만 1dp 색 선 */
+/** 입력칸 테두리 */
 @Composable
 fun Modifier.inputBorder(
     shape: Shape,

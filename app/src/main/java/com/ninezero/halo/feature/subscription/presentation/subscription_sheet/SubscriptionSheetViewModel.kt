@@ -61,7 +61,7 @@ class SubscriptionSheetViewModel @Inject constructor(
         loadCreatorProfile(creatorId)
     }
 
-    private fun loadCreatorProfile(creatorId: Int) = intent {  // 머리 사진 · 인증 뱃지, 실패하면 기본 사진
+    private fun loadCreatorProfile(creatorId: Int) = intent {  // 머리 사진·인증 뱃지, 실패하면 기본 사진
         val profile = profileRepository.getUserProfile(creatorId).getOrNull() ?: return@intent
         if (state.creatorId != creatorId) return@intent
         reduce { state.copy(creatorAvatarUrl = profile.avatarThumbUrl ?: profile.avatarUrl, creatorRole = profile.role) }

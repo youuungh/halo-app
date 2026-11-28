@@ -133,6 +133,7 @@ class CheckoutViewModel @Inject constructor(
             is CheckoutIntent.ToggleCoupon -> toggleCoupon(intent.coupon)
             is CheckoutIntent.UpdateCouponCode -> updateCouponCode(intent.code)
             is CheckoutIntent.ClaimCoupon -> claimCoupon()
+            is CheckoutIntent.DismissCouponClaimError -> dismissCouponClaimError()
             is CheckoutIntent.ApplyCoupons -> applyCoupons()
             is CheckoutIntent.RetryCoupons -> loadCoupons()
             is CheckoutIntent.SelectPaymentProvider -> selectPaymentProvider(intent.provider)
@@ -321,9 +322,12 @@ class CheckoutViewModel @Inject constructor(
                 loadCoupons()
             }
             .onFailure { error ->
-                reduce { state.copy(isClaiming = false) }
-                postSideEffect(CheckoutSideEffect.ShowToast(error.message ?: "쿠폰 등록 실패"))
+                reduce { state.copy(isClaiming = false, couponClaimError = error.message ?: "쿠폰 등록 실패") }
             }
+    }
+
+    private fun dismissCouponClaimError() = intent {
+        reduce { state.copy(couponClaimError = null) }
     }
 
     private fun applyCoupons() = intent {

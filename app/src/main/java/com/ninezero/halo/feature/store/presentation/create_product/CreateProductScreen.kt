@@ -190,7 +190,7 @@ internal fun CreateProductScreenContent(
     val isImeVisible = WindowInsets.isImeVisible
     // 포커스가 있는 상세 글 칸, 비면 하단 바를 바로 숨김
     val focusedEditorIds = remember { mutableStateMapOf<String, Boolean>() }
-    // 병합 · 삭제된 칸은 빼고 지금 있는 칸만 셈
+    // 병합·삭제된 칸은 빼고 지금 있는 칸만 셈
     val isEditorFocused = focusedEditorIds.keys.any { id -> state.detailBlocks.any { it.id == id } }
     val tagSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val blockSelections = remember { mutableStateMapOf<String, TextRange>() }
@@ -641,7 +641,7 @@ internal fun CreateProductScreenContent(
     }
 }
 
-/** 기본 정보 구역: 이름 · 설명 */
+/** 기본 정보 구역: 이름·설명 */
 @Composable
 private fun BasicInfoFields(
     state: CreateProductState,
@@ -675,7 +675,7 @@ private fun BasicInfoFields(
     }
 }
 
-/** 판매 정보 구역: 정가 · 판매가 · 재고 */
+/** 판매 정보 구역: 정가·판매가·재고 */
 @Composable
 private fun SalesInfoFields(
     state: CreateProductState,

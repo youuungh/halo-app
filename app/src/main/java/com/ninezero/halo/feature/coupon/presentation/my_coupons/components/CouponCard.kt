@@ -33,7 +33,7 @@ import com.ninezero.halo.feature.coupon.domain.model.Coupon
 import com.ninezero.halo.feature.coupon.domain.model.CouponType
 import com.ninezero.halo.feature.coupon.domain.model.UserCouponStatus
 
-/** 내 쿠폰 줄: 이름 → 할인 → 조건 → 기간 */
+/** 쿠폰 카드 */
 @Composable
 fun CouponCard(
     coupon: Coupon,

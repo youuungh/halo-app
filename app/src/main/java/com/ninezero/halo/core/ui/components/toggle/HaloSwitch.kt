@@ -29,7 +29,6 @@ private class NoRippleInteractionSource : MutableInteractionSource {
     override fun tryEmit(interaction: Interaction) = true
 }
 
-/** 스위치 */
 @Composable
 fun HaloSwitch(
     checked: Boolean,

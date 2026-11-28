@@ -57,6 +57,8 @@ import dev.chrisbanes.haze.hazeSource
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
 
+private const val CHIP_SLOT_KEY = "coupon_filter_chips"
+
 @Composable
 fun MyCouponsScreen(
     onNavigateBack: () -> Unit,
@@ -83,8 +85,6 @@ fun MyCouponsScreen(
         snackbarHostState = snackbarHostState
     )
 }
-
-private const val CHIP_SLOT_KEY = "coupon_filter_chips"
 
 @Composable
 internal fun MyCouponsScreenContent(

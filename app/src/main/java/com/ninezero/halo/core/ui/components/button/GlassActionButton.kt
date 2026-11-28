@@ -28,7 +28,7 @@ import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 import com.ninezero.halo.core.ui.theme.GlassAccentBlue
 import dev.chrisbanes.haze.HazeState
 
-/** 유리 질감 버튼, 강조색이면 파란 유리 */
+/** 유리 액션 버튼 */
 @Composable
 fun GlassActionButton(
     onClick: () -> Unit,

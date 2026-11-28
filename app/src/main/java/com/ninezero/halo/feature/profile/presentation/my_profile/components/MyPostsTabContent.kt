@@ -150,7 +150,7 @@ fun MyPostsTabContent(
                         },
                         onMediaClick = { index ->
                             if (!post.isUploading) {
-                                onShowMediaViewer(post.mediaAttachments.toViewerItems(), index)
+                                onShowMediaViewer(post.toViewerItems(), index)
                             }
                         }
                     )

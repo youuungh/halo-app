@@ -206,6 +206,7 @@ fun CheckoutScreen(
         onToggleCoupon = { viewModel.onIntent(CheckoutIntent.ToggleCoupon(it)) },
         onUpdateCouponCode = { viewModel.onIntent(CheckoutIntent.UpdateCouponCode(it)) },
         onClaimCoupon = { viewModel.onIntent(CheckoutIntent.ClaimCoupon) },
+        onDismissCouponClaimError = { viewModel.onIntent(CheckoutIntent.DismissCouponClaimError) },
         onApplyCoupons = { viewModel.onIntent(CheckoutIntent.ApplyCoupons) },
         onRetryCoupons = { viewModel.onIntent(CheckoutIntent.RetryCoupons) },
         onSelectPaymentProvider = { viewModel.onIntent(CheckoutIntent.SelectPaymentProvider(it)) },
@@ -268,6 +269,7 @@ internal fun CheckoutScreenContent(
     onToggleCoupon: (Coupon) -> Unit = {},
     onUpdateCouponCode: (String) -> Unit = {},
     onClaimCoupon: () -> Unit = {},
+    onDismissCouponClaimError: () -> Unit = {},
     onApplyCoupons: () -> Unit = {},
     onRetryCoupons: () -> Unit = {},
     onSelectPaymentProvider: (String) -> Unit = {},
@@ -379,12 +381,14 @@ internal fun CheckoutScreenContent(
             isClaiming = state.isClaiming,
             isLoading = state.isCouponLoading,
             error = state.couponError,
+            claimError = state.couponClaimError,
             onToggleCoupon = onToggleCoupon,
             onUpdateCouponCode = onUpdateCouponCode,
             onClaimCoupon = onClaimCoupon,
             onApply = onApplyCoupons,
             onDismiss = onDismissCouponSheet,
-            onRetry = onRetryCoupons
+            onRetry = onRetryCoupons,
+            onClaimErrorDismiss = onDismissCouponClaimError
         )
     }
 

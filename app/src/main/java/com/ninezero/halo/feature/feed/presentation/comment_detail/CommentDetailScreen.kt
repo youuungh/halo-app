@@ -898,7 +898,7 @@ private fun ReplyListItem(
     }
 }
 
-/** 댓글 · 포스트 옵션 시트와 차단 확인 */
+/** 댓글·포스트 옵션 시트와 차단 확인 */
 @Composable
 private fun CommentDetailSheets(
     state: CommentDetailState,

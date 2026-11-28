@@ -209,7 +209,7 @@ fun ParentCommentSection(
                             mediaAttachments = comment.mediaAttachments,
                             startPadding = 0.dp,
                             endPadding = 0.dp,
-                            onMediaClick = { index -> onMediaClick(comment.mediaAttachments.toViewerItems(), index) },
+                            onMediaClick = { index -> onMediaClick(comment.toViewerItems(), index) },
                             isVideoPlaying = isVideoPlaying
                         )
                     }

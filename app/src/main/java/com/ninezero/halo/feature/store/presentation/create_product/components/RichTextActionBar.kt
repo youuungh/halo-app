@@ -55,6 +55,9 @@ import com.ninezero.halo.feature.store.presentation.create_product.EditorBlock
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 
+private val RichTextBarHeight = 32.dp  // 하단 바 버튼과 같아 펼쳐도 바 높이가 안 변함
+private val RichTextColors = listOf("#111111", "#D14343", "#1D4ED8", "#15803D", "#C2410C", "#7C3AED")
+
 /** 서식 버튼 오른쪽 알약, 토글과 위 메뉴 */
 @Composable
 fun RichTextActionBar(
@@ -224,9 +227,6 @@ fun RichTextActionBar(
 }
 
 private enum class RichTextMenu { STYLE, COLOR, ALIGN }
-
-private val RichTextBarHeight = 32.dp  // 하단 바 버튼과 같아 펼쳐도 바 높이가 안 변함
-private val RichTextColors = listOf("#111111", "#D14343", "#1D4ED8", "#15803D", "#C2410C", "#7C3AED")
 
 private fun RichTextBlockStyle.menuLabel(): String = when (this) {
     RichTextBlockStyle.PARAGRAPH -> "기본"
