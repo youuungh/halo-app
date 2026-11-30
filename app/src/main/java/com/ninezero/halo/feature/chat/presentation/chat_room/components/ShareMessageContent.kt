@@ -391,15 +391,14 @@ internal fun ProductMessageContent(
             .then(
                 when {
                     isClickable -> Modifier.clickable { onClick() }
-                    isRestricted -> Modifier.clickable {
+
+                    else -> Modifier.clickable {
                         if (productInfo.requiredTier != SubscriptionPlanTier.FREE && productInfo.creatorId != null) {
                             subscribeRequester(productInfo.creatorId, productInfo.creatorName ?: "")
                         } else {
                             onLockedInfo("${productInfo.creatorName ?: "크리에이터"} 팔로워 전용 상품이에요")
                         }
                     }
-
-                    else -> Modifier
                 }
             )
     ) {
@@ -483,7 +482,7 @@ internal fun ProductMessageContent(
                     ) {
                         Text(
                             text = "${productInfo.discountRate}%",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.alignByBaseline()

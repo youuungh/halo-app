@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +45,10 @@ import com.ninezero.halo.feature.auth.presentation.social.SocialIconButton
 import com.ninezero.halo.feature.auth.presentation.social.requestGoogleIdToken
 import com.ninezero.halo.feature.auth.presentation.social.requestKakaoAccessToken
 import com.ninezero.halo.feature.auth.presentation.social.requestNaverAccessToken
+import com.ninezero.halo.feature.auth.presentation.welcome.components.WelcomeBackground
+import com.ninezero.halo.feature.auth.presentation.welcome.components.WelcomeGlassButton
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
@@ -51,6 +56,7 @@ import org.orbitmvi.orbit.compose.collectSideEffect
 private const val PROVIDER_GOOGLE = "GOOGLE"
 private const val PROVIDER_KAKAO = "KAKAO"
 private const val PROVIDER_NAVER = "NAVER"
+private val SocialButtonSize = 52.dp
 
 @Composable
 fun WelcomeScreen(
@@ -140,11 +146,20 @@ internal fun WelcomeScreenContent(
     onLoginClick: () -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
+    val hazeState = remember { HazeState() }
+    val isEnabled = !state.isSocialLoading
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        WelcomeBackground(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(hazeState)
+        )
+
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
@@ -154,7 +169,8 @@ internal fun WelcomeScreenContent(
             Image(
                 painter = painterResource(id = R.drawable.ic_halo_logo),
                 contentDescription = "Halo 로고",
-                modifier = Modifier.size(120.dp)
+                modifier = Modifier.size(120.dp),
+                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground)
             )
 
             Text(
@@ -176,16 +192,16 @@ internal fun WelcomeScreenContent(
             // 간편로그인 버튼
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)
             ) {
                 SocialIconButton(
                     onClick = onKakaoClick,
                     icon = painterResource(id = R.drawable.ic_kakao),
                     contentDescription = "카카오로 계속하기",
                     containerColor = KakaoYellow,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.size(SocialButtonSize),
                     isLoading = state.loadingProvider == PROVIDER_KAKAO,
-                    enabled = !state.isSocialLoading,
+                    enabled = isEnabled,
                     loadingColor = SocialIconDark
                 )
 
@@ -194,9 +210,9 @@ internal fun WelcomeScreenContent(
                     icon = painterResource(id = R.drawable.ic_naver),
                     contentDescription = "네이버로 계속하기",
                     containerColor = NaverGreen,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.size(SocialButtonSize),
                     isLoading = state.loadingProvider == PROVIDER_NAVER,
-                    enabled = !state.isSocialLoading,
+                    enabled = isEnabled,
                     loadingColor = Color.White
                 )
 
@@ -206,19 +222,20 @@ internal fun WelcomeScreenContent(
                     contentDescription = "Google로 계속하기",
                     containerColor = Color.White,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.size(SocialButtonSize),
                     isLoading = state.loadingProvider == PROVIDER_GOOGLE,
-                    enabled = !state.isSocialLoading,
+                    enabled = isEnabled,
                     loadingColor = SocialIconDark
                 )
             }
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            ActionButton(
+            WelcomeGlassButton(
                 text = "회원가입",
                 onClick = onRegisterClick,
-                enabled = !state.isSocialLoading
+                hazeState = hazeState,
+                enabled = isEnabled
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -227,7 +244,8 @@ internal fun WelcomeScreenContent(
                 text = "로그인",
                 onClick = onLoginClick,
                 style = ActionButtonStyle.Text,
-                enabled = !state.isSocialLoading
+                enabled = isEnabled,
+                contentColor = MaterialTheme.colorScheme.onBackground
             )
         }
 

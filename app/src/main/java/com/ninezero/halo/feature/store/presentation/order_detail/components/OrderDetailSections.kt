@@ -242,7 +242,7 @@ private fun ExpandableAmountRow(
     ) {
         Text(text = label, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = value, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(text = value, style = style, color = MaterialTheme.colorScheme.onSurface)
             if (expandable) {
                 Icon(
                     painter = painterResource(if (isExpanded) R.drawable.ic_chevron_up_small else R.drawable.ic_chevron_down_small),

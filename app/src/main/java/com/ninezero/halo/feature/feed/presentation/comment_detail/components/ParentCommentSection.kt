@@ -157,7 +157,7 @@ fun ParentCommentSection(
                     Text(
                         text = " · ${comment.createdAt.toRelativeTime()}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outlineVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (isPostAuthorReply) PostAuthorBadge()
                 }
@@ -283,7 +283,7 @@ private fun CoveredParentContent(
                     Text(
                         text = " · ${comment.createdAt.toRelativeTime()}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outlineVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 

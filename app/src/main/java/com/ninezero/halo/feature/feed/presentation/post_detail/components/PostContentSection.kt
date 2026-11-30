@@ -44,7 +44,6 @@ import com.ninezero.halo.core.ui.components.viewer.LocalViewerOverlayHostState
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.core.ui.theme.Like
-import com.ninezero.halo.core.ui.theme.OutlineVariant
 import com.ninezero.halo.core.util.toRelativeTime
 import com.ninezero.halo.feature.feed.domain.model.Author
 import com.ninezero.halo.feature.feed.domain.model.Post
@@ -130,7 +129,7 @@ fun PostContentSection(
                 Text(
                     text = " · ${post.createdAt.toRelativeTime()}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = OutlineVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 if (post.isSecret) SecretPostBadge()

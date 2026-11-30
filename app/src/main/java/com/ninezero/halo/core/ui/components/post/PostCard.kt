@@ -166,7 +166,7 @@ fun PostCard(
                     Text(
                         text = " · ${post.createdAt.toRelativeTime()}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = OutlineVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (post.isSecret) SecretPostBadge()
                 }

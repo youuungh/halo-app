@@ -365,7 +365,7 @@ private fun CouponOptionRow(
     val isEnabled = blockReason == null
     val conditions = listOfNotNull(
         coupon.minOrderAmount?.takeIf { it > 0L }
-            ?.let { "${numberFormat.format(it)}원 이상" },
+            ?.let { "${numberFormat.format(it)}원 이상 구매 시" },
         coupon.maxDiscountAmount?.takeIf { coupon.type == CouponType.PERCENTAGE }
             ?.let { "최대 ${numberFormat.format(it)}원" }
     ).joinToString(" · ")

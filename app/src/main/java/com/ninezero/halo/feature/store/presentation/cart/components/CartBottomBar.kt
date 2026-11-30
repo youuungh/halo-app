@@ -69,12 +69,11 @@ import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.DarkGlassTint
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.core.ui.theme.LocalIsDarkTheme
-import com.ninezero.halo.core.ui.theme.MembershipColors
-import com.ninezero.halo.feature.store.presentation.components.MembershipBreakdown
-import com.ninezero.halo.feature.store.presentation.components.MembershipLine
+import com.ninezero.halo.feature.store.presentation.components.CreatorEarnLines
+import com.ninezero.halo.feature.store.presentation.components.CreatorPriceLine
+import com.ninezero.halo.feature.store.presentation.components.CreatorShippingLines
+import com.ninezero.halo.feature.store.presentation.components.FreeShippingReason
 import com.ninezero.halo.feature.store.presentation.components.PriceBreakdownRow
-import com.ninezero.halo.feature.store.presentation.components.PriceSubLine
-import com.ninezero.halo.feature.store.presentation.components.PriceSubLines
 import dev.chrisbanes.haze.HazeState
 import java.text.NumberFormat
 
@@ -96,10 +95,9 @@ data class CartBarSummary(
     // 할인 전 정가 합계
     val productAmount: Long = 0L,
     val productDiscount: Long = 0L,
-    // 멤버십 무료배송 빼기 전 배송비
     val shippingFee: Long = 0L,
     val orderTotal: Long = 0L,
-    val membership: MembershipBreakdown = MembershipBreakdown()
+    val creatorLines: List<CreatorPriceLine> = emptyList()
 )
 
 @Composable
@@ -257,7 +255,6 @@ private fun PriceBreakdown(
     numberFormat: NumberFormat,
     onCollapse: () -> Unit
 ) {
-    val membershipColor = MembershipColors.label
     val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -291,18 +288,7 @@ private fun PriceBreakdown(
                 )
             }
             PriceBreakdownRow("배송비", "${numberFormat.format(summary.shippingFee)}원")
-            if (summary.membership.shippingLines.isNotEmpty()) {
-                PriceSubLines {
-                    summary.membership.shippingLines.forEach { line ->
-                        PriceSubLine(
-                            label = "${line.creatorName} 멤버십 무료배송",
-                            value = "-${numberFormat.format(line.amount)}원",
-                            color = membershipColor,
-                            showSparkle = true
-                        )
-                    }
-                }
-            }
+            CreatorShippingLines(lines = summary.creatorLines, numberFormat = numberFormat)
 
             HorizontalDivider(
                 thickness = 0.5.dp,
@@ -330,29 +316,10 @@ private fun PriceBreakdown(
             Spacer(modifier = Modifier.height(4.dp))
             PriceBreakdownRow(
                 label = "구매 시 적립",
-                value = "${numberFormat.format(summary.membership.totalEarnPoints)}P",
+                value = "${numberFormat.format(summary.creatorLines.sumOf { it.earnPoints })}P",
                 small = true
             )
-            // 멤버십 적립이 섞일 때만 나눠 보여 줌
-            if (summary.membership.earnLines.isNotEmpty()) {
-                PriceSubLines {
-                    if (summary.membership.baseEarnPoints > 0L) {
-                        PriceSubLine(
-                            label = "기본 적립 1%",
-                            value = "${numberFormat.format(summary.membership.baseEarnPoints)}P",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    summary.membership.earnLines.forEach { line ->
-                        PriceSubLine(
-                            label = "${line.creatorName} 멤버십 적립 ${line.ratePercent}%",
-                            value = "${numberFormat.format(line.amount)}P",
-                            color = membershipColor,
-                            showSparkle = true
-                        )
-                    }
-                }
-            }
+            CreatorEarnLines(lines = summary.creatorLines, numberFormat = numberFormat)
         }
 
         HorizontalDivider(
@@ -367,12 +334,33 @@ private val PreviewSummary = CartBarSummary(
     itemCount = 5,
     productAmount = 89_000L,
     productDiscount = 6_000L,
-    shippingFee = 9_000L,
+    shippingFee = 6_000L,
     orderTotal = 89_000L,
-    membership = MembershipBreakdown(
-        shippingLines = listOf(MembershipLine("오닉스", 3_000L)),
-        baseEarnPoints = 320L,
-        earnLines = listOf(MembershipLine("오닉스", 2_250L, 5))
+    creatorLines = listOf(
+        CreatorPriceLine(
+            creatorName = "오닉스",
+            shippingFee = 0L,
+            freeShippingReason = FreeShippingReason.MEMBERSHIP,
+            earnPoints = 2_250L,
+            earnRatePercent = 5,
+            isMember = true
+        ),
+        CreatorPriceLine(
+            creatorName = "린",
+            shippingFee = 3_000L,
+            freeShippingReason = null,
+            earnPoints = 50L,
+            earnRatePercent = 1,
+            isMember = false
+        ),
+        CreatorPriceLine(
+            creatorName = "미르",
+            shippingFee = 3_000L,
+            freeShippingReason = null,
+            earnPoints = 270L,
+            earnRatePercent = 1,
+            isMember = false
+        )
     )
 )
 

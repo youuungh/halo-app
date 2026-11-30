@@ -86,7 +86,7 @@ import com.ninezero.halo.feature.store.presentation.checkout.components.PaymentA
 import com.ninezero.halo.feature.store.presentation.checkout.components.PaymentProviderSection
 import com.ninezero.halo.feature.store.presentation.checkout.components.PointSection
 import com.ninezero.halo.feature.store.presentation.checkout.components.checkoutSkeleton
-import com.ninezero.halo.feature.store.presentation.components.calcMembershipBreakdown
+import com.ninezero.halo.feature.store.presentation.components.calcCreatorPriceLines
 import com.tosspayments.paymentsdk.TossPayments
 import com.tosspayments.paymentsdk.model.TossPaymentResult
 import com.tosspayments.paymentsdk.model.paymentinfo.TossCardPaymentInfo
@@ -303,9 +303,7 @@ internal fun CheckoutScreenContent(
         )
     }
     val subtotal = pricing.subtotal
-    val shippingFee = pricing.shipping.feeBeforeCoupon
     val couponDiscount = state.couponDiscount
-    val shippingDiscount = pricing.shipping.freeShipDiscount
     val orderTotal = pricing.totalBeforePoints
     val paymentAmount = orderTotal - state.usedPoints
     val isFreeOrder = paymentAmount <= 0L  // 포인트·쿠폰으로 전액, 결제수단 없이 주문
@@ -337,8 +335,8 @@ internal fun CheckoutScreenContent(
         }
     }
 
-    val membership = remember(orderItems, pricing, state.subscribedCreatorIds, state.creatorTiers) {
-        calcMembershipBreakdown(
+    val creatorLines = remember(orderItems, pricing, state.subscribedCreatorIds, state.creatorTiers) {
+        calcCreatorPriceLines(
             items = orderItems,
             pricing = pricing,
             subscribedCreatorIds = state.subscribedCreatorIds,
@@ -562,9 +560,8 @@ internal fun CheckoutScreenContent(
                                 productAmount = subtotal + pricing.productDiscount,
                                 productDiscount = pricing.productDiscount,
                                 couponDiscount = couponDiscount,
-                                shippingFee = shippingFee + membership.freeShippingAmount,
-                                shippingCouponDiscount = shippingDiscount,
-                                membership = membership,
+                                shippingFee = pricing.shipping.finalShippingFee,
+                                creatorLines = creatorLines,
                                 usedPoints = state.usedPoints,
                                 paymentAmount = paymentAmount,
                                 numberFormat = numberFormat

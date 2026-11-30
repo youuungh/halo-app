@@ -75,7 +75,7 @@ import com.ninezero.halo.feature.store.presentation.cart.components.CartSkeleton
 import com.ninezero.halo.feature.store.presentation.cart.components.CreatorGroupHeader
 import com.ninezero.halo.feature.store.presentation.cart.components.FreeShippingNotice
 import com.ninezero.halo.feature.store.presentation.cart.components.GroupSummarySection
-import com.ninezero.halo.feature.store.presentation.components.calcMembershipBreakdown
+import com.ninezero.halo.feature.store.presentation.components.calcCreatorPriceLines
 import com.ninezero.halo.feature.subscription.domain.model.UserTierInfo
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
@@ -523,19 +523,18 @@ private fun buildCartBarSummary(
 ): CartBarSummary {
     val orderLines = selectedItems.map { it.toOrderLine() }
     val pricing = calcStorePricing(items = orderLines, subscribedCreatorIds = creatorTierMap.keys)
-    val membership = calcMembershipBreakdown(
-        items = orderLines,
-        pricing = pricing,
-        subscribedCreatorIds = creatorTierMap.keys,
-        tierOf = { creatorTierMap[it]?.tier }
-    )
     return CartBarSummary(
         itemCount = selectedItems.size,
         productAmount = pricing.subtotal + pricing.productDiscount,
         productDiscount = pricing.productDiscount,
-        shippingFee = pricing.shipping.finalShippingFee + membership.freeShippingAmount,
+        shippingFee = pricing.shipping.finalShippingFee,
         orderTotal = pricing.totalBeforePoints,
-        membership = membership
+        creatorLines = calcCreatorPriceLines(
+            items = orderLines,
+            pricing = pricing,
+            subscribedCreatorIds = creatorTierMap.keys,
+            tierOf = { creatorTierMap[it]?.tier }
+        )
     )
 }
 

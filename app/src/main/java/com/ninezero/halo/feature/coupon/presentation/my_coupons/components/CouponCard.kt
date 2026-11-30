@@ -77,7 +77,7 @@ fun CouponCard(
             }
         }
 
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Row {
             Text(
                 text = if (coupon.type == CouponType.FREE_SHIPPING) "무료 배송" else coupon.discountText,

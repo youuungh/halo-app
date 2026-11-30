@@ -95,7 +95,7 @@ fun LockedPostCard(
                     Text(
                         text = " · ${post.createdAt.toRelativeTime()}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outlineVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 

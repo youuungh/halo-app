@@ -26,64 +26,122 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
+import com.ninezero.halo.core.ui.theme.MembershipColors
+import com.ninezero.halo.core.util.Constants
+import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.store.domain.model.OrderLine
 import com.ninezero.halo.feature.store.domain.model.StorePricingSummary
 import com.ninezero.halo.feature.store.domain.model.calcEarnPoints
 import com.ninezero.halo.feature.store.domain.model.earnRatePercent
 import com.ninezero.halo.feature.store.domain.model.isFreeShippingReached
 import com.ninezero.halo.feature.subscription.domain.model.SubscriptionPlanTier
+import java.text.NumberFormat
 
-/** 멤버십 혜택 하위 줄 하나 */
+enum class FreeShippingReason { MEMBERSHIP, AMOUNT, COUPON }
+
+/** 크리에이터 묶음 하나의 실제 배송비와 적립 */
 @Immutable
-data class MembershipLine(
+data class CreatorPriceLine(
     val creatorName: String,
-    val amount: Long,
-    val ratePercent: Int = 0
+    val shippingFee: Long,
+    val freeShippingReason: FreeShippingReason?,
+    val earnPoints: Long,
+    val earnRatePercent: Int,
+    val isMember: Boolean
 )
 
-/** 배송비·적립에서 멤버십 몫을 따로 뺀 내역 */
-@Immutable
-data class MembershipBreakdown(
-    val shippingLines: List<MembershipLine> = emptyList(),
-    val baseEarnPoints: Long = 0L,
-    val earnLines: List<MembershipLine> = emptyList()
-) {
-    val freeShippingAmount: Long
-        get() = shippingLines.sumOf { it.amount }
-
-    val totalEarnPoints: Long
-        get() = baseEarnPoints + earnLines.sumOf { it.amount }
-}
-
-fun calcMembershipBreakdown(
+/** 주문 상품을 크리에이터별로 묶어 배송비·적립 줄로 */
+fun calcCreatorPriceLines(
     items: List<OrderLine>,
     pricing: StorePricingSummary,
     subscribedCreatorIds: Set<Int>,
     tierOf: (creatorId: Int) -> SubscriptionPlanTier?
-): MembershipBreakdown {
-    val groups = items.groupBy { it.product.creator.id }
-    val nameOf = { creatorId: Int ->
-        groups.getValue(creatorId).first().product.creator.let { it.displayName ?: it.username }
-    }
-    val subtotalOf = { creatorId: Int -> groups.getValue(creatorId).sumOf { it.subtotal } }
-
-    // 금액 기준을 넘긴 크리에이터는 멤버십 없이도 무료라 빼지 않음
-    val shippingLines = pricing.shipping.membershipFreeShipIds
-        .filter { it in groups && !isFreeShippingReached(subtotalOf(it)) }
-        .map { creatorId -> MembershipLine(nameOf(creatorId), pricing.shipping.baseFeeByCreator[creatorId] ?: 0L) }
-
-    var baseEarnPoints = 0L
-    val earnLines = mutableListOf<MembershipLine>()
-    groups.keys.forEach { creatorId ->
+): List<CreatorPriceLine> =
+    items.groupBy { it.product.creator.id }.map { (creatorId, creatorItems) ->
+        val creator = creatorItems.first().product.creator
+        val subtotal = creatorItems.sumOf { it.subtotal }
+        val shippingFee = pricing.shipping.finalShippingFeeByCreator[creatorId] ?: 0L
         val rate = earnRatePercent(tierOf(creatorId))
-        val points = calcEarnPoints(subtotalOf(creatorId), rate)
-        if (creatorId in subscribedCreatorIds) {
-            earnLines += MembershipLine(nameOf(creatorId), points, rate)
-        } else {
-            baseEarnPoints += points
+        CreatorPriceLine(
+            creatorName = creator.displayName ?: creator.username,
+            shippingFee = shippingFee,
+            freeShippingReason = when {
+                shippingFee > 0L -> null
+                isFreeShippingReached(subtotal) -> FreeShippingReason.AMOUNT
+                creatorId in pricing.shipping.membershipFreeShipIds -> FreeShippingReason.MEMBERSHIP
+                else -> FreeShippingReason.COUPON
+            },
+            earnPoints = calcEarnPoints(subtotal, rate),
+            earnRatePercent = rate,
+            isMember = creatorId in subscribedCreatorIds
+        )
+    }
+
+/** 배송비 아래 크리에이터별 실제 금액 */
+@Composable
+fun CreatorShippingLines(
+    lines: List<CreatorPriceLine>,
+    numberFormat: NumberFormat
+) {
+    if (lines.isEmpty()) return
+    val membershipColor = MembershipColors.label
+    val freeColor = MaterialTheme.colorScheme.primary
+    val threshold = Constants.Commerce.FREE_SHIPPING_THRESHOLD.toFormattedPrice()
+    PriceSubLines {
+        lines.forEach { line ->
+            when (line.freeShippingReason) {
+                FreeShippingReason.MEMBERSHIP -> PriceSubLine(
+                    label = "${line.creatorName} 멤버십 무료배송",
+                    value = "무료",
+                    color = membershipColor,
+                    showSparkle = true
+                )
+                FreeShippingReason.AMOUNT -> PriceSubLine(
+                    label = "${line.creatorName} $threshold 이상 무료배송",
+                    value = "무료",
+                    color = freeColor
+                )
+                FreeShippingReason.COUPON -> PriceSubLine(
+                    label = "${line.creatorName} 무료배송 쿠폰",
+                    value = "무료",
+                    color = freeColor
+                )
+                null -> PriceSubLine(
+                    label = line.creatorName,
+                    value = "${numberFormat.format(line.shippingFee)}원",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
-    return MembershipBreakdown(shippingLines, baseEarnPoints, earnLines)
+}
+
+/** 적립 아래 크리에이터별 적립률과 포인트 */
+@Composable
+fun CreatorEarnLines(
+    lines: List<CreatorPriceLine>,
+    numberFormat: NumberFormat
+) {
+    if (lines.isEmpty()) return
+    val membershipColor = MembershipColors.label
+    PriceSubLines {
+        lines.forEach { line ->
+            if (line.isMember) {
+                PriceSubLine(
+                    label = "${line.creatorName} 멤버십 적립 ${line.earnRatePercent}%",
+                    value = "${numberFormat.format(line.earnPoints)}P",
+                    color = membershipColor,
+                    showSparkle = true
+                )
+            } else {
+                PriceSubLine(
+                    label = "${line.creatorName} 기본 적립 ${line.earnRatePercent}%",
+                    value = "${numberFormat.format(line.earnPoints)}P",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
 }
 
 /** 결제 금액 내역 한 줄 */
@@ -91,7 +149,7 @@ fun calcMembershipBreakdown(
 fun PriceBreakdownRow(
     label: String,
     value: String,
-    valueColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
     small: Boolean = false
 ) {
     val style = if (small) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium

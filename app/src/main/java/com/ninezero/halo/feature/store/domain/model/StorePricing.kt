@@ -8,20 +8,12 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 
 data class ShippingCostSummary(
-    val baseFeeByCreator: Map<Int, Long>,
-    val preCouponFeeByCreator: Map<Int, Long>,
     val finalShippingFeeByCreator: Map<Int, Long>,
     val membershipFreeShipIds: Set<Int>,
     val freeShipByAmountIds: Set<Int>,
 ) {
-    val feeBeforeCoupon: Long
-        get() = preCouponFeeByCreator.values.sum()
-
     val finalShippingFee: Long
         get() = finalShippingFeeByCreator.values.sum()
-
-    val freeShipDiscount: Long
-        get() = feeBeforeCoupon - finalShippingFee
 }
 
 data class StorePricingSummary(
@@ -154,7 +146,6 @@ fun calcShippingCostSummary(
     val standardShippingFee = Constants.Commerce.DEFAULT_SHIPPING_FEE
     val itemsByCreator = items.groupBy { it.product.creator.id }
 
-    val baseFeeByCreator = itemsByCreator.keys.associateWith { standardShippingFee }
     val membershipFreeShipIds = mutableSetOf<Int>()
     val freeShipByAmountIds = mutableSetOf<Int>()
     val preCouponFeeByCreator = mutableMapOf<Int, Long>()
@@ -192,8 +183,6 @@ fun calcShippingCostSummary(
     }
 
     return ShippingCostSummary(
-        baseFeeByCreator = baseFeeByCreator,
-        preCouponFeeByCreator = preCouponFeeByCreator,
         finalShippingFeeByCreator = finalShippingFeeByCreator,
         membershipFreeShipIds = membershipFreeShipIds,
         freeShipByAmountIds = freeShipByAmountIds
