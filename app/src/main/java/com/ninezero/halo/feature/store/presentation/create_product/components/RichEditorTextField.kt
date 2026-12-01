@@ -107,6 +107,8 @@ fun RichEditorTextField(
     }
 
     var selection by remember(block.id) { mutableStateOf(TextRange(block.text.length)) }
+    // 키보드 글자 조합 범위, 빠지면 한글이 자모로 분리됨
+    var composition by remember(block.id) { mutableStateOf<TextRange?>(null) }
     val currentSelection = selectionOverride ?: selection
 
     val safeSelection = TextRange(
@@ -116,7 +118,8 @@ fun RichEditorTextField(
 
     val textFieldValue = TextFieldValue(
         annotatedString = annotatedString,
-        selection = safeSelection
+        selection = safeSelection,
+        composition = composition?.takeIf { it.max <= block.text.length }
     )
 
     val density = LocalDensity.current
@@ -179,6 +182,7 @@ fun RichEditorTextField(
                     isQuoteBlock && isEmptyLineEnter -> onExitQuote(cursor)
                     else -> {
                         selection = newValue.selection
+                        composition = newValue.composition
                         onSelectionChange(newValue.selection)
                         if (newValue.text != block.text) {
                             onTextChange(newValue.text, newValue.selection.start)
