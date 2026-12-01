@@ -23,11 +23,11 @@
 
 <table>
 <tr>
-<td align="center"><img src="docs/gif/feed.gif" width="160" /></td>
-<td align="center"><img src="docs/gif/viewer.gif" width="160" /></td>
-<td align="center"><img src="docs/gif/post.gif" width="160" /></td>
-<td align="center"><img src="docs/gif/chat.gif" width="160" /></td>
-<td align="center"><img src="docs/gif/purchase.gif" width="160" /></td>
+<td align="center"><img src="docs/gif/feed.gif" width="140" /></td>
+<td align="center"><img src="docs/gif/viewer.gif" width="140" /></td>
+<td align="center"><img src="docs/gif/post.gif" width="140" /></td>
+<td align="center"><img src="docs/gif/chat.gif" width="140" /></td>
+<td align="center"><img src="docs/gif/purchase.gif" width="140" /></td>
 </tr>
 <tr>
 <td align="center">피드</td>
