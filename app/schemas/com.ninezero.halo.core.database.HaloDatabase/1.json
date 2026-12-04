@@ -1,0 +1,784 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "a212dcfe630f94b79d942326f85d366a",
+    "entities": [
+      {
+        "tableName": "pending_comments",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `clientRequestId` TEXT NOT NULL, `postId` INTEGER NOT NULL, `content` TEXT NOT NULL, `parentCommentId` INTEGER, `authorId` INTEGER NOT NULL, `authorUsername` TEXT NOT NULL, `authorDisplayName` TEXT, `authorAvatarUrl` TEXT, `mediaUris` TEXT, `mediaDimensions` TEXT, `status` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `workerId` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "clientRequestId",
+            "columnName": "clientRequestId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "postId",
+            "columnName": "postId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "content",
+            "columnName": "content",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "parentCommentId",
+            "columnName": "parentCommentId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "authorId",
+            "columnName": "authorId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "authorUsername",
+            "columnName": "authorUsername",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "authorDisplayName",
+            "columnName": "authorDisplayName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "authorAvatarUrl",
+            "columnName": "authorAvatarUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mediaUris",
+            "columnName": "mediaUris",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mediaDimensions",
+            "columnName": "mediaDimensions",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "workerId",
+            "columnName": "workerId",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "pending_posts",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `clientRequestId` TEXT NOT NULL, `content` TEXT NOT NULL, `postType` TEXT NOT NULL, `mediaUris` TEXT, `mediaDimensions` TEXT, `authorId` INTEGER NOT NULL, `authorUsername` TEXT NOT NULL, `authorDisplayName` TEXT, `authorAvatarUrl` TEXT, `tagIds` TEXT, `sectionTagId` INTEGER, `requiredTier` TEXT NOT NULL, `creatorId` INTEGER, `isSecret` INTEGER NOT NULL, `status` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `workerId` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "clientRequestId",
+            "columnName": "clientRequestId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "content",
+            "columnName": "content",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "postType",
+            "columnName": "postType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mediaUris",
+            "columnName": "mediaUris",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mediaDimensions",
+            "columnName": "mediaDimensions",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "authorId",
+            "columnName": "authorId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "authorUsername",
+            "columnName": "authorUsername",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "authorDisplayName",
+            "columnName": "authorDisplayName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "authorAvatarUrl",
+            "columnName": "authorAvatarUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "tagIds",
+            "columnName": "tagIds",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sectionTagId",
+            "columnName": "sectionTagId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "requiredTier",
+            "columnName": "requiredTier",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "creatorId",
+            "columnName": "creatorId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "isSecret",
+            "columnName": "isSecret",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "workerId",
+            "columnName": "workerId",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "drafts",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `content` TEXT NOT NULL, `mediaUris` TEXT, `authorId` INTEGER NOT NULL, `authorUsername` TEXT NOT NULL, `authorDisplayName` TEXT, `authorAvatarUrl` TEXT, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "content",
+            "columnName": "content",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mediaUris",
+            "columnName": "mediaUris",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "authorId",
+            "columnName": "authorId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "authorUsername",
+            "columnName": "authorUsername",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "authorDisplayName",
+            "columnName": "authorDisplayName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "authorAvatarUrl",
+            "columnName": "authorAvatarUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "pending_chat_messages",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `roomId` INTEGER NOT NULL, `content` TEXT, `messageType` TEXT NOT NULL, `mediaUris` TEXT, `status` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `workerId` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "roomId",
+            "columnName": "roomId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "content",
+            "columnName": "content",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "messageType",
+            "columnName": "messageType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mediaUris",
+            "columnName": "mediaUris",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "workerId",
+            "columnName": "workerId",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "cached_messages",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `roomId` INTEGER NOT NULL, `senderId` INTEGER NOT NULL, `senderUsername` TEXT NOT NULL, `senderDisplayName` TEXT, `senderAvatarUrl` TEXT, `chatMessageType` TEXT NOT NULL, `content` TEXT, `mediaAttachments` TEXT, `mediaThumbnails` TEXT, `thumbnailUrl` TEXT, `duration` INTEGER, `mediaWidth` INTEGER, `mediaHeight` INTEGER, `fileSize` INTEGER, `fileName` TEXT, `productId` INTEGER, `productName` TEXT, `productPrice` TEXT, `productOriginalPrice` TEXT, `productDiscountRate` INTEGER, `productImageUrl` TEXT, `productCanAccess` INTEGER, `productCreatorId` INTEGER, `productCreatorName` TEXT, `productRequiredTier` TEXT, `postId` INTEGER, `postContent` TEXT, `postAuthorName` TEXT, `postAuthorAvatarUrl` TEXT, `postCanAccess` INTEGER, `postMediaAttachments` TEXT, `postMediaType` TEXT, `postThumbnailUrl` TEXT, `postMediaThumbnails` TEXT, `postMediaTypes` TEXT, `postLikeCount` INTEGER, `postCommentCount` INTEGER, `postShareCount` INTEGER, `postCreatorId` INTEGER, `postRequiredTier` TEXT, `postIsHidden` INTEGER, `isRead` INTEGER NOT NULL, `readAt` INTEGER, `createdAt` INTEGER NOT NULL, `isFromMe` INTEGER NOT NULL, `isDeleted` INTEGER NOT NULL, `status` TEXT NOT NULL, `clientTempId` TEXT, `uploadProgress` REAL NOT NULL, `cachedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "roomId",
+            "columnName": "roomId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "senderId",
+            "columnName": "senderId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "senderUsername",
+            "columnName": "senderUsername",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "senderDisplayName",
+            "columnName": "senderDisplayName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "senderAvatarUrl",
+            "columnName": "senderAvatarUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "chatMessageType",
+            "columnName": "chatMessageType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "content",
+            "columnName": "content",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mediaAttachments",
+            "columnName": "mediaAttachments",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mediaThumbnails",
+            "columnName": "mediaThumbnails",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "thumbnailUrl",
+            "columnName": "thumbnailUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "duration",
+            "columnName": "duration",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "mediaWidth",
+            "columnName": "mediaWidth",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "mediaHeight",
+            "columnName": "mediaHeight",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fileSize",
+            "columnName": "fileSize",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fileName",
+            "columnName": "fileName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "productId",
+            "columnName": "productId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "productName",
+            "columnName": "productName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "productPrice",
+            "columnName": "productPrice",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "productOriginalPrice",
+            "columnName": "productOriginalPrice",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "productDiscountRate",
+            "columnName": "productDiscountRate",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "productImageUrl",
+            "columnName": "productImageUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "productCanAccess",
+            "columnName": "productCanAccess",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "productCreatorId",
+            "columnName": "productCreatorId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "productCreatorName",
+            "columnName": "productCreatorName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "productRequiredTier",
+            "columnName": "productRequiredTier",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "postId",
+            "columnName": "postId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "postContent",
+            "columnName": "postContent",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "postAuthorName",
+            "columnName": "postAuthorName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "postAuthorAvatarUrl",
+            "columnName": "postAuthorAvatarUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "postCanAccess",
+            "columnName": "postCanAccess",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "postMediaAttachments",
+            "columnName": "postMediaAttachments",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "postMediaType",
+            "columnName": "postMediaType",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "postThumbnailUrl",
+            "columnName": "postThumbnailUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "postMediaThumbnails",
+            "columnName": "postMediaThumbnails",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "postMediaTypes",
+            "columnName": "postMediaTypes",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "postLikeCount",
+            "columnName": "postLikeCount",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "postCommentCount",
+            "columnName": "postCommentCount",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "postShareCount",
+            "columnName": "postShareCount",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "postCreatorId",
+            "columnName": "postCreatorId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "postRequiredTier",
+            "columnName": "postRequiredTier",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "postIsHidden",
+            "columnName": "postIsHidden",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "isRead",
+            "columnName": "isRead",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "readAt",
+            "columnName": "readAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isFromMe",
+            "columnName": "isFromMe",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isDeleted",
+            "columnName": "isDeleted",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "clientTempId",
+            "columnName": "clientTempId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "uploadProgress",
+            "columnName": "uploadProgress",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cachedAt",
+            "columnName": "cachedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_cached_messages_roomId_createdAt",
+            "unique": false,
+            "columnNames": [
+              "roomId",
+              "createdAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_cached_messages_roomId_createdAt` ON `${TABLE_NAME}` (`roomId`, `createdAt`)"
+          },
+          {
+            "name": "index_cached_messages_roomId_id",
+            "unique": false,
+            "columnNames": [
+              "roomId",
+              "id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_cached_messages_roomId_id` ON `${TABLE_NAME}` (`roomId`, `id`)"
+          },
+          {
+            "name": "index_cached_messages_clientTempId",
+            "unique": false,
+            "columnNames": [
+              "clientTempId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_cached_messages_clientTempId` ON `${TABLE_NAME}` (`clientTempId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "cached_chat_rooms",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `otherUserId` INTEGER NOT NULL, `otherUserUsername` TEXT NOT NULL, `otherUserDisplayName` TEXT, `otherUserAvatarUrl` TEXT, `otherUserAvatarThumbUrl` TEXT, `otherUserRole` TEXT NOT NULL, `otherUserFollowerCount` INTEGER NOT NULL, `otherUserFollowingCount` INTEGER NOT NULL, `otherUserPostCount` INTEGER NOT NULL, `otherUserIsFollowing` INTEGER NOT NULL, `lastMessagePreview` TEXT, `lastMessageTimestamp` INTEGER, `unreadCount` INTEGER NOT NULL, `isArchived` INTEGER NOT NULL, `isBlockedByMe` INTEGER NOT NULL, `isBlockedByOther` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `cachedAt` INTEGER NOT NULL, `isHistoryComplete` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "otherUserId",
+            "columnName": "otherUserId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "otherUserUsername",
+            "columnName": "otherUserUsername",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "otherUserDisplayName",
+            "columnName": "otherUserDisplayName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "otherUserAvatarUrl",
+            "columnName": "otherUserAvatarUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "otherUserAvatarThumbUrl",
+            "columnName": "otherUserAvatarThumbUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "otherUserRole",
+            "columnName": "otherUserRole",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "otherUserFollowerCount",
+            "columnName": "otherUserFollowerCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "otherUserFollowingCount",
+            "columnName": "otherUserFollowingCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "otherUserPostCount",
+            "columnName": "otherUserPostCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "otherUserIsFollowing",
+            "columnName": "otherUserIsFollowing",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastMessagePreview",
+            "columnName": "lastMessagePreview",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastMessageTimestamp",
+            "columnName": "lastMessageTimestamp",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "unreadCount",
+            "columnName": "unreadCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isArchived",
+            "columnName": "isArchived",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isBlockedByMe",
+            "columnName": "isBlockedByMe",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isBlockedByOther",
+            "columnName": "isBlockedByOther",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cachedAt",
+            "columnName": "cachedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isHistoryComplete",
+            "columnName": "isHistoryComplete",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_cached_chat_rooms_isArchived_lastMessageTimestamp",
+            "unique": false,
+            "columnNames": [
+              "isArchived",
+              "lastMessageTimestamp"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_cached_chat_rooms_isArchived_lastMessageTimestamp` ON `${TABLE_NAME}` (`isArchived`, `lastMessageTimestamp`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a212dcfe630f94b79d942326f85d366a')"
+    ]
+  }
+}

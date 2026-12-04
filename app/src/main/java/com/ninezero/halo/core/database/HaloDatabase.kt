@@ -24,8 +24,9 @@ import com.ninezero.halo.core.database.entity.PostDraftEntity
         CachedMessageEntity::class,
         CachedChatRoomEntity::class
     ],
+    // 엔티티 바꾸면 version 올리고 autoMigrations 추가
     version = 1,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class HaloDatabase : RoomDatabase() {
     abstract fun pendingCommentDao(): PendingCommentDao

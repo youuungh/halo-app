@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
     alias(libs.plugins.google.services)
     alias(libs.plugins.aboutlibraries)
     alias(libs.plugins.baselineprofile)
@@ -118,9 +119,12 @@ kotlin {
     }
 }
 
+room {
+    schemaDirectory("$projectDir/schemas")
+}
+
 baselineProfile {
-    // 시작 프로필로 시작 코드를 첫 DEX에 모음
-    dexLayoutOptimization = true
+    dexLayoutOptimization = true  // 시작 프로필로 시작 코드를 첫 DEX에 모음
 }
 
 dependencies {
