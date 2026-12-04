@@ -1,0 +1,125 @@
+name: Release
+
+# Actions 화면에서 버튼을 눌러야만 돈다
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    # 원본(비공개)에선 제외
+    if: github.repository == 'youuungh/halo-app'
+    runs-on: ubuntu-latest
+    env:
+      # 지금 릴리즈 키 인증서, 다르면 덮어 설치 안 됨
+      RELEASE_CERT_SHA256: e8c0f01a9d6c6effeda005536dc01a7c0697a5aaaa38178a096cc0bb873717bc
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # 지난 태그 뒤 커밋을 읽으려면 전체 기록이 필요
+
+      - name: Next version
+        id: version
+        run: |
+          last=$(git describe --tags --abbrev=0 --match 'v*')
+          IFS=. read -r major minor patch <<< "${last#v}"
+          subjects=$(git log "$last..HEAD" --format=%s)
+
+          # feat! = 메이저 · feat = 마이너 · fix = 패치
+          if grep -qE '^[a-z]+(\(.+\))?!:' <<< "$subjects"; then
+            major=$((major + 1)); minor=0; patch=0
+          elif grep -qE '^feat(\(.+\))?:' <<< "$subjects"; then
+            minor=$((minor + 1)); patch=0
+          elif grep -qE '^fix(\(.+\))?:' <<< "$subjects"; then
+            patch=$((patch + 1))
+          else
+            echo "::error::$last 뒤에 feat · fix 커밋이 없습니다"
+            exit 1
+          fi
+          version="$major.$minor.$patch"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+          # 앱은 "변경"이 든 제목 아래 목록을 업데이트 시트에 보여 줌
+          {
+            echo "#### 변경 내역"
+            grep -E '^(feat|fix)(\(.+\))?!?:' <<< "$subjects" \
+              | sed -E 's/^[a-z]+(\([^)]*\))?!?:[[:space:]]*/- /' \
+              | awk '!seen[$0]++'
+            echo
+            echo "#### 다운로드"
+            echo "- Android: [Halo-$version.apk](https://github.com/${{ github.repository }}/releases/download/v$version/Halo-$version.apk)"
+            echo
+            echo "#### 설치"
+            echo "1. Android 11 이상 기기 필요"
+            echo "2. \"출처를 알 수 없는 앱\" 설치 허용"
+            echo "3. 설치 후 이메일 또는 Google · Kakao · Naver로 로그인"
+          } > notes.md
+          cat notes.md
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Signing and build config
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          TOSS_CLIENT_KEY: ${{ secrets.TOSS_CLIENT_KEY }}
+          KAKAO_NATIVE_APP_KEY: ${{ secrets.KAKAO_NATIVE_APP_KEY }}
+          NAVER_CLIENT_ID: ${{ secrets.NAVER_CLIENT_ID }}
+          NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          # 빠진 값이 있으면 키 없는 APK가 나가지 않게 멈춤
+          for name in KEYSTORE_BASE64 RELEASE_STORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD \
+                      TOSS_CLIENT_KEY KAKAO_NATIVE_APP_KEY NAVER_CLIENT_ID NAVER_CLIENT_SECRET GOOGLE_SERVICES_JSON; do
+            if [ -z "${!name}" ]; then
+              echo "::error::secret이 비어 있습니다: $name"
+              exit 1
+            fi
+          done
+          echo "$KEYSTORE_BASE64" | base64 -d > release.jks
+          printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          {
+            echo "TOSS_CLIENT_KEY=$TOSS_CLIENT_KEY"
+            echo "KAKAO_NATIVE_APP_KEY=$KAKAO_NATIVE_APP_KEY"
+            echo "NAVER_CLIENT_ID=$NAVER_CLIENT_ID"
+            echo "NAVER_CLIENT_SECRET=$NAVER_CLIENT_SECRET"
+            echo "RELEASE_STORE_FILE=release.jks"
+            echo "RELEASE_STORE_PASSWORD=$RELEASE_STORE_PASSWORD"
+            echo "RELEASE_KEY_ALIAS=$RELEASE_KEY_ALIAS"
+            echo "RELEASE_KEY_PASSWORD=$RELEASE_KEY_PASSWORD"
+          } > local.properties
+
+      # Windows에서 커밋돼 실행 권한이 없다
+      - run: chmod +x gradlew
+
+      - name: Build
+        run: ./gradlew :app:assembleRelease -PappVersionName=${{ steps.version.outputs.version }}
+
+      - name: Check signature
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk \
+            | grep -q "SHA-256 digest: $RELEASE_CERT_SHA256" \
+            || { echo "::error::릴리즈 키가 아닌 키로 서명됐습니다"; exit 1; }
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "Halo-$VERSION.apk"
+          gh release create "v$VERSION" "Halo-$VERSION.apk" \
+            --title "$VERSION" \
+            --notes-file notes.md \
+            --target "$GITHUB_SHA"

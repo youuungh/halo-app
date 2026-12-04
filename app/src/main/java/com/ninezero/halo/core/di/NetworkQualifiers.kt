@@ -11,3 +11,8 @@ annotation class RefreshAuth
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class DirectUpload  // 로그인 토큰 없음
+
+/** GitHub 릴리즈 전용 네트워크 qualifier */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class GitHubRelease  // 로그인 토큰 없음

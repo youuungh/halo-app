@@ -23,6 +23,13 @@ val kakaoNativeAppKey: String = localProps.getProperty("KAKAO_NATIVE_APP_KEY").o
 val naverClientId: String = localProps.getProperty("NAVER_CLIENT_ID").orEmpty()
 val naverClientSecret: String = localProps.getProperty("NAVER_CLIENT_SECRET").orEmpty()
 
+// 릴리즈 자동화가 -P로 넘김, 없으면 1.0.0
+val appVersionName: String = (findProperty("appVersionName") as String?) ?: "1.0.0"
+// 1.2.3 → 10203
+val appVersionCode: Int = appVersionName.split(".").map(String::toInt).let { (major, minor, patch) ->
+    major * 10000 + minor * 100 + patch
+}
+
 // 릴리즈 서명 키
 val releaseStoreFile: String? = localProps.getProperty("RELEASE_STORE_FILE")
 
@@ -36,8 +43,8 @@ android {
         applicationId = "com.ninezero.halo"
         minSdk = 30
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName  // GitHub 릴리즈 태그와 맞춤
 
         buildConfigField("String", "TOSS_CLIENT_KEY", "\"$tossClientKey\"")
 

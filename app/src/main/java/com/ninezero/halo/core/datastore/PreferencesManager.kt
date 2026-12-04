@@ -31,6 +31,16 @@ class PreferencesManager @Inject constructor(
         private val CART_SELECTED_ITEM_IDS_KEY = stringPreferencesKey("cart_selected_item_ids")
         private val CART_KNOWN_ITEM_IDS_KEY = stringPreferencesKey("cart_known_item_ids")
         private val PAYMENT_PROVIDER_BY_USER_KEY = stringPreferencesKey("payment_provider_by_user")
+        private val DISMISSED_UPDATE_VERSION_KEY = stringPreferencesKey("dismissed_update_version")
+    }
+
+    /** 시작 알림에서 "나중에"를 누른 업데이트 버전 */
+    suspend fun getDismissedUpdateVersion(): String? = dataStore.data.first()[DISMISSED_UPDATE_VERSION_KEY]
+
+    suspend fun setDismissedUpdateVersion(version: String) {
+        dataStore.edit { preferences ->
+            preferences[DISMISSED_UPDATE_VERSION_KEY] = version
+        }
     }
 
     /** 마지막 선택 결제수단 */

@@ -45,6 +45,9 @@ import com.ninezero.halo.feature.feed.presentation.FeedScreen
 import com.ninezero.halo.feature.main.presentation.components.BottomNavBar
 import com.ninezero.halo.feature.profile.domain.model.SectionType
 import com.ninezero.halo.feature.profile.presentation.my_profile.MyProfileScreen
+import com.ninezero.halo.feature.update.presentation.AppUpdateIntent
+import com.ninezero.halo.feature.update.presentation.AppUpdateSheetHost
+import com.ninezero.halo.feature.update.presentation.AppUpdateViewModel
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.flow.Flow
@@ -81,7 +84,8 @@ fun MainScreen(
     onNavigateToMyProducts: () -> Unit = {},
     onNavigateToSalesManage: () -> Unit = {},
     onNavigateToNotifications: () -> Unit = {},
-    viewModel: MainViewModel = hiltViewModel()
+    viewModel: MainViewModel = hiltViewModel(),
+    updateViewModel: AppUpdateViewModel = hiltViewModel()
 ) {
     val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -115,7 +119,10 @@ fun MainScreen(
 
     LaunchedEffect(Unit) {
         viewModel.onIntent(MainIntent.RefreshUnreadCounts)
+        updateViewModel.onIntent(AppUpdateIntent.CheckOnLaunch)
     }
+
+    AppUpdateSheetHost(viewModel = updateViewModel)
 
     SnackbarHandler(
         snackbarState = state.snackbarState,
