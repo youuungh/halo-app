@@ -7,7 +7,7 @@
 <p>크리에이터와 팬을 잇는 소셜 커머스 Android 앱<br/>피드 · 채팅 · 스토어 · 멤버십</p>
 
 <p>
-<img src="https://img.shields.io/badge/Kotlin-2.4-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin 2.4" /> <img src="https://img.shields.io/badge/Jetpack-Compose-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" /> <img src="https://img.shields.io/badge/minSdk-30-3DDC84?style=flat-square&logo=android&logoColor=white" alt="minSdk 30" /> <img src="https://img.shields.io/badge/License-Apache_2.0-0969da?style=flat-square" alt="License Apache 2.0" />
+<img src="https://img.shields.io/badge/Kotlin-2.5-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin 2.5" /> <img src="https://img.shields.io/badge/Jetpack-Compose-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" /> <img src="https://img.shields.io/badge/minSdk-30-3DDC84?style=flat-square&logo=android&logoColor=white" alt="minSdk 30" /> <img src="https://img.shields.io/badge/License-Apache_2.0-0969da?style=flat-square" alt="License Apache 2.0" />
 <br/>
 <a href="https://github.com/youuungh/halo-app/releases/latest"><img src="docs/buttons/apk.svg" alt="APK 다운로드" /></a>
 <a href="https://haloapp.cc"><img src="docs/buttons/site.svg" alt="프로젝트 소개" /></a>
@@ -87,11 +87,11 @@
 
 | 영역 | 사용 |
 |---|---|
-| **언어 · 빌드** | Kotlin 2.4, Coroutines 1.11, Flow, AGP 9.3, KSP, minSdk 30, targetSdk 36 |
-| **UI** | Compose BOM 2026.09, Material 3, Navigation Compose 2.10, Haze 2.1 |
-| **아키텍처** | Orbit 12 (MVI), Hilt 2.60 |
+| **언어 · 빌드** | Kotlin 2.5, Coroutines 1.11, Flow, AGP 9.5, KSP, minSdk 30, targetSdk 36 |
+| **UI** | Compose BOM 2026.12, Material 3, Navigation Compose 2.10, Haze 2.3 |
+| **아키텍처** | Orbit 12 (MVI), Hilt 2.61 |
 | **네트워크** | Retrofit 3, OkHttp 5, kotlinx.serialization, WebSocket |
-| **저장 · 백그라운드** | Room 2.8, DataStore 1.2, WorkManager 2.11 |
+| **저장 · 백그라운드** | Room 2.8, DataStore 1.3, WorkManager 2.12 |
 | **미디어** | Coil 3, Media3 1.11 |
 | **외부 연동** | FCM, 토스페이먼츠, Credential Manager, Kakao, Naver |
 | **릴리즈** | R8, Baseline Profile |
@@ -162,7 +162,7 @@ Android Studio 최신 안정 버전 · Android 11(API 30) 이상
 | `HUB_HOST` | 서버 주소(기본 `10.0.2.2:8080`) |
 | `TOSS_CLIENT_KEY` | 토스페이먼츠 |
 | `KAKAO_NATIVE_APP_KEY` | 카카오 로그인 |
-| `NAVER_CLIENT_ID` · `NAVER_CLIENT_SECRET` | 네이버 로그인 |
+| `NAVER_CLIENT_ID` | 네이버 로그인 |
 
 ```bash
 ./gradlew :app:installDebug
