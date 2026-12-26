@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.ninezero.halo.core.ui.components.modifiers.bounceClick
 
 @Composable
 fun TopBarIconButton(
@@ -25,6 +26,7 @@ fun TopBarIconButton(
         modifier = modifier
             .size(40.dp)
             .clip(MaterialTheme.shapes.medium)
+            .bounceClick()
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

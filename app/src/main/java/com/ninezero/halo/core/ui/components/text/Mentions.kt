@@ -21,7 +21,7 @@ import com.ninezero.halo.feature.feed.domain.model.Mention
 
 // Hub와 같은 규칙, 이메일과 뒤 조사는 제외
 private val MENTION_REGEX = Regex("(?<![A-Za-z0-9_])@([A-Za-z0-9_]+)")
-private val TYPING_MENTION_REGEX = Regex("(?<![A-Za-z0-9_])@([A-Za-z0-9_]+)$")
+private val TYPING_MENTION_REGEX = Regex("""(?<![A-Za-z0-9_])@([A-Za-z0-9_]*|(?![A-Za-z0-9_])[\p{L}\p{N}_]+)\z""")
 
 /** 언급을 파랗게 표시하고 누르면 프로필로 이동 */
 @Composable

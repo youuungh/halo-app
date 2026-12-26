@@ -5,14 +5,18 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ninezero.halo.core.media.MediaFileReader
+import com.ninezero.halo.core.model.UserSummary
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarState
 import com.ninezero.halo.core.util.Constants.Content.MAX_COMMENT_CONTENT_LENGTH
+import com.ninezero.halo.core.util.isValidSearchQuery
 import com.ninezero.halo.feature.feed.domain.delegate.PostMutationDelegate
+import com.ninezero.halo.feature.feed.domain.model.Author
 import com.ninezero.halo.feature.feed.domain.repository.PendingCommentRepository
 import com.ninezero.halo.feature.feed.domain.repository.PostRepository
 import com.ninezero.halo.feature.feed.domain.usecase.GetCachedCommentUseCase
 import com.ninezero.halo.feature.feed.domain.usecase.GetCachedPostUseCase
 import com.ninezero.halo.feature.feed.domain.usecase.GetCommentThreadUseCase
+import com.ninezero.halo.feature.feed.domain.usecase.GetParentChainUseCase
 import com.ninezero.halo.feature.feed.presentation.checkMediaSelection
 import com.ninezero.halo.feature.profile.domain.repository.ProfileRepository
 import com.ninezero.halo.feature.profile.domain.usecase.GetCachedMyProfileUseCase
@@ -48,6 +52,7 @@ class ReplyViewModel @Inject constructor(
     private val getCachedPostUseCase: GetCachedPostUseCase,
     private val getCachedCommentUseCase: GetCachedCommentUseCase,
     private val getCommentThreadUseCase: GetCommentThreadUseCase,
+    private val getParentChainUseCase: GetParentChainUseCase,
     private val getCachedMyProfileUseCase: GetCachedMyProfileUseCase,
     private val observeMyProfileUseCase: ObserveMyProfileUseCase,
     private val getMyProfileUseCase: GetMyProfileUseCase,
@@ -67,6 +72,7 @@ class ReplyViewModel @Inject constructor(
     )
 
     private val mentionQueryFlow = MutableStateFlow<String?>(null)
+    private var notFoundMention: String? = null
 
     init {
         when {
@@ -90,23 +96,41 @@ class ReplyViewModel @Inject constructor(
 
     private fun observeMentionQuery() {
         viewModelScope.launch {
-            mentionQueryFlow.collectLatest { username ->
-                if (username == null) return@collectLatest
+            mentionQueryFlow.collectLatest { query ->
+                if (query == null || !query.isValidSearchQuery()) return@collectLatest
                 delay(MENTION_SEARCH_DELAY_MILLIS)
-                profileRepository.searchUsers(username).onSuccess { users ->
-                    intent {
-                        if (mentionQueryFlow.value != username) return@intent
-                        reduce { state.copy(mentionUsers = users.filter { it.id != state.myProfile?.userId }) }
+                profileRepository.searchUsers(query)
+                    .onSuccess { found ->
+                        val users = (conversationUsers().filter { it.nameContains(query) } + found)
+                            .filter { it.id != container.stateFlow.value.myProfile?.userId }
+                            .distinctBy { it.id }
+                        if (users.isEmpty()) notFoundMention = query
+                        showMentionUsers(query, users)
                     }
-                }
+                    .onFailure { showMentionUsers(query, emptyList()) }
             }
         }
+    }
+
+    private fun showMentionUsers(query: String, users: List<UserSummary>) = intent {
+        if (mentionQueryFlow.value != query) return@intent
+        reduce { state.copy(mentionUsers = users, isMentionLoading = false) }
+    }
+
+    private fun conversationUsers(): List<UserSummary> {
+        val comments = parentCommentId?.let { getParentChainUseCase(it) }.orEmpty().asReversed()
+        val authors = comments.filterNot { it.isDeleted || it.isBlocked }.map { it.author } +
+                listOfNotNull(getCachedPostUseCase(postId)?.author)
+        return authors
+            .filter { !it.isDeleted && it.id != container.stateFlow.value.myProfile?.userId }
+            .distinctBy { it.id }
+            .map { it.toUserSummary() }
     }
 
     fun onIntent(intent: ReplyIntent) {
         when (intent) {
             is ReplyIntent.UpdateReplyContent -> updateReplyContent(intent.content)
-            is ReplyIntent.SearchMention -> searchMention(intent.username)
+            is ReplyIntent.SearchMention -> searchMention(intent.query)
             is ReplyIntent.AddMedia -> addMedia(intent.uris)
             is ReplyIntent.RemoveMedia -> removeMedia(intent.uri)
             is ReplyIntent.ClearAllMedia -> clearAllMedia()
@@ -173,9 +197,14 @@ class ReplyViewModel @Inject constructor(
         reduce { state.copy(replyContent = content) }
     }
 
-    private fun searchMention(username: String?) {
-        mentionQueryFlow.value = username
-        if (username == null) intent { reduce { state.copy(mentionUsers = emptyList()) } }
+    private fun searchMention(query: String?) {
+        val isNotFound = notFoundMention?.let { query?.startsWith(it, ignoreCase = true) } == true
+        if (!isNotFound) notFoundMention = null
+        mentionQueryFlow.value = query.takeUnless { isNotFound }
+
+        val isSearching = !isNotFound && query?.isValidSearchQuery() == true
+        val users = if (query == null || isNotFound || isSearching) emptyList() else conversationUsers()
+        intent { reduce { state.copy(mentionUsers = users, isMentionLoading = isSearching) } }
     }
 
     private fun addMedia(uris: List<Uri>) = intent {
@@ -273,3 +302,16 @@ class ReplyViewModel @Inject constructor(
         reduce { state.copy(snackbarState = null) }
     }
 }
+
+private fun Author.toUserSummary() = UserSummary(
+    id = id,
+    username = username,
+    displayName = displayName,
+    avatarUrl = avatarUrl,
+    avatarThumbUrl = avatarThumbUrl,
+    role = role,
+    isFollowing = isFollowing
+)
+
+private fun UserSummary.nameContains(query: String): Boolean =
+    username.contains(query, ignoreCase = true) || displayName?.contains(query, ignoreCase = true) == true

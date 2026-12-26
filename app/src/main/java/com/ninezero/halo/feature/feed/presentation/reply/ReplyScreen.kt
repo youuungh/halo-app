@@ -163,7 +163,8 @@ internal fun ReplyScreenContent(
         mutableStateOf(TextFieldValue(state.replyContent, TextRange(state.replyContent.length)))
     }
     val typingMention = replyInput.typingMention()
-    val showMentions = typingMention != null && state.mentionUsers.isNotEmpty()
+    var isMentionClosed by remember(typingMention) { mutableStateOf(false) }
+    val showMentions = typingMention != null && !isMentionClosed && (state.isMentionLoading || state.mentionUsers.isNotEmpty())
     var mentionCardHeight by remember { mutableStateOf(0.dp) }
     var shownMentionUsers by remember { mutableStateOf(state.mentionUsers) }  // 사라지는 동안 보여 줄 마지막 목록
     if (showMentions) shownMentionUsers = state.mentionUsers
@@ -288,8 +289,7 @@ internal fun ReplyScreenContent(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .imePadding()
-                .buttonNavigationPadding()
-                .padding(start = 12.dp, end = 12.dp, bottom = MentionCardGap),
+                .buttonNavigationPadding(),
             enter = MentionCardEnter,
             exit = MentionCardExit
         ) {
@@ -297,7 +297,9 @@ internal fun ReplyScreenContent(
                 users = shownMentionUsers,
                 hazeState = hazeState,
                 onUserClick = { updateReplyInput(replyInput.completeMention(it.username)) },
-                onHeightChange = { mentionCardHeight = it }
+                onCloseClick = { isMentionClosed = true },
+                onHeightChange = { mentionCardHeight = it },
+                modifier = Modifier.padding(start = 20.dp, end = 16.dp, bottom = MentionCardGap)
             )
         }
 

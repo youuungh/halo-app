@@ -14,6 +14,7 @@ data class ReplyState(
     val myProfile: UserProfile? = null,
     val replyContent: String = "",
     val mentionUsers: List<UserSummary> = emptyList(),
+    val isMentionLoading: Boolean = false,
     val selectedMediaUris: List<Uri> = emptyList(),
     val isSubmitting: Boolean = false,
     val snackbarState: SnackbarState? = null
@@ -21,7 +22,7 @@ data class ReplyState(
 
 sealed interface ReplyIntent {
     data class UpdateReplyContent(val content: String) : ReplyIntent
-    data class SearchMention(val username: String?) : ReplyIntent  // null이면 목록 닫기
+    data class SearchMention(val query: String?) : ReplyIntent  // null이면 목록 닫기
     data class AddMedia(val uris: List<Uri>) : ReplyIntent
     data class RemoveMedia(val uri: Uri) : ReplyIntent
     data object ClearAllMedia : ReplyIntent

@@ -23,6 +23,7 @@ import com.ninezero.halo.core.ui.components.glass.meltInGlow
 import com.ninezero.halo.core.ui.components.glass.pressGlass
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
 import com.ninezero.halo.core.ui.components.modifiers.blockTouches
+import com.ninezero.halo.core.ui.components.modifiers.bounceClick
 import com.ninezero.halo.core.ui.components.modifiers.floatAboveNavigationBar
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
@@ -62,6 +63,7 @@ fun CommentInputBar(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .bounceClick(enabled = disabledText == null)
                     .pressGlass(hazeState, press, backgroundColor, whiteness = FIELD_WHITENESS, growth = NoGrowth)
                     .clickable(
                         enabled = disabledText == null,
