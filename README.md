@@ -105,7 +105,7 @@
 ![레이어](docs/layers.svg)
 
 - 단일 `app` 모듈, 기능별 패키지(feature-first): `core` · `feature/<기능>/{presentation, domain, data, di}` · `navigation`
-- 기능 패키지: address, auth, chat, coupon, creator, explore, feed, main, notification, point, profile, settings, share, store, subscription, tag
+- 기능 패키지: address, auth, chat, coupon, creator, explore, feed, main, notification, point, profile, settings, share, store, subscription, tag, update
 - presentation → domain 단방향 의존, DTO 변환은 data에서
 - MVI(Orbit): 화면마다 `Screen` · `ViewModel` · `Contract`, `onIntent()` → `intent {}` → `reduce {}` / `postSideEffect()`
 - UseCase는 여러 규칙을 조합할 때만, 단순 조회는 Repository 직접
