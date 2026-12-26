@@ -26,11 +26,9 @@ private val previewSubscriptions = listOf(
         id = 1,
         creatorId = 2,
         creatorUsername = "크리에이터A",
-        planId = 1,
         planName = "Premium",
         planPrice = 9900L,
         status = SubscriptionStatus.ACTIVE,
-        startedDaysAgo = 20,
         expiresDaysFromNow = 10,
         autoRenew = true,
         daysRemaining = 10
@@ -39,11 +37,9 @@ private val previewSubscriptions = listOf(
         id = 2,
         creatorId = 3,
         creatorUsername = "크리에이터B",
-        planId = 2,
         planName = "Basic",
         planPrice = 4900L,
         status = SubscriptionStatus.ACTIVE,
-        startedDaysAgo = 5,
         expiresDaysFromNow = 25,
         autoRenew = false,
         daysRemaining = 25
@@ -52,13 +48,10 @@ private val previewSubscriptions = listOf(
         id = 3,
         creatorId = 4,
         creatorUsername = "크리에이터C",
-        planId = 3,
         planName = "VIP",
         planPrice = 19900L,
         status = SubscriptionStatus.CANCELLED,
-        startedDaysAgo = 30,
         expiresDaysFromNow = 5,
-        cancelledDaysAgo = 2,
         autoRenew = false,
         daysRemaining = 5
     ),
@@ -66,11 +59,9 @@ private val previewSubscriptions = listOf(
         id = 4,
         creatorId = 5,
         creatorUsername = "크리에이터D",
-        planId = 4,
         planName = "Standard",
         planPrice = 7900L,
         status = SubscriptionStatus.ACTIVE,
-        startedDaysAgo = 15,
         expiresDaysFromNow = 15,
         autoRenew = true,
         daysRemaining = 15
@@ -79,11 +70,9 @@ private val previewSubscriptions = listOf(
         id = 5,
         creatorId = 6,
         creatorUsername = "크리에이터E",
-        planId = 5,
         planName = "Supporter",
         planPrice = 2900L,
         status = SubscriptionStatus.EXPIRED,
-        startedDaysAgo = 60,
         expiresDaysFromNow = -30,
         autoRenew = false,
         daysRemaining = 0
@@ -94,15 +83,12 @@ private fun previewSubscription(
     id: Int,
     creatorId: Int,
     creatorUsername: String,
-    planId: Int,
     planName: String,
     planPrice: Long,
     status: SubscriptionStatus,
-    startedDaysAgo: Long,
     expiresDaysFromNow: Long,
     autoRenew: Boolean,
     daysRemaining: Int,
-    cancelledDaysAgo: Long? = null,
     now: Long = System.currentTimeMillis()
 ): Subscription {
     return Subscription(
@@ -151,5 +137,3 @@ private fun MySubscriptionsScreenEmptyPreview() {
         )
     }
 }
-
-

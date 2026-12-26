@@ -28,6 +28,7 @@ data class ChatDto(
     val lastMessage: LastMessageInfoDto? = null,
     val unreadCount: Int = 0,
     val isArchived: Boolean = false,
+    val isMuted: Boolean = false,
     val isBlockedByMe: Boolean = false,
     val isBlockedByOther: Boolean = false,
     val createdAt: String,
@@ -53,8 +54,8 @@ data class SendMessageRequest(
     val mediaHeight: Int? = null,
     val fileSize: Long? = null,
     val fileName: String? = null,
-    val clientTempId: String? = null,  // 재전송 중복 방지용 클라이언트 생성 식별자
-    val uploadId: Int? = null  // 직접 업로드한 영상·파일
+    val clientTempId: String? = null,  // 재전송 시 중복 방지용 id
+    val uploadId: Int? = null  // 직접 업로드한 동영상·파일
 )
 
 @Serializable
@@ -122,7 +123,7 @@ data class PostMessageInfoDto(
     val canAccess: Boolean = true,
     val creatorId: Int? = null,
     val requiredTier: String? = null,
-    val isHidden: Boolean = false  // 크리에이터 해제로 숨겨진 글, 삭제와 구분
+    val isHidden: Boolean = false  // 크리에이터 해제로 숨겨진 글
 )
 
 @Serializable
@@ -169,6 +170,13 @@ data class RoomArchivedEventDto(
     val archived: Boolean
 )
 
+/** 내 다른 기기의 방 알림 끄기 이벤트 */
+@Serializable
+data class RoomMutedEventDto(
+    val roomId: Int,
+    val muted: Boolean
+)
+
 /** 내 다른 기기의 방 비우기 이벤트 */
 @Serializable
 data class RoomClearedEventDto(
@@ -183,6 +191,7 @@ fun ChatDto.toDomain() = Chat(
     lastMessage = lastMessage?.toDomain(),
     unreadCount = unreadCount,
     isArchived = isArchived,
+    isMuted = isMuted,
     isBlockedByMe = isBlockedByMe,
     isBlockedByOther = isBlockedByOther,
     createdAt = createdAt.parseTimestamp()

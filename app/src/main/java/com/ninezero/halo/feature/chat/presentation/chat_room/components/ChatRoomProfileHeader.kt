@@ -43,11 +43,11 @@ fun ChatRoomProfileHeader(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         AsyncImage(
-            model = otherUser?.avatarThumbUrl ?: otherUser?.avatarUrl,
-            contentDescription = "${otherUser?.displayName} 프로필",
+            model = otherUser?.smallAvatarUrl,
+            contentDescription = otherUser?.let { "${it.name} 프로필" },
             modifier = Modifier
                 .size(88.dp)
-                .bounceClick()  // 뒤 회색 원이 테두리로 비치지 않게 먼저 적용
+                .bounceClick()  // 배경까지 함께 작아지도록 먼저 적용
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentScale = ContentScale.Crop,
@@ -63,11 +63,12 @@ fun ChatRoomProfileHeader(
             horizontalArrangement = Arrangement.Center
         ) {
             Text(
-                text = otherUser?.displayName ?: otherUser?.username ?: "",
+                text = otherUser?.name ?: "",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f, fill = false)
             )
             VerifiedBadge(role = otherUser?.role, size = 20.dp)
         }

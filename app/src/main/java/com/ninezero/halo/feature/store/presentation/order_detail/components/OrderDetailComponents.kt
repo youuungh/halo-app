@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 
-/** 구역 제목, count는 회색 숫자 */
 @Composable
 fun OrderSectionHeader(title: String, count: Int? = null) {
     Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -29,7 +28,8 @@ fun OrderSectionHeader(title: String, count: Int? = null) {
             text = title,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.alignByBaseline()
         )
         if (count != null) {
             Spacer(modifier = Modifier.width(6.dp))
@@ -37,7 +37,8 @@ fun OrderSectionHeader(title: String, count: Int? = null) {
                 text = "$count",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.alignByBaseline()
             )
         }
     }

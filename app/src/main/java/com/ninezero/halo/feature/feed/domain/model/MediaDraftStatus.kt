@@ -8,6 +8,6 @@ enum class MediaDraftStatus {
 
     companion object {
         fun from(value: String?): MediaDraftStatus =
-            entries.firstOrNull { it.name == value } ?: FAILED  // 모르는 값은 기다리지 않음
+            entries.firstOrNull { it.name == value } ?: FAILED  // 모르는 값은 실패로 처리
     }
 }

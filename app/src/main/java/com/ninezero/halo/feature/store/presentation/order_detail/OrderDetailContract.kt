@@ -40,13 +40,13 @@ sealed interface OrderDetailIntent {
     data class AddToCart(val item: OrderItem) : OrderDetailIntent
     // 상품 이미지
     data class OpenProduct(val item: OrderItem) : OrderDetailIntent
-    // 배송조회
+    // 배송 조회
     data class ShowShippingSheet(val item: OrderItem) : OrderDetailIntent
     data object DismissShippingSheet : OrderDetailIntent
-    // 네비게이션
+    // 내비게이션
     data object NavigateBack : OrderDetailIntent
     data object NavigateToCart : OrderDetailIntent
-    // Snackbar
+    // 스낵바
     data object SnackbarDismissed : OrderDetailIntent
 }
 

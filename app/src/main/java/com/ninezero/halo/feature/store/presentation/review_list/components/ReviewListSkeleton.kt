@@ -124,7 +124,7 @@ fun ReviewItemSkeleton(
                 .padding(top = 12.dp),
             verticalAlignment = Alignment.Top
         ) {
-            // 아바타
+            // 프로필 사진
             Box(
                 modifier = Modifier
                     .size(avatarSize)

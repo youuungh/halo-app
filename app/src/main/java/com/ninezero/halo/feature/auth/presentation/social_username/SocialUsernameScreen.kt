@@ -1,5 +1,6 @@
 package com.ninezero.halo.feature.auth.presentation.social_username
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -26,10 +27,12 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.ninezero.halo.core.ui.components.button.ActionButton
+import com.ninezero.halo.core.ui.components.button.PrimaryButton
 import com.ninezero.halo.core.ui.components.input.LabeledTextField
 import com.ninezero.halo.core.ui.components.layout.HazeScreenHeader
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationPadding
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import dev.chrisbanes.haze.HazeState
@@ -43,7 +46,7 @@ fun SocialUsernameScreen(
     onNavigateBack: () -> Unit,
     viewModel: SocialUsernameViewModel = hiltViewModel()
 ) {
-    val state = viewModel.collectAsState().value
+    val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     val focusManager = LocalFocusManager.current
@@ -64,8 +67,8 @@ fun SocialUsernameScreen(
 
     SocialUsernameScreenContent(
         state = state,
-        snackbarHostState = snackbarHostState,
-        onIntent = viewModel::onIntent
+        onIntent = viewModel::onIntent,
+        snackbarHostState = snackbarHostState
     )
 
     SnackbarHandler(
@@ -78,8 +81,8 @@ fun SocialUsernameScreen(
 @Composable
 internal fun SocialUsernameScreenContent(
     state: SocialUsernameState,
-    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    onIntent: (SocialUsernameIntent) -> Unit
+    onIntent: (SocialUsernameIntent) -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     val backgroundColor = MaterialTheme.colorScheme.background
     val focusManager = LocalFocusManager.current
@@ -102,6 +105,7 @@ internal fun SocialUsernameScreenContent(
                 .fillMaxSize()
                 .hazeSource(hazeState)
                 .verticalScroll(rememberScrollState())
+                .buttonNavigationPadding()
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -128,7 +132,7 @@ internal fun SocialUsernameScreenContent(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            ActionButton(
+            PrimaryButton(
                 text = "시작하기",
                 onClick = { onIntent(SocialUsernameIntent.SubmitClicked) },
                 isLoading = state.isLoading
@@ -147,16 +151,17 @@ internal fun SocialUsernameScreenContent(
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
 
+        // 저장 중에는 뒤로가기 막음
+        BackHandler(enabled = state.isLoading) {}
         if (state.isLoading) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures { /* 터치 이벤트 소비 */ }
-                    }
+                    .blockTouches()
             )
         }
     }

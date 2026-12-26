@@ -26,10 +26,10 @@ data class CachedMessageEntity(
     val content: String?,
     val mediaAttachments: String?,
     val mediaThumbnails: String? = null,
-    val thumbnailUrl: String? = null,       // 비디오 포스터 썸네일
-    val duration: Long? = null,             // 비디오 길이 ms
+    val thumbnailUrl: String? = null,       // 동영상 포스터 썸네일
+    val duration: Long? = null,             // 동영상 길이 ms
     val mediaWidth: Int? = null,            // 원본 너비, 로드 전 비율 예약
-    val mediaHeight: Int? = null,           // 단일 이미지/비디오 원본 높이
+    val mediaHeight: Int? = null,           // 단일 이미지·동영상 원본 높이
     val fileSize: Long? = null,
     val fileName: String? = null,
     // 상품 정보

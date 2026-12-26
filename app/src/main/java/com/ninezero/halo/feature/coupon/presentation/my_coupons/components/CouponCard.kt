@@ -104,7 +104,6 @@ fun CouponCard(
             }
         }
 
-        // 끝난 쿠폰은 크리에이터를 조건 줄로
         val conditionText = if (isUsable) minOrderText else listOfNotNull(creatorLabel, minOrderText).joinToString(" · ")
         if (!conditionText.isNullOrEmpty()) {
             Text(text = conditionText, style = MaterialTheme.typography.bodySmall, color = subColor)

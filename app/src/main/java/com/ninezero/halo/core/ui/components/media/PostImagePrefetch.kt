@@ -12,12 +12,13 @@ import coil3.request.ImageRequest
 import com.ninezero.halo.feature.feed.domain.model.Post
 import com.ninezero.halo.feature.feed.domain.model.nextImageUrlsAfter
 
-/** 다음 포스트 이미지 프리페치 */
+private const val PREFETCH_POST_COUNT = 4
+
+/** 다음 포스트 이미지 미리 받기 */
 @Composable
 fun PrefetchUpcomingPostImages(
     listState: LazyListState,
     posts: List<Post>,
-    aheadCount: Int = 4,
     keyToPostId: (Any?) -> Int?
 ) {
     val context = LocalContext.current
@@ -29,7 +30,7 @@ fun PrefetchUpcomingPostImages(
         }
     }
     LaunchedEffect(lastVisiblePostId, posts) {
-        posts.nextImageUrlsAfter(lastVisiblePostId, aheadCount).forEach { url ->
+        posts.nextImageUrlsAfter(lastVisiblePostId, PREFETCH_POST_COUNT).forEach { url ->
             context.imageLoader.enqueue(ImageRequest.Builder(context).data(url).build())
         }
     }

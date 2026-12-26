@@ -12,11 +12,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.ninezero.halo.core.deeplink.DeepLinks
@@ -28,10 +26,11 @@ import com.ninezero.halo.core.ui.components.comment.CommentItem
 import com.ninezero.halo.core.ui.components.list.PagedListScreenShell
 import com.ninezero.halo.core.ui.components.loading.ListLoadMoreIndicator
 import com.ninezero.halo.core.ui.components.media.PrefetchUpcomingPostImages
-import com.ninezero.halo.core.ui.components.media.VideoPreloader
+import com.ninezero.halo.core.ui.components.media.PreloadNextVideos
 import com.ninezero.halo.core.ui.components.media.rememberSettledVideoPostId
 import com.ninezero.halo.core.ui.components.modifiers.LocalActiveViewerMediaKey
 import com.ninezero.halo.core.ui.components.modifiers.LocalMediaSharedTransitionScope
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
 import com.ninezero.halo.core.ui.components.popup.ProfilePopupData
 import com.ninezero.halo.core.ui.components.popup.ProfilePopupHost
 import com.ninezero.halo.core.ui.components.popup.rememberProfilePopupHostState
@@ -48,7 +47,7 @@ import com.ninezero.halo.feature.feed.domain.model.LikeTargetType
 import com.ninezero.halo.feature.feed.domain.model.LikedItem
 import com.ninezero.halo.feature.feed.domain.model.MediaType
 import com.ninezero.halo.feature.feed.domain.model.PostContextType
-import com.ninezero.halo.feature.feed.domain.model.nextVideoUrlsAfter
+import com.ninezero.halo.feature.feed.domain.model.videoUrlsById
 import com.ninezero.halo.feature.share.presentation.ShareIntent
 import com.ninezero.halo.feature.share.presentation.ShareSheetHost
 import dev.chrisbanes.haze.HazeState
@@ -58,9 +57,9 @@ import org.orbitmvi.orbit.compose.collectSideEffect
 @Composable
 fun LikedPostsScreen(
     onNavigateBack: () -> Unit,
-    onNavigateToPostDetail: (Int) -> Unit = {},
-    onNavigateToCommentDetail: (Int) -> Unit = {},
-    onNavigateToUserProfile: (Int) -> Unit = {},
+    onNavigateToPostDetail: (Int) -> Unit,
+    onNavigateToCommentDetail: (Int) -> Unit,
+    onNavigateToUserProfile: (Int) -> Unit,
     onNavigateToEditPost: ((Int) -> Unit)? = null,
     onNavigateToChatRoom: ((Int) -> Unit)? = null,
     viewModel: LikedPostsViewModel = hiltViewModel()
@@ -142,7 +141,6 @@ internal fun LikedPostsScreenContent(
     onShowMediaViewer: (List<ViewerMediaItem>, Int) -> Unit = { _, _ -> }
 ) {
     val profilePopupState = rememberProfilePopupHostState()
-    // 목록 위에 뜨는 팝업도 같은 블러를 씀
     val hazeState = remember { HazeState() }
 
     PagedListScreenShell(
@@ -170,30 +168,24 @@ internal fun LikedPostsScreenContent(
             )
         }
     ) { listState, headerHeight ->
-        // 자동재생 후보는 영상 포스트만
         val videoPostIds = remember(state.items) {
             state.items.mapNotNull { it.post }
                 .filter { post -> post.mediaAttachments.any { it.type == MediaType.VIDEO } }
                 .mapTo(HashSet()) { it.id }
         }
-        // 중앙 최근접 영상 1개만, 스크롤 정착 후 확정
+        // 가운데 동영상 하나만, 스크롤이 멈춘 뒤 확정
         val visiblePostId by rememberSettledVideoPostId(listState, videoPostIds) {
             (it as? String)?.removePrefix("POST_")?.toIntOrNull()
         }
-        // 다음 영상 포스트 앞부분 미리 캐시
-        val context = LocalContext.current
-        LaunchedEffect(visiblePostId, state.items) {
-            val posts = state.items.mapNotNull { it.post }
-            VideoPreloader.prefetch(context, posts.nextVideoUrlsAfter(visiblePostId, count = 2))
-        }
         val postList = remember(state.items) { state.items.mapNotNull { it.post } }
+        PreloadNextVideos(visiblePostId, remember(postList) { postList.videoUrlsById() })
         PrefetchUpcomingPostImages(listState = listState, posts = postList) {
             (it as? String)?.removePrefix("POST_")?.toIntOrNull()
         }
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = headerHeight, bottom = 16.dp)
+            contentPadding = PaddingValues(top = headerHeight, bottom = 16.dp + buttonNavigationHeight())
         ) {
             itemsIndexed(
                 items = state.items,
@@ -244,12 +236,11 @@ internal fun LikedPostsScreenContent(
                         LikeTargetType.COMMENT -> {
                             item.comment?.let { comment ->
                                 CommentItem(
-                                    authorName = comment.author.displayName
-                                        ?: comment.author.username,
+                                    authorName = comment.author.name,
                                     authorRole = comment.author.role,
-                                    authorAvatarUrl = comment.author.avatarThumbUrl
-                                        ?: comment.author.avatarUrl,
+                                    authorAvatarUrl = comment.author.smallAvatarUrl,
                                     content = comment.content,
+                                    mentions = comment.mentions,
                                     createdAt = comment.createdAt,
                                     likeCount = comment.likeCount,
                                     isLiked = comment.isLiked,
@@ -277,6 +268,7 @@ internal fun LikedPostsScreenContent(
                                             else -> profilePopupState.show(comment.author.id, offset)
                                         }
                                     },
+                                    onMentionClick = { onIntent(LikedPostsIntent.NavigateToUserProfile(it)) },
                                     onCommentClick = {
                                         onIntent(
                                             LikedPostsIntent.NavigateToCommentDetail(comment.id)
@@ -332,7 +324,6 @@ internal fun LikedPostsScreenContent(
             onNotInterested = null,
             onBlock = { onIntent(LikedPostsIntent.BlockUser(state.selectedPost.author.id)) },
             onReport = { reportRequester(ReportTargetType.POST, state.selectedPost.id) },
-            // 피드 고정은 크리에이터 피드의 내 글만
             canPin = isOwnPost && state.isCurrentUserCreator &&
                     state.selectedPost.contextType == PostContextType.CREATOR_FEED,
             isPinned = state.selectedPost.isPinned,

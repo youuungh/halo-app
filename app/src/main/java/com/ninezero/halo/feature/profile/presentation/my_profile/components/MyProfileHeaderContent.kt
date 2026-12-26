@@ -35,22 +35,25 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.deeplink.DeepLinks
 import com.ninezero.halo.core.deeplink.shareTextExternally
 import com.ninezero.halo.core.ui.components.badge.VerifiedBadge
-import com.ninezero.halo.core.ui.components.modifiers.bounceClick
+import com.ninezero.halo.core.ui.components.glass.GlassPress
+import com.ninezero.halo.core.ui.components.glass.meltInGlow
+import com.ninezero.halo.core.ui.components.glass.pressGlass
 import com.ninezero.halo.core.ui.components.viewer.LocalProfileImageOverlayVisible
 import com.ninezero.halo.core.ui.components.viewer.LocalProfileImageTransitionScope
 import com.ninezero.halo.core.ui.components.viewer.PROFILE_IMAGE_SHARED_KEY
+import com.ninezero.halo.core.ui.theme.LocalIsDarkTheme
+import com.ninezero.halo.core.ui.theme.ProfileSubText
 import com.ninezero.halo.core.util.launchCustomTab
 import com.ninezero.halo.feature.profile.domain.model.UserProfile
-import com.ninezero.halo.feature.profile.presentation.components.ProfileMenuGrid
-import com.ninezero.halo.feature.profile.presentation.components.StatItem
-import com.ninezero.halo.feature.profile.presentation.components.profileTileSurface
+import dev.chrisbanes.haze.HazeState
 
-// 남 프로필 버튼과 같은 높이
+// 다른 사용자 프로필 버튼과 같은 높이
 private val ProfileActionHeight = 44.dp
 
 @Composable
 fun MyProfileHeaderContent(
     profile: UserProfile,
+    hazeState: HazeState,
     onEditClick: () -> Unit,
     onProfileImageClick: () -> Unit = {},
     onOrderClick: () -> Unit = {},
@@ -81,7 +84,7 @@ fun MyProfileHeaderContent(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 프로필 이미지
+            // 프로필 사진
             val sharedScope = LocalProfileImageTransitionScope.current
             val overlayVisible = LocalProfileImageOverlayVisible.current
             val avatarSharedModifier = if (sharedScope != null) {
@@ -93,9 +96,9 @@ fun MyProfileHeaderContent(
                 }
             } else Modifier
 
-            // 오버레이와 같은 캐시 키
+            // 뷰어와 같은 캐시 key
             val context = LocalContext.current
-            val avatarData = profile.avatarThumbUrl ?: profile.avatarUrl
+            val avatarData = profile.smallAvatarUrl
             val avatarRequest = remember(avatarData, context) {
                 avatarData?.let {
                     ImageRequest.Builder(context)
@@ -103,7 +106,7 @@ fun MyProfileHeaderContent(
                         .memoryCacheKey(it)
                         .placeholderMemoryCacheKey(it)
                         .size(Size.ORIGINAL)
-                        // 투명 PNG 아바타는 crossfade를 끔
+                        // 투명 PNG는 crossfade 중 뒤가 비쳐 보임
                         .crossfade(false)
                         .build()
                 }
@@ -117,7 +120,7 @@ fun MyProfileHeaderContent(
                     .then(avatarSharedModifier)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable { onProfileImageClick() },
+                    .clickable(onClick = onProfileImageClick),
                 contentScale = ContentScale.Crop,
                 placeholder = painterResource(R.drawable.ic_profile_placeholder),
                 error = painterResource(R.drawable.ic_profile_placeholder),
@@ -138,7 +141,8 @@ fun MyProfileHeaderContent(
                                 trim = LineHeightStyle.Trim.Both
                             )
                         ),
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     VerifiedBadge(role = profile.role, size = 18.dp)
                 }
@@ -197,13 +201,13 @@ fun MyProfileHeaderContent(
                     painter = painterResource(R.drawable.ic_location),
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = ProfileSubText
                 )
                 Spacer(modifier = Modifier.size(4.dp))
                 Text(
                     text = profile.location,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = ProfileSubText
                 )
             }
         }
@@ -215,7 +219,7 @@ fun MyProfileHeaderContent(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = null,
                     indication = null
                 ) { context.launchCustomTab(profile.website) }
             ) {
@@ -236,20 +240,18 @@ fun MyProfileHeaderContent(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // 프로필 편집 + 공유, 메뉴 칸과 같은 재질
+        // 프로필 편집 + 공유
         val context = LocalContext.current
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(
+            ActionButton(
+                hazeState = hazeState,
+                onClick = onEditClick,
                 modifier = Modifier
                     .weight(1f)
                     .height(ProfileActionHeight)
-                    .bounceClick()
-                    .profileTileSurface(CircleShape)
-                    .clickable(onClick = onEditClick),
-                contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "프로필 편집",
@@ -258,13 +260,10 @@ fun MyProfileHeaderContent(
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
-            Box(
-                modifier = Modifier
-                    .size(ProfileActionHeight)
-                    .bounceClick()
-                    .profileTileSurface(CircleShape)
-                    .clickable { context.shareTextExternally(DeepLinks.profileLink(profile.userId)) },
-                contentAlignment = Alignment.Center
+            ActionButton(
+                hazeState = hazeState,
+                onClick = { context.shareTextExternally(DeepLinks.profileLink(profile.userId)) },
+                modifier = Modifier.size(ProfileActionHeight)
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_share),
@@ -279,6 +278,7 @@ fun MyProfileHeaderContent(
 
         ProfileMenuGrid(
             isCreator = profile.isCreator,
+            hazeState = hazeState,
             onOrderClick = onOrderClick,
             onCartClick = onCartClick,
             onWishlistClick = onWishlistClick,
@@ -294,5 +294,26 @@ fun MyProfileHeaderContent(
         )
 
         Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun ActionButton(
+    hazeState: HazeState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val source = remember { MutableInteractionSource() }
+    val press = remember { GlassPress() }
+    press.Follow(source)
+    Box(
+        modifier = modifier
+            .pressGlass(hazeState, press)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .meltInGlow(press, LocalIsDarkTheme.current),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
     }
 }

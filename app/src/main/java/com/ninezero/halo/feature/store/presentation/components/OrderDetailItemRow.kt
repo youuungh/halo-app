@@ -26,17 +26,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.ninezero.halo.R
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
+import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.store.domain.model.OrderItem
-import java.text.NumberFormat
 
-/** 주문 상품 한 줄, 오른쪽에 trailing */
 @Composable
 fun OrderDetailItemRow(
     item: OrderItem,
-    numberFormat: NumberFormat,
     modifier: Modifier = Modifier,
     showPrice: Boolean = true,
     showLineTotal: Boolean = false,
@@ -82,7 +79,7 @@ fun OrderDetailItemRow(
             if (showLineTotal) {
                 val lineTotal = item.price * item.quantity
                 Text(
-                    text = "${numberFormat.format(lineTotal)}원",
+                    text = lineTotal.toFormattedPrice(),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -91,9 +88,9 @@ fun OrderDetailItemRow(
                 val originalPrice = item.originalPrice ?: 0L
                 val currentPrice = item.price
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (originalPrice > currentPrice) {
+                    discountRatePercent(originalPrice.toString(), currentPrice.toString())?.let { rate ->
                         Text(
-                            text = "${((originalPrice - currentPrice) * 100 / originalPrice)}%",
+                            text = "$rate%",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.error,
@@ -101,7 +98,7 @@ fun OrderDetailItemRow(
                         )
                     }
                     Text(
-                        text = "${numberFormat.format(currentPrice)}원",
+                        text = currentPrice.toFormattedPrice(),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -109,7 +106,7 @@ fun OrderDetailItemRow(
                     )
                     if (originalPrice > currentPrice) {
                         Text(
-                            text = "${numberFormat.format(originalPrice)}원",
+                            text = originalPrice.toFormattedPrice(),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textDecoration = TextDecoration.LineThrough,
@@ -145,12 +142,10 @@ private fun OrderDetailItemRowPreview() {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column {
                 OrderDetailItemRow(
-                    item = previewItem("프리미엄 무선 이어폰 Pro Max", originalPrice = 129000L),
-                    numberFormat = rememberKoreanNumberFormat()
+                    item = previewItem("프리미엄 무선 이어폰 Pro Max", originalPrice = 129000L)
                 )
                 OrderDetailItemRow(
                     item = previewItem("수량 3개 상품", quantity = 3),
-                    numberFormat = rememberKoreanNumberFormat(),
                     showLineTotal = true
                 )
             }
@@ -166,7 +161,6 @@ private fun OrderDetailItemRowNoPricePreview() {
             Column {
                 OrderDetailItemRow(
                     item = previewItem("읽기 전용 상품"),
-                    numberFormat = rememberKoreanNumberFormat(),
                     showPrice = false
                 )
             }

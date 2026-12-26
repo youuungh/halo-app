@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -32,9 +32,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
 import com.ninezero.halo.core.ui.components.post.PostCard
 import com.ninezero.halo.core.ui.components.post.PostCardSkeleton
 import com.ninezero.halo.core.ui.components.viewer.ViewerMediaItem
@@ -58,10 +59,10 @@ fun UserCommunityTabContent(
     listState: LazyListState,
     onIntent: (UserProfileIntent) -> Unit,
     onPostClick: (Int) -> Unit,
-    onProfileClick: (Int, IntOffset) -> Unit,
+    onProfileClick: (Int, IntRect) -> Unit,
     onShowMediaViewer: (List<ViewerMediaItem>, Int) -> Unit
 ) {
-    // 업로드 중인 내 글을 목록 상단에 미리 보여줌
+    // 업로드 중인 글을 맨 위에 표시
     val communityPosts = state.pendingCommunityPosts + state.communityPosts
     val pinnedPosts = state.communityPinnedPosts
     val isLoading = state.isCommunityLoading
@@ -72,7 +73,7 @@ fun UserCommunityTabContent(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = topPadding + ProfileTabRowHeight, bottom = 16.dp)
+            contentPadding = PaddingValues(top = topPadding + ProfileTabRowHeight, bottom = 16.dp + buttonNavigationHeight())
         ) {
             item(key = "blocked_message") { BlockedUserPlaceholder() }
         }
@@ -90,7 +91,7 @@ fun UserCommunityTabContent(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = topPadding + ProfileTabRowHeight, bottom = 16.dp)
+            contentPadding = PaddingValues(top = topPadding + ProfileTabRowHeight, bottom = 16.dp + buttonNavigationHeight())
         ) {
             items(5) { PostCardSkeleton() }
         }
@@ -99,7 +100,7 @@ fun UserCommunityTabContent(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = topPadding + ProfileTabRowHeight, bottom = 16.dp)
+            contentPadding = PaddingValues(top = topPadding + ProfileTabRowHeight, bottom = 16.dp + buttonNavigationHeight())
         ) {
             item(key = "empty_community") {
                 Box(
@@ -133,7 +134,7 @@ fun UserCommunityTabContent(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = topPadding + ProfileTabRowHeight, bottom = 16.dp)
+            contentPadding = PaddingValues(top = topPadding + ProfileTabRowHeight, bottom = 16.dp + buttonNavigationHeight())
         ) {
             // 공지 섹션
             if (pinnedPosts.isNotEmpty()) {
@@ -141,7 +142,7 @@ fun UserCommunityTabContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -160,16 +161,14 @@ fun UserCommunityTabContent(
                     }
                 }
 
-                item(key = "pinned_card") {
-                    PinnedAnnouncementCard(
+                item(key = "pinned_pager") {
+                    PinnedAnnouncementPager(
                         posts = pinnedPosts,
+                        creatorName = state.profile?.displayName.orEmpty(),
                         onPostClick = onPostClick,
-                        modifier = Modifier.padding(horizontal = 16.dp)
+                        onProfileClick = onProfileClick,
+                        onLikeClick = { onIntent(UserProfileIntent.LikeCommunityPost(it)) }
                     )
-                }
-
-                item(key = "pinned_divider") {
-                    Spacer(modifier = Modifier.height(16.dp))
                     HorizontalDivider(
                         thickness = 0.25.dp,
                         color = MaterialTheme.colorScheme.outlineVariant
@@ -178,11 +177,10 @@ fun UserCommunityTabContent(
             }
 
             // 일반 글 목록
-            itemsIndexed(
+            items(
                 items = communityPosts,
-                key = { _, post -> post.pendingId?.let { "pending_$it" } ?: "post_${post.id}" }
-            ) { _, post ->
-                // pending 카드는 클릭 차단
+                key = { post -> post.pendingId?.let { "pending_$it" } ?: "post_${post.id}" }
+            ) { post ->
                 PostCard(
                     post = post,
                     isUploading = post.isUploading,

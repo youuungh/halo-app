@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.components.input.inputBorder
+import com.ninezero.halo.core.ui.components.input.limitInput
 import com.ninezero.halo.core.ui.components.modifiers.bringIntoViewOnFocus
 
 @Composable
@@ -81,7 +82,7 @@ internal fun CreatorFormTextField(
 
             BasicTextField(
                 value = value,
-                onValueChange = { if (it.length <= maxLength) onValueChange(it) },
+                onValueChange = { onValueChange(limitInput(value, it, maxLength)) },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     color = MaterialTheme.colorScheme.onSurface
                 ),

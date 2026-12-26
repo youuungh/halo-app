@@ -3,6 +3,8 @@ package com.ninezero.halo.feature.auth.presentation.social
 import android.content.Context
 import com.navercorp.nid.NidOAuth
 import com.navercorp.nid.core.data.errorcode.NidOAuthErrorCode
+import com.navercorp.nid.oauth.domain.vo.LoginResult
+import com.navercorp.nid.oauth.util.NidLoginCallback
 import com.navercorp.nid.oauth.util.NidOAuthCallback
 import kotlinx.coroutines.suspendCancellableCoroutine
 import timber.log.Timber
@@ -16,17 +18,9 @@ sealed interface NaverTokenResult {
 
 suspend fun requestNaverAccessToken(context: Context): NaverTokenResult =
     suspendCancellableCoroutine { continuation ->
-        NidOAuth.requestLogin(context, object : NidOAuthCallback {
-            override fun onSuccess() {
-                if (!continuation.isActive) return
-                val token = NidOAuth.getAccessToken()
-                continuation.resume(
-                    if (token != null) {
-                        NaverTokenResult.Success(token)
-                    } else {
-                        NaverTokenResult.Failure("네이버 토큰이 비어 있습니다")
-                    }
-                )
+        NidOAuth.requestLogin(context, object : NidLoginCallback {
+            override fun onSuccess(result: LoginResult) {
+                if (continuation.isActive) continuation.resume(NaverTokenResult.Success(result.accessToken))
             }
 
             override fun onFailure(errorCode: String, errorDesc: String) {
@@ -46,8 +40,8 @@ suspend fun requestNaverAccessToken(context: Context): NaverTokenResult =
     }
 
 /** 기기에 남은 네이버 토큰 삭제 */
-fun clearNaverSession() {  // 다음 네이버 로그인에서 계정을 다시 고름
-    if (NidOAuth.getRefreshToken() == null) return
+fun clearNaverSession() {  // 다음 로그인 때 계정을 다시 고르게
+    if (NidOAuth.getAccessToken() == null) return
     NidOAuth.logout(object : NidOAuthCallback {
         override fun onSuccess() = Unit
 
@@ -57,8 +51,8 @@ fun clearNaverSession() {  // 다음 네이버 로그인에서 계정을 다시 
     })
 }
 
-suspend fun disconnectNaver() {  // 탈퇴 때 서버 쪽 연동까지 끊음
-    if (NidOAuth.getRefreshToken() == null) return
+suspend fun disconnectNaver() {  // 탈퇴할 때 네이버 연동까지 해제
+    if (NidOAuth.getAccessToken() == null) return
     suspendCancellableCoroutine { continuation ->
         NidOAuth.disconnect(object : NidOAuthCallback {
             override fun onSuccess() {

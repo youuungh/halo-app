@@ -24,7 +24,7 @@ import com.ninezero.halo.feature.store.presentation.components.cardIssuerName
 
 private val CardInfoShape = RoundedCornerShape(14.dp)
 
-/** 등록 카드 칸 */
+/** 등록된 카드 */
 @Composable
 internal fun PaymentCardInfo(
     card: BillingCard,
@@ -60,7 +60,7 @@ internal fun PaymentCardInfo(
                 style = MaterialTheme.typography.bodySmall,
                 color = muted
             )
-            // 결제 화면 카드 시트와 같은 신용·체크 태그
+            // 신용·체크 태그
             card.cardType?.takeIf { it.isNotBlank() }?.let { type ->
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(

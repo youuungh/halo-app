@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SheetState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -16,7 +14,6 @@ import com.ninezero.halo.core.ui.components.bottomsheet.FloatingBottomSheet
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 
-/** 상품 옵션 시트 */
 @Composable
 fun ProductOptionBottomSheet(
     isDiscontinued: Boolean,
@@ -28,20 +25,18 @@ fun ProductOptionBottomSheet(
     onToggleStatus: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState()
+    modifier: Modifier = Modifier
 ) {
     val errorColor = MaterialTheme.colorScheme.error
 
     FloatingBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
         modifier = modifier
     ) {
         Column {
             // 타임딜 + 판매 상태
             val manageItems = buildList {
-                // 예약 딜도 포함, 취소 가능
+                // 예약된 타임딜도 취소 가능
                 add(
                     BottomSheetMenuItemData(
                         text = if (hasDeal) "타임딜 해제" else "타임딜 설정",
@@ -52,7 +47,7 @@ fun ProductOptionBottomSheet(
                         }
                     )
                 )
-                // 품절은 재고로만 관리되므로 판매 상태 토글 불가 → 행 숨김
+                // 품절 상품은 재고로만 관리
                 if (!isSoldOut) {
                     add(
                         BottomSheetMenuItemData(

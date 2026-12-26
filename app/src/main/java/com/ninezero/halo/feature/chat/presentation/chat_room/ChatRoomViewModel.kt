@@ -71,7 +71,7 @@ class ChatRoomViewModel @Inject constructor(
     private var roomId: Int = savedStateHandle.get<String>("roomId")?.toIntOrNull() ?: 0
     private val targetUserId: Int = savedStateHandle.get<Int>("targetUserId") ?: 0
 
-    private val seedOtherUser: UserSummary? = run {  // draft 헤더 즉시 표시용, 로드 후 덮어씀
+    private val seedOtherUser: UserSummary? = run {  // 새 대화 헤더에 바로 보여 줄 상대 정보
         fun arg(key: String) = savedStateHandle.get<String>(key).orEmpty()
 
         val username = arg("targetUsername")
@@ -92,7 +92,7 @@ class ChatRoomViewModel @Inject constructor(
     private val isDraftMode: Boolean
         get() = roomId == 0 && targetUserId > 0
 
-    private val seedMessages: List<Message> = messageCache.get(roomId).orEmpty()  // 재진입 첫 프레임용 캐시 시드
+    private val seedMessages: List<Message> = messageCache.get(roomId).orEmpty()  // 다시 들어왔을 때 바로 보여 줄 메시지
 
     override val container: OrbitContainer<ChatRoomState, ChatRoomState, ChatRoomSideEffect> =
         orbitContainer(
@@ -106,11 +106,16 @@ class ChatRoomViewModel @Inject constructor(
             )
         )
 
-    private var observeMessagesJob: Job? = null  // roomId 갱신 시 재시작
-    private val cancelledDownloadUrls = ConcurrentHashMap.newKeySet<String>()  // 취소 뒤 늦게 온 진행률은 버림
+    private var observeMessagesJob: Job? = null
+    private val cancelledDownloadUrls = ConcurrentHashMap.newKeySet<String>()  // 취소한 뒤 늦게 온 진행률 무시용
+
+    // 마지막에 고른 종류만 남기기 위한 순번
+    private val attachPickSeq = AtomicInteger(0)
+    @Volatile private var lastImagePickSeq = 0
+    @Volatile private var lastOtherPickSeq = 0  // 동영상·파일
 
     init {
-        // draft 모드는 기존 방 조회, 없으면 첫 전송 때 생성
+        // 새 대화면 기존 방이 있는지 확인, 없으면 첫 메시지 때 생성
         if (isDraftMode) {
             loadBlockStatus(targetUserId)
             initDraftMode()
@@ -139,14 +144,12 @@ class ChatRoomViewModel @Inject constructor(
         var isFirstLoad = true
         observeMessagesJob = chatRepository.observeMessages(roomId)
             .onEach { messages ->
-                // 재진입 즉시 표시용 캐시 갱신
                 if (messages.isNotEmpty()) messageCache.put(roomId, messages)
-                // 첫 표시는 저장값으로 상단 헤더 판단
+                // 첫 화면에서는 저장된 값으로 프로필 헤더 표시
                 val storedComplete = isFirstLoad && chatRepository.isChatHistoryComplete(roomId)
                 isFirstLoad = false
                 intent {
                     reduce {
-                        // 빈 emit도 반영, 캐시 확인 뒤 첫 페이지 대기
                         state.copy(
                             messages = messages,
                             entryPhase = if (state.entryPhase == EntryPhase.CACHE_CHECKING) {
@@ -162,7 +165,7 @@ class ChatRoomViewModel @Inject constructor(
             .launchIn(viewModelScope)
     }
 
-    private fun observeRoomHeaderFromCache() {  // 네트워크 로드 후엔 덮지 않음
+    private fun observeRoomHeaderFromCache() {
         if (roomId == 0) return
         chatRepository.observeChatRoom(roomId)
             .onEach { chat ->
@@ -172,8 +175,9 @@ class ChatRoomViewModel @Inject constructor(
                             reduce { state.copy(otherUser = chat.otherUser) }
                         }
                         reduce {
-                            if (state.blockStatusLoaded) state
-                            else state.copy(isBlocked = chat.isBlockedByMe, isBlockedByOther = chat.isBlockedByOther)
+                            val muted = state.copy(isMuted = chat.isMuted)
+                            if (state.blockStatusLoaded) muted
+                            else muted.copy(isBlocked = chat.isBlockedByMe, isBlockedByOther = chat.isBlockedByOther)
                         }
                     }
                 }
@@ -181,7 +185,65 @@ class ChatRoomViewModel @Inject constructor(
             .launchIn(viewModelScope)
     }
 
-    private fun observeBlockEvents() {  // 같은 상대면 차단 상태 재조회
+    // 캐시 반영은 저장소, 여기선 읽음 처리만
+    private fun observeWebSocket() {
+        chatEventRepository.events
+            .onEach { event ->
+                when (event) {
+                    is ChatEvent.MessageReceived -> {
+                        if (event.message.roomId == roomId && !event.message.isFromMe && isRoomVisible()) markAsRead()
+                    }
+
+                    is ChatEvent.Connected -> {
+                        // 끊긴 동안 놓친 메시지 다시 받기
+                        if (roomId != 0) loadMessages(isEntry = false)
+                    }
+
+                    else -> {}
+                }
+            }
+            .launchIn(viewModelScope)
+    }
+
+    private fun observeUploadResults() {
+        chatMediaRepository.uploadEvents
+            .onEach { result ->
+                if (result !is ChatUploadEvent.Failure || result.roomId != roomId) return@onEach
+                intent { notifyTransfer("업로드에 실패했습니다: ${result.errorMessage}") }
+            }
+            .launchIn(viewModelScope)
+    }
+
+    private fun observeDownloadResults() {
+        chatMediaRepository.downloadEvents
+            .onEach { result ->
+                intent {
+                    when (result) {
+                        is ChatDownloadEvent.Progress -> {
+                            if (result.fileUrl in cancelledDownloadUrls) return@intent
+                            reduce {
+                                state.copy(
+                                    downloadingFiles = state.downloadingFiles + (result.fileUrl to result.progress)
+                                )
+                            }
+                        }
+
+                        is ChatDownloadEvent.Success -> {
+                            reduce { state.copy(downloadingFiles = state.downloadingFiles - result.fileUrl) }
+                            notifyTransfer("${result.fileName} 다운로드 완료")
+                        }
+
+                        is ChatDownloadEvent.Failure -> {
+                            reduce { state.copy(downloadingFiles = state.downloadingFiles - result.fileUrl) }
+                            notifyTransfer("다운로드에 실패했습니다")
+                        }
+                    }
+                }
+            }
+            .launchIn(viewModelScope)
+    }
+
+    private fun observeBlockEvents() {
         blockEventBus.events
             .onEach { event ->
                 val targetId = container.stateFlow.value.otherUser?.id ?: return@onEach
@@ -192,7 +254,7 @@ class ChatRoomViewModel @Inject constructor(
             .launchIn(viewModelScope)
     }
 
-    private fun observeFollowEvents() {  // 같은 상대면 isFollowing 갱신
+    private fun observeFollowEvents() {
         followEventBus.events
             .onEach { event ->
                 intent {
@@ -208,7 +270,7 @@ class ChatRoomViewModel @Inject constructor(
             .launchIn(viewModelScope)
     }
 
-    private fun observeSubscriptionEvents() {  // 구독 시 잠금 카드 언락 위해 재동기화
+    private fun observeSubscriptionEvents() {  // 구독하면 잠금 카드가 풀리도록 다시 받음
         subscriptionEventBus.events
             .onEach { event ->
                 if (event is SubscriptionEvent.Subscribed) {
@@ -224,27 +286,26 @@ class ChatRoomViewModel @Inject constructor(
             .launchIn(viewModelScope)
     }
 
-    private fun initDraftMode() = intent {  // 기존 방 있으면 정상 모드
+    private fun initDraftMode() = intent {
         chatRepository.findChatRoomWithUser(targetUserId)
             .onSuccess { existingChat ->
                 if (existingChat != null) {
-                    // 기존 채팅방 발견: 정상 모드로 전환
                     roomId = existingChat.id
-                    // 방 진입이라 앱 종료로 멈춘 전송 중 말풍선은 실패로
+                    // 앱이 꺼져 멈춘 전송은 실패로 표시
                     chatRepository.failStuckTextMessages(existingChat.id)
-                    // 첫 ON_RESUME은 roomId 0이라 한 번 더 정리
+                    // 첫 ON_RESUME 때는 roomId가 0이라 여기서 다시 알림 정리
                     clearRoomTrayNotifications()
                     reduce {
                         state.copy(
                             roomId = existingChat.id,
                             otherUser = existingChat.otherUser,
-                            otherUserLoaded = true
+                            otherUserLoaded = true,
+                            isMuted = existingChat.isMuted
                         )
                     }
-                    observeMessagesFromDb()  // roomId 갱신 후 observe 재시작
+                    observeMessagesFromDb()
                     loadMessages(isEntry = true)
                 } else {
-                    // 채팅방 없음이면 빈 draft 확정
                     reduce { state.copy(entryPhase = EntryPhase.READY) }
                     loadOtherUserProfile()
                 }
@@ -306,6 +367,7 @@ class ChatRoomViewModel @Inject constructor(
             // 차단
             is ChatRoomIntent.ShowProfileOptions -> showProfileOptions()
             is ChatRoomIntent.DismissProfileOptions -> dismissProfileOptions()
+            is ChatRoomIntent.ToggleMute -> toggleMute()
             is ChatRoomIntent.ShowBlockConfirmDialog -> showBlockConfirmDialog()
             is ChatRoomIntent.DismissBlockConfirmDialog -> dismissBlockConfirmDialog()
             is ChatRoomIntent.ShowUnblockConfirmDialog -> showUnblockConfirmDialog()
@@ -330,7 +392,7 @@ class ChatRoomViewModel @Inject constructor(
     private fun loadChatRoom() = intent {
         chatRepository.getChatRoom(roomId)
             .onSuccess { chat ->
-                reduce { state.copy(otherUser = chat.otherUser, otherUserLoaded = true) }
+                reduce { state.copy(otherUser = chat.otherUser, otherUserLoaded = true, isMuted = chat.isMuted) }
                 loadBlockStatus(chat.otherUser.id)
             }
             .onFailure { error ->
@@ -351,7 +413,6 @@ class ChatRoomViewModel @Inject constructor(
             }
     }
 
-    // 옛 캐시 비우기는 진입 때만
     private fun loadMessages(isEntry: Boolean) = intent {
         val pageSize = Constants.DEFAULT_PAGE_SIZE * 2
 
@@ -370,11 +431,11 @@ class ChatRoomViewModel @Inject constructor(
             } else {
                 chatRepository.cacheMessages(result.messages)
             }
-            // 첫 성공이면 입장 마무리, 경계는 반영 뒤
+            // 처음 성공했을 때만 입장 처리, 안 읽은 위치는 메시지가 표시된 뒤 계산
             if (state.entryPhase != EntryPhase.READY) {
                 if (!isEntry && !result.hasNext) markHistoryComplete()
                 awaitMessagesShown(result.messages)
-                // 재연결 조회와 겹쳐도 마무리는 한 번
+                // 재연결과 겹쳐도 한 번만
                 var completesEntry = false
                 reduce {
                     completesEntry = state.entryPhase != EntryPhase.READY
@@ -399,7 +460,7 @@ class ChatRoomViewModel @Inject constructor(
         }
     }
 
-    // 받은 페이지가 목록에 반영될 때까지 대기
+    // 받은 메시지가 화면에 표시될 때까지 대기
     private suspend fun awaitMessagesShown(fetched: List<Message>) {
         val ids = fetched.mapTo(HashSet()) { it.id }
         withTimeoutOrNull(SHOW_TIMEOUT_MS) {
@@ -410,10 +471,9 @@ class ChatRoomViewModel @Inject constructor(
         }
     }
 
-    // 복귀마다 트레이 알림 정리와 읽음 처리
     private fun onScreenResumed() {
         clearRoomTrayNotifications()
-        // 첫 진입은 조회 뒤에 읽음, 안 읽음 경계 보존
+        // 첫 진입 때는 안 읽은 위치를 찾은 뒤 읽음 처리
         if (roomId > 0 && container.stateFlow.value.entryPhase == EntryPhase.READY) markAsRead()
     }
 
@@ -421,7 +481,7 @@ class ChatRoomViewModel @Inject constructor(
         if (roomId > 0) trayNotifications.cancelChatRoom(roomId)
     }
 
-    // 재진입 때 서버 응답 전에도 상단 헤더 표시
+    // 다음에 들어올 때 프로필 헤더를 바로 표시하기 위해 기록
     private suspend fun markHistoryComplete() {
         chatRepository.markChatHistoryComplete(roomId)
         messageCache.putHistoryComplete(roomId, true)
@@ -450,7 +510,7 @@ class ChatRoomViewModel @Inject constructor(
             reduce {
                 state.copy(
                     isLoadingMore = false,
-                    snackbarState = SnackbarState("더 불러오기 실패")
+                    snackbarState = SnackbarState("더 불러오지 못했습니다")
                 )
             }
         }
@@ -466,15 +526,13 @@ class ChatRoomViewModel @Inject constructor(
         val localUris = message?.mediaAttachments
 
         when {
-            // 미디어는 워커 재enqueue
             type != null && type != ChatMessageType.TEXT && !localUris.isNullOrEmpty() -> {
-                // 대기 기록·사본 재사용, 워커만 재시작
                 if (chatMediaRepository.retryUpload(clientTempId)) {
                     chatRepository.markMediaMessageSending(clientTempId)
                     return@intent
                 }
 
-                // pending 레코드 없는 구버전 실패분은 새로 enqueue
+                // 대기 기록이 없으면 새로 전송
                 chatRepository.cancelFailedMessage(clientTempId)
                 val handle = chatMediaRepository.enqueueUpload(
                     roomId = roomId,
@@ -507,12 +565,11 @@ class ChatRoomViewModel @Inject constructor(
                     )
                 }
             }
-            // 텍스트: API 직접 재호출
             else -> {
                 chatRepository.retryFailedMessage(clientTempId)
                     .onFailure { error ->
                         reduce {
-                            state.copy(snackbarState = SnackbarState(error.message ?: "재전송 실패"))
+                            state.copy(snackbarState = SnackbarState(error.message ?: "재전송에 실패했습니다"))
                         }
                     }
             }
@@ -521,7 +578,6 @@ class ChatRoomViewModel @Inject constructor(
 
     private fun cancelFailedMessage(clientTempId: String) = intent {
         chatRepository.cancelFailedMessage(clientTempId)
-        // 미디어 업로드면 pending 레코드·스테이징 파일도 파기
         chatMediaRepository.discardUpload(clientTempId)
     }
 
@@ -547,11 +603,12 @@ class ChatRoomViewModel @Inject constructor(
                 isAttachmentExpanded = false
             )
         }
-        postSideEffect(ChatRoomSideEffect.HideKeyboard)
+        // 글만 보내면 키보드 유지
+        if (hasImages || hasVideo || hasFile) postSideEffect(ChatRoomSideEffect.HideKeyboard)
 
-        // 비운 뒤엔 나가도 방 생성·첫 전송 계속
+        // 화면을 나가도 전송은 계속
         withContext(NonCancellable) {
-            // draft 모드: 첫 메시지 전송 직전에 채팅방을 생성함
+            // 방이 없으면 먼저 생성
             if (isDraftMode) {
                 val created = chatRepository.createOrGetChatRoom(targetUserId)
                 created.onFailure { error ->
@@ -575,7 +632,6 @@ class ChatRoomViewModel @Inject constructor(
                     return@withContext
                 }
                 roomId = chat.id
-                // 기존 방이면 멈춘 말풍선 실패 처리, 알림 정리
                 chatRepository.failStuckTextMessages(chat.id)
                 clearRoomTrayNotifications()
                 reduce {
@@ -585,15 +641,14 @@ class ChatRoomViewModel @Inject constructor(
                         otherUserLoaded = true
                     )
                 }
-                observeMessagesFromDb()  // roomId 갱신 후 observe 재시작
-                // 빈 방은 조회 생략, 로딩 깜빡임 방지
+                observeMessagesFromDb()
+                // 빈 방이면 로딩이 깜빡이지 않게 조회 생략
                 if (chat.lastMessage != null) {
-                    // 기존 방이면 입장 다시 밟아 히스토리 로드
                     reduce { state.copy(entryPhase = EntryPhase.LOADING) }
                     loadMessages(isEntry = true)
                 } else {
                     markHistoryComplete()
-                    reduce { state.copy(entryPhase = EntryPhase.READY, hasMore = false) }  // 상단 프로필 헤더 조건
+                    reduce { state.copy(entryPhase = EntryPhase.READY, hasMore = false) }
                 }
             }
 
@@ -612,7 +667,6 @@ class ChatRoomViewModel @Inject constructor(
                     }
 
                     else -> {
-                        // 텍스트만 전송
                         chatRepository.sendMessage(
                             roomId = roomId,
                             content = content,
@@ -621,11 +675,11 @@ class ChatRoomViewModel @Inject constructor(
                             reduce { state.copy(isSending = false) }
                             postSideEffect(ChatRoomSideEffect.ScrollToBottom)
                         }.onFailure { error ->
-                            // 복구는 실패 말풍선에서, 입력창은 비운 채
+                            // 실패하면 말풍선에서 재전송, 입력창은 비워 둠
                             reduce {
                                 state.copy(
                                     isSending = false,
-                                    snackbarState = SnackbarState(error.message ?: "메시지 전송 실패")
+                                    snackbarState = SnackbarState(error.message ?: "메시지 전송에 실패했습니다")
                                 )
                             }
                         }
@@ -651,12 +705,6 @@ class ChatRoomViewModel @Inject constructor(
     private fun toggleAttachmentExpanded() = intent {
         reduce { state.copy(isAttachmentExpanded = !state.isAttachmentExpanded) }
     }
-
-    // 첨부 고른 순번, 나중에 고른 종류가 남게
-    // 검사를 통과한 고르기만 기록
-    private val attachPickSeq = AtomicInteger(0)
-    @Volatile private var lastImagePickSeq = 0
-    @Volatile private var lastOtherPickSeq = 0  // 영상·파일
 
     private fun addImages(uris: List<Uri>) = intent {
         val pickSeq = attachPickSeq.incrementAndGet()
@@ -694,10 +742,9 @@ class ChatRoomViewModel @Inject constructor(
         }
 
         if (newAttachments.isEmpty()) return@intent
-        // 썸네일을 만드는 사이 들어온 첨부까지 한 종류·상한 유지
         var overflowed = false
         reduce {
-            if (lastOtherPickSeq > pickSeq) return@reduce state  // 그사이 영상·파일을 고름
+            if (lastOtherPickSeq > pickSeq) return@reduce state  // 그사이 동영상·파일을 골랐으면 무시
             if (pickSeq > lastImagePickSeq) lastImagePickSeq = pickSeq
             val merged = state.selectedImages + newAttachments
             overflowed = merged.size > MediaUtils.MAX_IMAGES_PER_MESSAGE
@@ -726,13 +773,13 @@ class ChatRoomViewModel @Inject constructor(
 
         val fileInfo = mediaFileReader.getFileInfo(uri)
         if (fileInfo == null) {
-            postSideEffect(ChatRoomSideEffect.ShowToast("비디오를 불러올 수 없습니다"))
+            postSideEffect(ChatRoomSideEffect.ShowToast("동영상을 불러올 수 없습니다"))
             return@intent
         }
 
         val validation = MediaUtils.validateVideo(fileInfo)
         if (!validation.isValid) {
-            postSideEffect(ChatRoomSideEffect.ShowToast(validation.errorMessage ?: "유효하지 않은 비디오"))
+            postSideEffect(ChatRoomSideEffect.ShowToast(validation.errorMessage ?: "유효하지 않은 동영상"))
             return@intent
         }
 
@@ -740,7 +787,7 @@ class ChatRoomViewModel @Inject constructor(
         val duration = mediaFileReader.getVideoDuration(uri)
 
         reduce {
-            if (maxOf(lastImagePickSeq, lastOtherPickSeq) > pickSeq) return@reduce state  // 그사이 다른 첨부를 고름
+            if (maxOf(lastImagePickSeq, lastOtherPickSeq) > pickSeq) return@reduce state  // 그사이 다른 첨부를 골랐으면 무시
             lastOtherPickSeq = pickSeq
             state.copy(
                 selectedVideo = AttachmentState(
@@ -750,7 +797,7 @@ class ChatRoomViewModel @Inject constructor(
                     thumbnail = thumbnail,
                     duration = duration
                 ),
-                selectedImages = emptyList(),  // 추출하는 사이 들어온 사진 제거
+                selectedImages = emptyList(),
                 selectedFile = null,
                 isAttachmentExpanded = false
             )
@@ -777,7 +824,7 @@ class ChatRoomViewModel @Inject constructor(
         }
 
         reduce {
-            if (maxOf(lastImagePickSeq, lastOtherPickSeq) > pickSeq) return@reduce state  // 그사이 다른 첨부를 고름
+            if (maxOf(lastImagePickSeq, lastOtherPickSeq) > pickSeq) return@reduce state  // 그사이 다른 첨부를 골랐으면 무시
             lastOtherPickSeq = pickSeq
             state.copy(
                 selectedFile = AttachmentState(
@@ -807,14 +854,13 @@ class ChatRoomViewModel @Inject constructor(
         reduce { state.copy(downloadingFiles = state.downloadingFiles - fileUrl) }
     }
 
-
     private suspend fun Syntax<ChatRoomState, ChatRoomSideEffect>.sendImagesWithText(content: String?) {
         val imageUris = state.selectedImages.map { it.uri.toString() }
-        val (imgWidth, imgHeight) = if (state.selectedImages.size == 1) {
+        val [imgWidth, imgHeight] = if (state.selectedImages.size == 1) {
             mediaFileReader.getImageDimensions(state.selectedImages.first().uri)
         } else null to null
 
-        // 복사 중 방을 나가도 업로드 예약과 임시 메시지가 함께 남음
+        // 화면을 나가도 업로드는 계속
         withContext(NonCancellable) {
             val handle = chatMediaRepository.enqueueUpload(
                 roomId = roomId,
@@ -823,8 +869,6 @@ class ChatRoomViewModel @Inject constructor(
                 mediaUris = imageUris
             )
 
-            // DB에 임시 메시지를 먼저 넣음, 임시 id는 워커·서버와 같은 값
-            // 스테이징 URI로 표시, 재시작 후에도 유효
             val clientTempId = handle.clientTempId
             chatRepository.insertImageMessage(
                 roomId = roomId,
@@ -847,10 +891,10 @@ class ChatRoomViewModel @Inject constructor(
 
     private suspend fun Syntax<ChatRoomState, ChatRoomSideEffect>.sendVideoWithText(content: String?) {
         val video = state.selectedVideo ?: return
-        val (vidWidth, vidHeight) = mediaFileReader.getVideoDimensions(video.uri)
+        val [vidWidth, vidHeight] = mediaFileReader.getVideoDimensions(video.uri)
         val videoDuration = mediaFileReader.getVideoDuration(video.uri)
 
-        // 복사 중 방을 나가도 업로드 예약과 임시 메시지가 함께 남음
+        // 화면을 나가도 업로드는 계속
         withContext(NonCancellable) {
             val handle = chatMediaRepository.enqueueUpload(
                 roomId = roomId,
@@ -859,7 +903,6 @@ class ChatRoomViewModel @Inject constructor(
                 mediaUris = listOf(video.uri.toString())
             )
 
-            // 임시 영상 메시지, 스테이징 URI·파일명 보존
             val clientTempId = handle.clientTempId
             chatRepository.insertMediaMessage(
                 roomId = roomId,
@@ -887,7 +930,7 @@ class ChatRoomViewModel @Inject constructor(
     private suspend fun Syntax<ChatRoomState, ChatRoomSideEffect>.sendFileWithText(content: String?) {
         val file = state.selectedFile ?: return
 
-        // 복사 중 방을 나가도 업로드 예약과 임시 메시지가 함께 남음
+        // 화면을 나가도 업로드는 계속
         withContext(NonCancellable) {
             val handle = chatMediaRepository.enqueueUpload(
                 roomId = roomId,
@@ -896,7 +939,6 @@ class ChatRoomViewModel @Inject constructor(
                 mediaUris = listOf(file.uri.toString())
             )
 
-            // 임시 파일 메시지, 스테이징 URI·파일명 보존
             val clientTempId = handle.clientTempId
             chatRepository.insertMediaMessage(
                 roomId = roomId,
@@ -952,7 +994,6 @@ class ChatRoomViewModel @Inject constructor(
 
         chatRepository.deleteMessage(messageId)
             .onSuccess {
-                // 삭제 표시는 저장소가 반영
                 reduce {
                     state.copy(
                         messageToDelete = null,
@@ -969,7 +1010,7 @@ class ChatRoomViewModel @Inject constructor(
                             else message
                         },
                         messageToDelete = null,
-                        snackbarState = SnackbarState(error.message ?: "삭제 실패")
+                        snackbarState = SnackbarState(error.message ?: "삭제에 실패했습니다")
                     )
                 }
             }
@@ -985,7 +1026,7 @@ class ChatRoomViewModel @Inject constructor(
 
     private fun productLinkClicked(productId: Int, canAccess: Boolean) = intent {
         if (!canAccess) {
-            postSideEffect(ChatRoomSideEffect.ShowCenterToast("멤버십 전용 상품입니다"))
+            reduce { state.copy(snackbarState = SnackbarState("멤버십 전용 상품입니다")) }
             return@intent
         }
         postSideEffect(ChatRoomSideEffect.NavigateToProductDetail(productId))
@@ -993,17 +1034,22 @@ class ChatRoomViewModel @Inject constructor(
 
     private fun postLinkClicked(postId: Int, canAccess: Boolean) = intent {
         if (!canAccess) {
-            postSideEffect(ChatRoomSideEffect.ShowCenterToast("접근할 수 없는 포스트입니다"))
+            reduce { state.copy(snackbarState = SnackbarState("접근할 수 없는 포스트입니다")) }
             return@intent
         }
         postSideEffect(ChatRoomSideEffect.NavigateToPostDetail(postId))
     }
 
     private fun toggleSearchMode() = intent {
-        val enteringSearchMode = !state.isSearchMode
+        if (state.isSearchMode) {
+            // 검색 값은 닫히는 동안 보이므로 다음에 열 때 비움
+            reduce { state.copy(isSearchMode = false) }
+            postSideEffect(ChatRoomSideEffect.HideKeyboard)
+            return@intent
+        }
         reduce {
             state.copy(
-                isSearchMode = enteringSearchMode,
+                isSearchMode = true,
                 searchQuery = "",
                 searchResults = emptyList(),
                 currentSearchIndex = 0,
@@ -1012,7 +1058,6 @@ class ChatRoomViewModel @Inject constructor(
                 searchTotalCount = 0
             )
         }
-        if (!enteringSearchMode) postSideEffect(ChatRoomSideEffect.HideKeyboard)
     }
 
     private fun searchQueryChanged(query: String) = blockingIntent {
@@ -1031,7 +1076,7 @@ class ChatRoomViewModel @Inject constructor(
             page = 1,
             limit = SEARCH_PAGE_SIZE
         ).onSuccess { result ->
-            // 최신순 응답을 뒤집어 저장, 0번이 가장 오래됨
+            // 오래된 순으로 저장
             val ordered = result.items.reversed()
             reduce {
                 state.copy(
@@ -1045,7 +1090,7 @@ class ChatRoomViewModel @Inject constructor(
             postSideEffect(ChatRoomSideEffect.HideKeyboard)
 
             if (ordered.isNotEmpty()) {
-                // 가장 오래된 검색 결과까지 메시지 페이지 로드 후 점프 가능
+                // 검색 결과로 이동하려면 그 메시지까지 받아야 함
                 val oldestResultId = ordered.first().id
                 loadPagesUntilMessage(oldestResultId)
                 reduce { state.copy(isSearching = false) }
@@ -1057,7 +1102,7 @@ class ChatRoomViewModel @Inject constructor(
             reduce {
                 state.copy(
                     isSearching = false,
-                    snackbarState = SnackbarState(error.message ?: "검색 실패")
+                    snackbarState = SnackbarState(error.message ?: "검색에 실패했습니다")
                 )
             }
             postSideEffect(ChatRoomSideEffect.HideKeyboard)
@@ -1097,7 +1142,7 @@ class ChatRoomViewModel @Inject constructor(
             reduce {
                 state.copy(
                     isSearching = false,
-                    snackbarState = SnackbarState(error.message ?: "더 불러오기 실패")
+                    snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")
                 )
             }
         }
@@ -1121,7 +1166,7 @@ class ChatRoomViewModel @Inject constructor(
         val results = state.searchResults
         if (results.isEmpty()) return@intent
 
-        // 시작 도달 시 더 오래된 페이지 prepend
+        // 더 오래된 검색 결과 이어 받기
         if (state.currentSearchIndex <= 0) {
             if (!loadMoreSearchResults()) return@intent
         }
@@ -1137,15 +1182,14 @@ class ChatRoomViewModel @Inject constructor(
     private fun navigateToNextResult() = intent {
         val currentIndex = state.currentSearchIndex
         val results = state.searchResults
-        // 페이지 1이 항상 끝이라 results 끝 도달
-        if (results.isEmpty() || currentIndex >= results.size - 1) return@intent
+        if (results.isEmpty() || currentIndex >= results.lastIndex) return@intent
 
         val newIndex = currentIndex + 1
         reduce { state.copy(currentSearchIndex = newIndex) }
         postSideEffect(ChatRoomSideEffect.ScrollToMessage(results[newIndex].id))
     }
 
-    // 임시 음수 id는 서버 페이지 기준에서 제외
+    // 임시 메시지(음수 id)는 제외
     private fun List<Message>.oldestServerMessageId(): Int? = lastOrNull { it.id > 0 }?.id
 
     private suspend fun Syntax<ChatRoomState, ChatRoomSideEffect>.loadPagesUntilMessage(
@@ -1170,7 +1214,6 @@ class ChatRoomViewModel @Inject constructor(
 
             if (result.messages.any { it.id == messageId }) return true
             hasMore = result.hasNext
-            // 다음 기준은 응답의 가장 오래된 id
             beforeMessageId = result.messages.minOfOrNull { it.id }
         }
 
@@ -1240,7 +1283,7 @@ class ChatRoomViewModel @Inject constructor(
         reduce { state.copy(snackbarState = null) }
     }
 
-    // ===== 차단 =====
+    // 차단
 
     private fun showProfileOptions() = intent {
         reduce { state.copy(showProfileOptionsSheet = true) }
@@ -1248,6 +1291,26 @@ class ChatRoomViewModel @Inject constructor(
 
     private fun dismissProfileOptions() = intent {
         reduce { state.copy(showProfileOptionsSheet = false) }
+    }
+
+    private fun toggleMute() = intent {
+        val muted = !state.isMuted
+        reduce { state.copy(isMuted = muted) }
+
+        chatRepository.setMuted(roomId, muted)
+            .onSuccess {
+                reduce {
+                    state.copy(snackbarState = SnackbarState(if (muted) "채팅방 알림을 껐습니다" else "채팅방 알림을 켰습니다"))
+                }
+            }
+            .onFailure { error ->
+                reduce {
+                    state.copy(
+                        isMuted = !muted,
+                        snackbarState = SnackbarState(error.message ?: "알림 변경에 실패했습니다")
+                    )
+                }
+            }
     }
 
     private fun showBlockConfirmDialog() = intent {
@@ -1276,7 +1339,7 @@ class ChatRoomViewModel @Inject constructor(
             }
             .onFailure { error ->
                 reduce {
-                    state.copy(snackbarState = SnackbarState(error.message ?: "차단 실패"))
+                    state.copy(snackbarState = SnackbarState(error.message ?: "차단에 실패했습니다"))
                 }
             }
     }
@@ -1296,79 +1359,19 @@ class ChatRoomViewModel @Inject constructor(
             }
             .onFailure { error ->
                 reduce {
-                    state.copy(snackbarState = SnackbarState(error.message ?: "차단 해제 실패"))
+                    state.copy(snackbarState = SnackbarState(error.message ?: "차단 해제에 실패했습니다"))
                 }
             }
     }
 
-    // 캐시 반영은 저장소, 여기선 읽음 처리만
-    private fun observeWebSocket() {
-        chatEventRepository.events
-            .onEach { event ->
-                when (event) {
-                    is ChatEvent.MessageReceived -> {
-                        // 내 다른 기기에서 보낸 메시지는 읽을 게 없음
-                        if (event.message.roomId == roomId && !event.message.isFromMe && isRoomVisible()) markAsRead()
-                    }
-
-                    is ChatEvent.Connected -> {
-                        // 재연결 시 놓친 메시지 REST 재조회
-                        if (roomId != 0) loadMessages(isEntry = false)
-                    }
-
-                    else -> {}
-                }
-            }
-            .launchIn(viewModelScope)
-    }
-
-    // 뒤 화면·백그라운드에선 읽음 처리 안 함
     private fun isRoomVisible(): Boolean = ActiveChatRoomTracker.activeRoomId == roomId
 
-    // 전송 결과는 방을 나간 뒤에도 올 수 있어, 보이면 스낵바·아니면 토스트
+    // 방이 보이면 스낵바, 나간 뒤면 토스트
     private suspend fun Syntax<ChatRoomState, ChatRoomSideEffect>.notifyTransfer(message: String) {
         if (isRoomVisible()) {
             reduce { state.copy(snackbarState = SnackbarState(message)) }
         } else {
             postSideEffect(ChatRoomSideEffect.ShowToast(message))
         }
-    }
-
-    private fun observeUploadResults() {
-        chatMediaRepository.uploadEvents
-            .onEach { result ->
-                if (result !is ChatUploadEvent.Failure || result.roomId != roomId) return@onEach
-                intent { notifyTransfer("업로드 실패: ${result.errorMessage}") }
-            }
-            .launchIn(viewModelScope)
-    }
-
-    private fun observeDownloadResults() {
-        chatMediaRepository.downloadEvents
-            .onEach { result ->
-                intent {
-                    when (result) {
-                        is ChatDownloadEvent.Progress -> {
-                            if (result.fileUrl in cancelledDownloadUrls) return@intent
-                            reduce {
-                                state.copy(
-                                    downloadingFiles = state.downloadingFiles + (result.fileUrl to result.progress)
-                                )
-                            }
-                        }
-
-                        is ChatDownloadEvent.Success -> {
-                            reduce { state.copy(downloadingFiles = state.downloadingFiles - result.fileUrl) }
-                            notifyTransfer("${result.fileName} 다운로드 완료")
-                        }
-
-                        is ChatDownloadEvent.Failure -> {
-                            reduce { state.copy(downloadingFiles = state.downloadingFiles - result.fileUrl) }
-                            notifyTransfer("다운로드 실패")
-                        }
-                    }
-                }
-            }
-            .launchIn(viewModelScope)
     }
 }

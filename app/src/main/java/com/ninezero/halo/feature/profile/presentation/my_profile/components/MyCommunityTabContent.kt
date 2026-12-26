@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,12 +26,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.navigation.LocalBottomBarPadding
 import com.ninezero.halo.core.ui.components.post.PostCard
 import com.ninezero.halo.core.ui.components.post.PostCardSkeleton
+import com.ninezero.halo.core.ui.components.post.PostLayout
 import com.ninezero.halo.core.ui.components.viewer.ViewerMediaItem
 import com.ninezero.halo.core.ui.components.viewer.toViewerItems
 import com.ninezero.halo.feature.profile.presentation.components.ProfileTabRowHeight
@@ -46,9 +47,9 @@ fun MyCommunityTabContent(
     onIntent: (MyProfileIntent) -> Unit,
     onPostClick: (Int) -> Unit,
     onShowMediaViewer: (List<ViewerMediaItem>, Int) -> Unit,
-    onProfileClick: (Int, IntOffset) -> Unit = { _, _ -> }
+    onProfileClick: (Int, IntRect) -> Unit = { _, _ -> }
 ) {
-    // 업로드 중인 내 글을 목록 상단에 미리 보여줌
+    // 업로드 중인 글을 맨 위에 표시
     val communityPosts = state.pendingCommunityPosts + state.communityPosts
     val pinnedPosts = state.communityPinnedPosts
     val isLoading = state.isCommunityLoading
@@ -91,7 +92,7 @@ fun MyCommunityTabContent(
             }
         }
     } else {
-        // 실제 콘텐츠
+        // 본문
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -99,15 +100,15 @@ fun MyCommunityTabContent(
         ) {
             // 고정 글
             if (pinnedPosts.isNotEmpty()) {
-                itemsIndexed(
+                items(
                     items = pinnedPosts,
-                    key = { _, post -> "pinned_${post.id}" }
-                ) { _, post ->
+                    key = { post -> "pinned_${post.id}" }
+                ) { post ->
                     // 고정됨 표시
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(start = 60.dp, end = 16.dp, top = 8.dp)
+                        modifier = Modifier.padding(start = PostLayout.ContentStart, end = 16.dp, top = 8.dp)
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_pin),
@@ -139,11 +140,10 @@ fun MyCommunityTabContent(
             }
 
             // 일반 글
-            itemsIndexed(
+            items(
                 items = communityPosts,
-                key = { _, post -> post.pendingId?.let { "pending_$it" } ?: "community_${post.id}" }
-            ) { _, post ->
-                // pending 카드는 클릭 차단
+                key = { post -> post.pendingId?.let { "pending_$it" } ?: "community_${post.id}" }
+            ) { post ->
                 PostCard(
                     post = post,
                     isUploading = post.isUploading,

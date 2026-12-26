@@ -76,7 +76,7 @@ class ProductRepositoryImpl @Inject constructor(
     }
 
     override suspend fun clearProductDeal(productId: Int): Result<Product> {
-        // 모든 필드 null → 서버가 딜 해제로 처리
+        // 모두 null로 보내면 타임딜 해제
         return safeApiCall {
             api.setProductDeal(productId, SetProductDealRequestDto())
         }.map { it.toDomain() }

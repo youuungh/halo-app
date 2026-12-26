@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
 
-/** 상품 줄 오른쪽 장바구니 다시 담기 원 버튼 */
+/** 장바구니 다시 담기 버튼 */
 @Composable
 fun CartCircleButton(onClick: () -> Unit) {
     Box(

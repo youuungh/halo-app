@@ -5,7 +5,7 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 
-/** 서버와 같은 하이픈, 02는 두 자리 지역번호 */
+/** 서버와 같은 형식, 02는 지역번호 두 자리 */
 internal fun formatPhoneWithHyphen(digits: String): String {
     val onlyDigits = digits.filter { it.isDigit() }
     return if (onlyDigits.startsWith("02")) {
@@ -25,7 +25,7 @@ internal fun formatPhoneWithHyphen(digits: String): String {
     }
 }
 
-/** 숫자만 저장하고 보이는 것만 하이픈 */
+/** 화면에만 하이픈 표시, 저장은 숫자만 */
 internal object PhoneVisualTransformation : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val original = text.text

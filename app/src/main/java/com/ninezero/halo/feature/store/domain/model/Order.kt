@@ -34,7 +34,7 @@ data class OrderCreatorGroup(
     val status: OrderStatus,
     val items: List<OrderItem>,
     val subtotal: Long,
-    // 적립은 서버 계산값
+    // 서버가 계산한 적립 정보
     val earnTier: SubscriptionPlanTier = SubscriptionPlanTier.FREE,
     val earnRate: Double = 0.0,
     val earnPoints: Long = 0,
@@ -67,7 +67,7 @@ data class OrderItem(
     val canAccess: Boolean = true
 )
 
-// 배송 추적 시각 3개는 외부 API
+// 배송 조회 시각은 외부 API 문자열
 data class ShippingStatusResponse(
     val shippingStatus: ShippingStatus,
     val trackingNumber: String?,
@@ -79,7 +79,7 @@ data class ShippingStatusResponse(
     val progresses: List<ShippingProgress> = emptyList()
 )
 
-/** 아직 송장 전이고 준비 중인 그룹만 취소 가능 */
+/** 운송장 등록 전에만 취소 가능 */
 fun OrderCreatorGroup.isCancellable(): Boolean {
     return creatorId != null &&
         status in setOf(OrderStatus.PENDING, OrderStatus.CONFIRMED) &&
@@ -93,7 +93,7 @@ fun Order.creatorGroupsOrFallback(): List<OrderCreatorGroup> {
     val groupedItems = items.groupBy { it.creatorId }
     val singleGroup = groupedItems.size <= 1
 
-    return groupedItems.map { (creatorId, grouped) ->
+    return groupedItems.map { [creatorId, grouped] ->
         val subtotal = grouped.sumOf { it.subtotal }
         OrderCreatorGroup(
             creatorId = creatorId,

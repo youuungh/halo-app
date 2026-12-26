@@ -22,8 +22,6 @@ import com.ninezero.halo.core.model.UserSummary
 import com.ninezero.halo.core.ui.components.navigation.LocalBottomBarPadding
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
-import com.ninezero.halo.feature.explore.presentation.components.UserListItem
-import com.ninezero.halo.feature.explore.presentation.components.UserListItemSkeleton
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 
@@ -89,8 +87,8 @@ fun RecommendationsSection(
                     )
                 }
                 UserListItem(
-                    avatarUrl = user.avatarThumbUrl ?: user.avatarUrl,
-                    displayName = user.displayName ?: user.username,
+                    avatarUrl = user.smallAvatarUrl,
+                    displayName = user.name,
                     username = user.username,
                     followerCount = user.followerCount,
                     role = user.role,

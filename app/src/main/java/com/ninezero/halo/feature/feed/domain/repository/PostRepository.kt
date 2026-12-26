@@ -8,7 +8,7 @@ import com.ninezero.halo.feature.subscription.domain.model.SubscriptionPlanTier
 import kotlinx.coroutines.flow.Flow
 
 interface PostRepository {
-    //  SSOT
+    // SSOT
 
     /** 포스트 관찰 */
     fun observePost(postId: Int): Flow<Post?>
@@ -45,7 +45,7 @@ interface PostRepository {
         tagIds: List<Int>? = null,
         sectionTagId: Int? = null,
         mediaDraftIds: List<Int> = emptyList(),  // 표시 순서대로
-        clientRequestId: String? = null  // 같은 요청이 반복되면 서버가 만든 글을 그대로 응답
+        clientRequestId: String? = null  // 중복 게시 방지용 id
     ): Result<Post>
 
     /** 포스트 수정 */
@@ -68,7 +68,7 @@ interface PostRepository {
     /** 포스트 삭제 */
     suspend fun deletePost(postId: Int): Result<Unit>
 
-    /** 포스트 영상 직접 업로드 */
+    /** 포스트 동영상 직접 업로드 */
     suspend fun uploadPostVideo(postId: Int, uri: String): Result<Int>
 
     /** 포스트 피드 고정/해제 */

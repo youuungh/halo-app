@@ -18,7 +18,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -38,10 +36,12 @@ import com.ninezero.halo.core.ui.components.bottomsheet.DatePickerBottomSheet
 import com.ninezero.halo.core.ui.components.bottomsheet.FullScreenBottomSheet
 import com.ninezero.halo.core.ui.components.bottomsheet.SheetHeader
 import com.ninezero.halo.core.ui.components.bottomsheet.blockSheetFling
+import com.ninezero.halo.core.ui.components.bottomsheet.rememberHaloSheetState
 import com.ninezero.halo.core.ui.components.dialog.LoadingDialog
 import com.ninezero.halo.core.ui.components.input.FormSection
 import com.ninezero.halo.core.ui.components.input.FormTextField
 import com.ninezero.halo.core.ui.components.input.inputBorder
+import com.ninezero.halo.core.ui.components.input.limitInput
 import com.ninezero.halo.core.ui.components.selector.SegmentedTabRow
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
@@ -58,7 +58,7 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun CouponFormBottomSheet(
     isEditing: Boolean,
-    isIssued: Boolean,  // 받은 사람이 있으면 사용 조건 잠금
+    isIssued: Boolean,  // 이미 받은 사람이 있으면 사용 조건 수정 불가
     formState: CouponFormState,
     isSaving: Boolean,
     onDismiss: () -> Unit,
@@ -77,7 +77,7 @@ fun CouponFormBottomSheet(
     saveError: String? = null,
     onSaveErrorDismiss: () -> Unit = {}
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberHaloSheetState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     if (isSaving) {
@@ -143,9 +143,7 @@ private fun CouponFormBottomSheetContent(
     initialShowErrors: Boolean = false
 ) {
     val focusManager = LocalFocusManager.current
-    val density = LocalDensity.current
     val hazeState = remember { HazeState() }
-    val backgroundColor = MaterialTheme.colorScheme.surface
     var headerHeight by remember { mutableStateOf(0.dp) }
     var showErrors by remember { mutableStateOf(initialShowErrors) }
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -167,7 +165,6 @@ private fun CouponFormBottomSheetContent(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             overscrollEffect = null
         ) {
-            // 칸마다 위에 이름, 묶음 이름 없음
             item {
                 FormSection(title = "쿠폰 이름") {
                     FormTextField(
@@ -190,10 +187,9 @@ private fun CouponFormBottomSheetContent(
                             value = formState.code,
                             onValueChange = { raw ->
                                 val filtered = raw.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
-                                if (filtered.length <= 20) onCodeChange(filtered)
+                                onCodeChange(limitInput(formState.code, filtered, 20))
                             },
                             placeholder = "비우면 자동 생성",
-                            maxLength = 20,
                             imeAction = ImeAction.Next,
                             onNext = { focusManager.moveFocus(FocusDirection.Down) },
                             isError = showErrors && formState.code.isNotBlank()
@@ -211,12 +207,11 @@ private fun CouponFormBottomSheetContent(
                         tabs = listOf("정액", "비율", "무료 배송"),
                         selectedIndex = types.indexOf(formState.type),
                         onTabSelected = { if (!isEditing) onTypeChange(types[it]) },
-                        modifier = Modifier.alpha(if (isEditing) 0.5f else 1f)  // 수정할 땐 유형 잠김
+                        modifier = Modifier.alpha(if (isEditing) 0.5f else 1f)  // 수정할 때는 유형 변경 불가
                     )
                 }
             }
 
-            // 유형마다 칸이 다름
             if (formState.type != CouponType.FREE_SHIPPING) {
                 item {
                     val isPercent = formState.type == CouponType.PERCENTAGE
@@ -292,7 +287,7 @@ private fun CouponFormBottomSheetContent(
                                 keyboardType = KeyboardType.Number,
                                 imeAction = ImeAction.Next,
                                 onNext = { focusManager.moveFocus(FocusDirection.Right) },
-                                isError = showErrors && (formState.totalQuantity.isBlank() || (formState.totalQuantity.toIntOrNull() ?: 0) <= 0),
+                                isError = showErrors && (formState.totalQuantity.toIntOrNull() ?: 0) <= 0,
                                 errorMessage = "발급 수량을 입력해주세요"
                             )
                         }
@@ -307,7 +302,7 @@ private fun CouponFormBottomSheetContent(
                                 imeAction = ImeAction.Next,
                                 onNext = { focusManager.moveFocus(FocusDirection.Down) },
                                 enabled = !isIssued,
-                                isError = showErrors && (formState.maxUseCount.isBlank() || (formState.maxUseCount.toIntOrNull() ?: 0) <= 0),
+                                isError = showErrors && (formState.maxUseCount.toIntOrNull() ?: 0) <= 0,
                                 errorMessage = "사용 횟수를 입력해주세요"
                             )
                         }

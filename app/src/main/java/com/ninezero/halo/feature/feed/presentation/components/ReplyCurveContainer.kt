@@ -30,7 +30,7 @@ internal fun ReplyCurveContainer(
                 val startX = parentLineX.toPx()
                 val endX = curveEndX.toPx()
                 val centerY = avatarCenterY.toPx()
-                // 곡선 앞 짧은 직선, 부모 직선과 매끈하게 연결
+                // 곡선 앞 짧은 직선, 위쪽 선과 이어짐
                 val lead = 8.dp.toPx().coerceAtMost(centerY * 0.5f)
                 val path = Path().apply {
                     moveTo(startX, 0f)
@@ -40,7 +40,6 @@ internal fun ReplyCurveContainer(
                 drawPath(
                     path = path,
                     color = lineColor,
-                    // 부모 직선 끝과 맞물림
                     style = Stroke(width = lineWidth.toPx(), cap = StrokeCap.Butt)
                 )
             }

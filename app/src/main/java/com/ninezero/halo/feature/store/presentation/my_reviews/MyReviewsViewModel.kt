@@ -34,7 +34,6 @@ class MyReviewsViewModel @Inject constructor(
         observeStoreEvents()
     }
 
-    // 하위 화면에서 바뀐 항목만 반영
     private fun observeStoreEvents() {
         storeEventBus.events
             .onEach { event ->
@@ -44,9 +43,13 @@ class MyReviewsViewModel @Inject constructor(
                         reduce {
                             state.copy(
                                 reviews = state.reviews.map {
-                                    // 수정 응답에 상품 정보가 없어 로컬 값 보존
+                                    // 응답에 상품 정보가 없어 기존 값 유지
                                     if (it.id == updated.id) {
-                                        updated.copy(productName = it.productName, productImageUrl = it.productImageUrl, canAccess = it.canAccess)
+                                        updated.copy(
+                                            productName = it.productName,
+                                            productImageUrl = it.productImageUrl,
+                                            canAccess = it.canAccess
+                                        )
                                     } else {
                                         it
                                     }
@@ -116,7 +119,7 @@ class MyReviewsViewModel @Inject constructor(
                 listGeneration.next()
                 reduce {
                     val merged = state.reviews.mergeFreshHead(result.items) { it.id }
-                    // 뒷부분을 이어 붙였으면 다음 커서도 그대로
+                    // 기존 목록을 이어 붙였으면 커서도 그대로 사용
                     val keepsTail = merged.size > result.items.size
                     state.copy(
                         reviews = merged,
@@ -147,13 +150,13 @@ class MyReviewsViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         isRefreshing = false,
-                        snackbarState = SnackbarState(error.message ?: "새로고침 실패")
+                        snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)
                     )
                 }
             }
     }
 
-    private fun loadMore(): Job = intent {  // 자기를 다시 불러 타입 명시
+    private fun loadMore(): Job = intent {
         if (!state.hasMore || state.isLoadingMore || state.isLoading) return@intent
 
         reduce { state.copy(isLoadingMore = true) }
@@ -165,7 +168,7 @@ class MyReviewsViewModel @Inject constructor(
             .onSuccess { result ->
                 if (listGeneration.current() != generation) {
                     reduce { state.copy(isLoadingMore = false) }
-                    // 목록 수가 그대로라 트리거 대신 다시 요청
+                    // 목록 수가 같으면 자동으로 더 불러오지 않아 직접 요청
                     if (state.hasMore) loadMore()
                     return@intent
                 }
@@ -182,7 +185,7 @@ class MyReviewsViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         isLoadingMore = false,
-                        snackbarState = SnackbarState(error.message ?: "더 불러오기 실패")
+                        snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")
                     )
                 }
             }
@@ -208,7 +211,7 @@ class MyReviewsViewModel @Inject constructor(
     }
 
     private fun navigateToProductDetail(review: Review) = intent {
-        // 멤버십 전용 상품 접근 제한 체크
+        // 멤버십 전용 상품
         if (!review.canAccess) {
             reduce { state.copy(snackbarState = SnackbarState("멤버십 전용 상품입니다")) }
             return@intent
@@ -255,7 +258,7 @@ class MyReviewsViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         selectedReview = null,
-                        snackbarState = SnackbarState(error.message ?: "삭제 실패")
+                        snackbarState = SnackbarState(error.message ?: "삭제에 실패했습니다")
                     )
                 }
             }

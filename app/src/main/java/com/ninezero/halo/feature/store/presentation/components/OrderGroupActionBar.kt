@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,10 +26,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicator
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicatorSize
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 
-/** 그룹 아래 글자 버튼 하나 */
 @Immutable
 data class OrderGroupAction(
     val label: String,
@@ -41,12 +40,12 @@ data class OrderGroupAction(
     val onClick: () -> Unit
 )
 
-/** 그룹 맨 아래 가는 선 + 글자 버튼 줄. 둘이면 반씩 나눔 */
+/** 주문 묶음 아래 버튼, 둘이면 반씩 나눔 */
 @Composable
 fun OrderGroupActionBar(actions: List<OrderGroupAction>) {
     if (actions.isEmpty()) return
     val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-    HorizontalDivider(thickness = 0.5.dp, color = lineColor)
+    HaloDivider()
     Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         actions.forEachIndexed { index, action ->
             if (index > 0) {
@@ -65,7 +64,6 @@ fun OrderGroupActionBar(actions: List<OrderGroupAction>) {
                 contentAlignment = Alignment.Center
             ) {
                 if (action.isLoading) {
-                    // 칸 크기는 그대로, 글자 자리에 로딩
                     LoadingIndicator(size = LoadingIndicatorSize.Small)
                 } else {
                     Row(
@@ -106,7 +104,7 @@ private fun OrderGroupActionBarPreview() {
             Column {
                 OrderGroupActionBar(
                     listOf(
-                        OrderGroupAction("배송조회", MaterialTheme.colorScheme.onSurface) {},
+                        OrderGroupAction("배송 조회", MaterialTheme.colorScheme.onSurface) {},
                         OrderGroupAction("리뷰 쓰기", MaterialTheme.colorScheme.primary, badge = "D-10") {}
                     )
                 )

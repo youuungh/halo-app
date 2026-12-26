@@ -19,6 +19,7 @@ fun ThreadComment.toFeedComment(postId: Int, parentCommentId: Int?): FeedComment
             isDeleted = author.isDeleted
         ),
         content = content,
+        mentions = mentions,
         mediaAttachments = mediaAttachments,
         parentCommentId = parentCommentId,
         replyCount = replyCount,
@@ -34,7 +35,7 @@ fun ThreadComment.toFeedComment(postId: Int, parentCommentId: Int?): FeedComment
     )
 }
 
-fun CommentThread.toCacheableFeedComments(): List<FeedComment> {  // 맨 앞 부모는 자기 부모를 모름
+fun CommentThread.toCacheableFeedComments(): List<FeedComment> {  // 댓글이 여럿이면 첫 댓글은 부모를 알 수 없어 제외
     if (comments.size == 1) return listOf(comments.first().toFeedComment(post.id, parentCommentId = null))
     return comments.zipWithNext { parent, reply -> reply.toFeedComment(post.id, parentCommentId = parent.id) }
 }
@@ -43,11 +44,13 @@ fun ThreadComment.mergeCached(cached: FeedComment?): ThreadComment {
     if (cached == null) return this
     return copy(
         content = cached.content,
+        mentions = cached.mentions,
         mediaAttachments = cached.mediaAttachments,
         author = author.copy(
             username = cached.author.username,
             displayName = cached.author.displayName,
             avatarUrl = cached.author.avatarUrl,
+            avatarThumbUrl = cached.author.avatarThumbUrl,
             isFollowing = cached.author.isFollowing
         ),
         createdAt = cached.createdAt,

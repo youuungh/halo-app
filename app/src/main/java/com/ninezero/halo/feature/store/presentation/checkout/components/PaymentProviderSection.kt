@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.BuildConfig
 import com.ninezero.halo.R
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.components.toggle.SelectionRadio
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
@@ -59,7 +59,7 @@ fun PaymentProviderSection(
             )
         }
         ProviderDivider()
-        // 카드는 시트에서 저장 카드·일반결제를 고름
+        // 카드는 시트에서 저장카드·일반결제를 고름
         ProviderRow(
             isSelected = isCardSelected,
             subtitle = cardSubtitle,
@@ -134,11 +134,7 @@ private fun ProviderTitle(text: String) {
 
 @Composable
 private fun ProviderDivider() {
-    HorizontalDivider(
-        thickness = 0.5.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-        modifier = Modifier.padding(horizontal = 16.dp)
-    )
+    HaloDivider(modifier = Modifier.padding(horizontal = 16.dp))
 }
 
 @HaloLightDarkPreview

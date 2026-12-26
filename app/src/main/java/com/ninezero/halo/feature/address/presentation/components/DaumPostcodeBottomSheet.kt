@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -32,17 +31,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.bottomsheet.BottomSheetDragHandle
 import com.ninezero.halo.core.ui.components.bottomsheet.FullScreenBottomSheet
+import com.ninezero.halo.core.ui.components.bottomsheet.rememberHaloSheetState
 import com.ninezero.halo.core.ui.components.button.GlassIconButton
 import com.ninezero.halo.core.ui.components.list.ListErrorState
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicator
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicatorSize
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationPadding
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 
@@ -59,7 +59,7 @@ fun DaumPostcodeBottomSheet(
     onDismiss: () -> Unit,
     onAddressSelected: (zipCode: String, address: String) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberHaloSheetState()
     val hazeState = remember { HazeState() }
 
     FullScreenBottomSheet(
@@ -67,7 +67,7 @@ fun DaumPostcodeBottomSheet(
         sheetState = sheetState,
         modifier = Modifier.fillMaxSize()
     ) {
-        Column(modifier = Modifier.fillMaxHeight()) {
+        Column(modifier = Modifier.fillMaxHeight().buttonNavigationPadding()) {
             BottomSheetDragHandle()
             Box(
                 modifier = Modifier
@@ -76,10 +76,9 @@ fun DaumPostcodeBottomSheet(
             ) {
                 GlassIconButton(
                     onClick = onDismiss,
-                    icon = painterResource(R.drawable.ic_close),
+                    icon = R.drawable.ic_close,
                     contentDescription = "닫기",
                     hazeState = hazeState,
-                    backgroundColor = MaterialTheme.colorScheme.surface,
                     size = 36.dp,
                     iconSize = 20.dp,
                     modifier = Modifier.align(Alignment.CenterStart)
@@ -241,7 +240,7 @@ private fun DaumPostcodeWebView(
             ) {
                 ListErrorState(
                     title = "주소 검색을 불러오지 못했습니다",
-                    reason = "네트워크 연결을 확인해주세요",  // 웹뷰 오류 설명은 net::ERR_… 영문이라 쓰지 않음
+                    reason = "네트워크 연결을 확인해주세요",  // 웹뷰 오류 문구가 영문이라 직접 지정
                     onRetry = { webViewRef?.let(::loadPostcodeHtml) }
                 )
             }

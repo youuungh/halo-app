@@ -23,7 +23,9 @@ import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class PendingPostRepositoryImpl @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val pendingPostDao: PendingPostDao,
@@ -50,7 +52,7 @@ class PendingPostRepositoryImpl @Inject constructor(
             clientRequestId = UUID.randomUUID().toString(),
             content = content,
             postType = postType.name,
-            mediaUris = null,  // auto-generated ID 먼저 확보
+            mediaUris = null,  // 저장한 뒤 id로 사본을 만들어 채움
             authorId = authorId,
             authorUsername = authorUsername,
             authorDisplayName = authorDisplayName,
@@ -65,7 +67,7 @@ class PendingPostRepositoryImpl @Inject constructor(
         val id = pendingPostDao.insert(initialEntity)
 
         try {
-            // 재시도에도 쓰는 사본
+            // 원본 접근 권한이 사라져도 쓸 수 있는 사본
             val copied = if (mediaUris.isNullOrEmpty()) {
                 emptyList()
             } else {
@@ -75,19 +77,17 @@ class PendingPostRepositoryImpl @Inject constructor(
                     ownerId = id
                 )
             }
-            // 하나라도 못 옮기면 게시 안 함
             if (copied.size != mediaUris.orEmpty().size) throw IOException("게시 미디어 복사 실패")
             val copiedJson: String? = if (copied.isEmpty()) {
                 null
             } else {
                 Json.encodeToString(copied.map { it.toString() })
             }
-            // 원본 크기 파싱
             val dimensionsJson: String? = if (copied.isEmpty()) {
                 null
             } else {
                 val dimensions = copied.map { uri ->
-                    val (width, height) = if (isVideoMediaUrl(uri.toString())) {
+                    val [width, height] = if (isVideoMediaUrl(uri.toString())) {
                         MediaUtils.getVideoDimensions(context, uri)
                     } else {
                         MediaUtils.getImageDimensions(context, uri)
@@ -97,10 +97,10 @@ class PendingPostRepositoryImpl @Inject constructor(
                 Json.encodeToString(dimensions)
             }
 
-            // 워커 시작 전에 미디어 먼저 저장
+            // 워커가 읽을 수 있게 시작하기 전에 저장
             pendingPostDao.update(initialEntity.copy(id = id, mediaUris = copiedJson, mediaDimensions = dimensionsJson))
         } catch (e: Exception) {
-            // 워커 없이 남는 대기 행·사본 정리
+            // 실패하면 대기 기록과 사본 삭제
             withContext(NonCancellable) {
                 pendingPostDao.deleteById(id)
                 mediaCopyStore.cleanupOwner(MediaCopyStore.OwnerType.PENDING_POST, id)

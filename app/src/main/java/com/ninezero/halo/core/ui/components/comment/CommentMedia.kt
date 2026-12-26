@@ -2,7 +2,6 @@ package com.ninezero.halo.core.ui.components.comment
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,8 +46,8 @@ import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 import com.ninezero.halo.core.ui.preview.previewMediaItem
 import com.ninezero.halo.feature.feed.domain.model.MediaItem
 import com.ninezero.halo.feature.feed.domain.model.MediaType
+import kotlin.math.abs
 
-/** 댓글 미디어 표시 */
 @Composable
 internal fun CommentMedia(  // 단일은 종횡비, 다중은 가로 스크롤 타일
     mediaAttachments: List<MediaItem>,
@@ -66,7 +65,7 @@ internal fun CommentMedia(  // 단일은 종횡비, 다중은 가로 스크롤 �
 ) {
     if (mediaAttachments.isEmpty()) return
 
-    // 영상 뷰어 열리면 인라인 정지
+    // 동영상 뷰어가 열려 있으면 인라인 재생 정지
     val overlayOpen = LocalViewerOverlayHostState.current?.pauseInlineVideo ?: false
     val shouldPlayVideo = isVideoPlaying && !overlayOpen
     // 썸네일 morph용, scope null이면 일반 표시
@@ -148,7 +147,7 @@ internal fun CommentMedia(  // 단일은 종횡비, 다중은 가로 스크롤 �
                         )
                     } else {
                         AsyncImage(
-                            // 목록은 썸네일, 키는 원본
+                            // 표시는 썸네일, 캐시 키는 원본 주소
                             model = rememberAnimatedImage(media.thumbnailUrl ?: media.url),
                             contentDescription = "댓글 이미지",
                             modifier = Modifier
@@ -157,7 +156,7 @@ internal fun CommentMedia(  // 단일은 종횡비, 다중은 가로 스크롤 �
                                 .mediaSharedElement(mediaSharedScope, activeViewerKey, media.url, mediaOwnerKey)
                                 .clip(MaterialTheme.shapes.medium)
                                 .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
+                                    interactionSource = null,
                                     indication = null,
                                     onClick = { onMediaClick(0) }
                                 ),
@@ -199,14 +198,14 @@ internal fun CommentMedia(  // 단일은 종횡비, 다중은 가로 스크롤 �
                     MediaDisplayPolicy.COMMENT_MULTI_MIN_RATIO,
                     MediaDisplayPolicy.COMMENT_MULTI_MAX_RATIO
                 )
-                // 가로줄에서 중앙에 가장 가까운 영상 1개만 재생
+                // 가운데 동영상 하나만 재생
                 val rowState = rememberLazyListState()
                 val activeMediaId by remember {
                     derivedStateOf {
                         val info = rowState.layoutInfo
                         val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2
                         info.visibleItemsInfo
-                            .minByOrNull { kotlin.math.abs((it.offset + it.size / 2) - viewportCenter) }
+                            .minByOrNull { abs((it.offset + it.size / 2) - viewportCenter) }
                             ?.key as? Int
                     }
                 }
@@ -251,7 +250,7 @@ internal fun CommentMedia(  // 단일은 종횡비, 다중은 가로 스크롤 �
                                 maxRatio = maxVisibleRatio
                             )
                             AsyncImage(
-                                // 목록은 썸네일, 키는 원본
+                                // 표시는 썸네일, 캐시 키는 원본 주소
                                 model = rememberAnimatedImage(media.thumbnailUrl ?: media.url),
                                 contentDescription = "댓글 이미지",
                                 modifier = Modifier
@@ -260,7 +259,7 @@ internal fun CommentMedia(  // 단일은 종횡비, 다중은 가로 스크롤 �
                                     .mediaSharedElement(mediaSharedScope, activeViewerKey, media.url, mediaOwnerKey)
                                     .clip(MaterialTheme.shapes.medium)
                                     .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
+                                        interactionSource = null,
                                         indication = null,
                                         onClick = { onMediaClick(index) }
                                     ),

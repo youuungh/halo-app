@@ -19,7 +19,6 @@ import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 /** 인증 뱃지 대상 role 여부 */
 private fun isVerifiedRole(role: String?): Boolean = role == "CREATOR" || role == "ADMIN"
 
-/** 인증 뱃지 */
 @Composable
 fun VerifiedBadge(
     role: String?,

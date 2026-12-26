@@ -11,14 +11,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class OpenSourceLicenseRepositoryImpl @Inject constructor(
     @param:ApplicationContext private val context: Context
 ) : OpenSourceLicenseRepository {
 
     override suspend fun getLibraries(): List<Library> = withContext(Dispatchers.IO) {
         try {
-            val json = context.resources.openRawResource(R.raw.aboutlibraries)  // aboutlibraries.json
+            val json = context.resources.openRawResource(R.raw.aboutlibraries)
                 .bufferedReader().use { it.readText() }
             Libs.Builder().withJson(json).build()
                 .libraries

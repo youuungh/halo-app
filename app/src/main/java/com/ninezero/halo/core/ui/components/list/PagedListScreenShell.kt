@@ -1,7 +1,6 @@
 package com.ninezero.halo.core.ui.components.list
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -22,10 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -33,6 +30,7 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.button.GlassIconButton
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
 import com.ninezero.halo.core.ui.components.modifiers.statusBarsPaddingIgnoringVisibility
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
@@ -82,6 +80,8 @@ fun PagedListScreenShell(
         HaloPullToRefreshBox(
             isRefreshing = isRefreshing || (isLoading && isEmpty),
             onRefresh = onRefresh,
+            snackbarHostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.fillMaxSize(),
             indicatorPadding = PaddingValues(top = headerHeight)
         ) {
@@ -91,7 +91,6 @@ fun PagedListScreenShell(
                     .hazeSource(hazeState)
             ) {
                 when {
-                    // 에러 상태는 정적 Box, 재시도 버튼으로 복구
                     error != null && isEmpty -> {
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -105,7 +104,7 @@ fun PagedListScreenShell(
                         }
                     }
 
-                    // 빈 상태도 LazyColumn이라 당겨서 새로고침
+                    // 빈 상태에서도 당겨서 새로고침
                     !isLoading && isEmpty -> {
                         LazyColumn(modifier = Modifier.fillMaxSize()) {
                             item {
@@ -131,9 +130,7 @@ fun PagedListScreenShell(
             modifier = Modifier
                 .fillMaxWidth()
                 .haloBlur(hazeState, HaloBlurs.fadeDown(backgroundColor))
-                .pointerInput(Unit) {
-                    detectTapGestures { }
-                }
+                .blockTouches()
                 .onGloballyPositioned { coordinates ->
                     headerHeight = with(density) { coordinates.size.height.toDp() }
                 }
@@ -146,10 +143,9 @@ fun PagedListScreenShell(
             ) {
                 GlassIconButton(
                     onClick = onNavigateBack,
-                    icon = painterResource(id = R.drawable.ic_chevron_left),
+                    icon = R.drawable.ic_chevron_left,
                     contentDescription = "뒤로가기",
                     hazeState = hazeState,
-                    backgroundColor = backgroundColor,
                     modifier = Modifier.align(Alignment.CenterStart)
                 )
 
@@ -169,6 +165,7 @@ fun PagedListScreenShell(
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter),
             bottomBarPadding = snackbarBottomPadding
         )

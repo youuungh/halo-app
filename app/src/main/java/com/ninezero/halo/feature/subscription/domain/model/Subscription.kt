@@ -41,7 +41,7 @@ data class SubscriberListResult(
 data class UserTierInfo(
     val tier: SubscriptionPlanTier,
     val isSubscribed: Boolean,
-    // 현재 구독 플랜, 비활성화된 플랜도 포함
+    // 비활성화된 플랜이어도 값이 있음
     val planName: String? = null,
     val planPrice: Long? = null
 )

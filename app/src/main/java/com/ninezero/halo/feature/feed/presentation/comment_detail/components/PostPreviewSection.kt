@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,34 +40,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.badge.SecretPostBadge
 import com.ninezero.halo.core.ui.components.badge.VerifiedBadge
+import com.ninezero.halo.core.ui.components.button.LikeButton
+import com.ninezero.halo.core.ui.components.button.ReactionButton
 import com.ninezero.halo.core.ui.components.media.MediaDisplayPolicy
 import com.ninezero.halo.core.ui.components.media.VideoPlayer
 import com.ninezero.halo.core.ui.components.media.clampedAspectRatio
 import com.ninezero.halo.core.ui.components.media.preferredAspectRatio
 import com.ninezero.halo.core.ui.components.media.singleMediaHeightForWidth
-import com.ninezero.halo.core.ui.components.modifiers.bounceClick
 import com.ninezero.halo.core.ui.components.overlay.CoverOverlay
 import com.ninezero.halo.core.ui.components.overlay.CoverOverlayShape
 import com.ninezero.halo.core.ui.components.overlay.LockedOverlay
-import com.ninezero.halo.core.ui.components.text.AnimatedCounter
+import com.ninezero.halo.core.ui.components.popup.windowRect
+import com.ninezero.halo.core.ui.components.post.PostLayout
 import com.ninezero.halo.core.ui.components.text.buildHashtagAnnotatedString
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
-import com.ninezero.halo.core.ui.theme.Like
 import com.ninezero.halo.core.util.toRelativeTime
 import com.ninezero.halo.feature.feed.domain.model.Author
 import com.ninezero.halo.feature.feed.domain.model.MediaType
@@ -76,23 +75,18 @@ import com.ninezero.halo.feature.feed.domain.model.Post
 import com.ninezero.halo.feature.feed.presentation.UnavailablePostReason
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import kotlin.math.abs
 
 @Composable
 fun PostPreviewSection(
     post: Post?,
     unavailableReason: UnavailablePostReason?,
     onPostClick: () -> Unit,
-    onProfileClick: (IntOffset) -> Unit,
+    onProfileClick: (IntRect) -> Unit,
     onLikeClick: () -> Unit,
     onCommentClick: () -> Unit,
     onMoreClick: () -> Unit
 ) {
-    val horizontalPadding = 8.dp
-    val avatarSize = 40.dp
-    val avatarSpacing = 12.dp
-    val contentStartPadding = horizontalPadding + avatarSize + avatarSpacing  // 8 + 40 + 12 = 60dp
-    val lineWidth = 1.5.dp
-    val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
     val hasPostImages = post?.mediaAttachments?.isNotEmpty() == true
 
     val hazeState = remember { HazeState() }
@@ -100,9 +94,9 @@ fun PostPreviewSection(
     val isRestricted = !isCovered && post?.isRestricted == true
     val isMasked = isCovered || isRestricted
 
-    var profilePosition by remember { mutableStateOf(IntOffset.Zero) }
+    var profilePosition by remember { mutableStateOf(IntRect.Zero) }
 
-    // 볼 수 없어 못 받은 원글 자리
+    // 볼 수 없는 원글
     if (post == null && unavailableReason != null) {
         Column(
             modifier = Modifier
@@ -112,14 +106,14 @@ fun PostPreviewSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = horizontalPadding)
+                    .padding(horizontal = PostLayout.SidePadding)
                     .height(IntrinsicSize.Min)
             ) {
-                AvatarWithLine(avatarSize, lineWidth, lineColor) {
-                    AvatarPlaceholder(avatarSize)
+                AvatarWithLine {
+                    AvatarPlaceholder(PostLayout.AvatarSize)
                 }
 
-                Spacer(modifier = Modifier.width(avatarSpacing))
+                Spacer(modifier = Modifier.width(PostLayout.AvatarSpacing))
 
                 Box(
                     modifier = Modifier
@@ -146,7 +140,6 @@ fun PostPreviewSection(
                 }
             }
 
-            // 댓글 아바타 위 여백
             Spacer(modifier = Modifier.height(12.dp))
         }
         return
@@ -163,7 +156,7 @@ fun PostPreviewSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = null,
                     indication = null,
                     enabled = !isCovered,
                     onClick = onPostClick
@@ -174,33 +167,28 @@ fun PostPreviewSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = horizontalPadding)
+                    .padding(horizontal = PostLayout.SidePadding)
                     .height(IntrinsicSize.Min)
             ) {
-                // 포스트 작성자 프로필 + 연결선 시작
-                AvatarWithLine(avatarSize, lineWidth, lineColor) {
+                // 프로필 + 연결선
+                AvatarWithLine {
                     if (isCovered) {
-                        // 차단·관심없음 시 아바타 자리표시
-                        AvatarPlaceholder(avatarSize)
+                        AvatarPlaceholder(PostLayout.AvatarSize)
                     } else {
                         AsyncImage(
-                            model = currentPost.author.avatarThumbUrl ?: currentPost.author.avatarUrl,
+                            model = currentPost.author.smallAvatarUrl,
                             contentDescription = "포스트 작성자 프로필",
                             modifier = Modifier
-                                .size(avatarSize)
+                                .size(PostLayout.AvatarSize)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
                                 .onGloballyPositioned { coordinates ->
-                                    val position = coordinates.positionInWindow()
-                                    profilePosition = IntOffset(
-                                        position.x.toInt(),
-                                        position.y.toInt() + coordinates.size.height
-                                    )
+                                    profilePosition = coordinates.windowRect()
                                 }
                                 .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
+                                    interactionSource = null,
                                     indication = null,
-                                    enabled = !currentPost.author.isDeleted,  // 탈퇴자는 프로필로 이동 안 함
+                                    enabled = !currentPost.author.isDeleted,
                                     onClick = { onProfileClick(profilePosition) }
                                 ),
                             contentScale = ContentScale.Crop,
@@ -211,7 +199,7 @@ fun PostPreviewSection(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(avatarSpacing))
+                Spacer(modifier = Modifier.width(PostLayout.AvatarSpacing))
 
                 // 포스트 정보
                 Box(
@@ -226,25 +214,32 @@ fun PostPreviewSection(
                             .then(if (isRestricted) Modifier.heightIn(min = 80.dp) else Modifier)
                             .then(if (isMasked) Modifier.clip(CoverOverlayShape).hazeSource(state = hazeState) else Modifier)
                     ) {
-                        // 포스트 작성자 이름 + 시간 + 더보기
+                        // 이름 + 시간 + 더보기
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = currentPost.author.displayName ?: currentPost.author.username,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            VerifiedBadge(role = currentPost.author.role, size = 14.dp)
-                            Text(
-                                text = " · ${currentPost.createdAt.toRelativeTime()}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (currentPost.isSecret && !isMasked) SecretPostBadge()
-                            Spacer(modifier = Modifier.weight(1f))
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = currentPost.author.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                VerifiedBadge(role = currentPost.author.role, size = 14.dp)
+                                Text(
+                                    text = " · ${currentPost.createdAt.toRelativeTime()}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (currentPost.isSecret && !isMasked) SecretPostBadge()
+                            }
                             if (!isRestricted) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_ellipsis_horizontal),
@@ -252,7 +247,7 @@ fun PostPreviewSection(
                                     modifier = Modifier
                                         .size(20.dp)
                                         .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
+                                            interactionSource = null,
                                             indication = null,
                                             onClick = onMoreClick
                                         ),
@@ -275,71 +270,24 @@ fun PostPreviewSection(
                             )
                         }
 
-                        // 좋아요·댓글 버튼, 이미지 있으면 숨김
+                        // 좋아요·댓글 버튼
                         if (!(hasPostImages && !isCovered) && !isRestricted) Row(
                             modifier = Modifier.padding(top = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(20.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // 좋아요
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = onLikeClick
-                                )
-                            ) {
-                                Icon(
-                                    painter = painterResource(
-                                        if (currentPost.isLiked) R.drawable.ic_heart_filled else R.drawable.ic_heart
-                                    ),
-                                    contentDescription = "좋아요",
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .bounceClick(),
-                                    tint = if (currentPost.isLiked) {
-                                        Like
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    }
-                                )
-                                if (currentPost.likeCount > 0) {
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    AnimatedCounter(
-                                        count = currentPost.likeCount,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (currentPost.isLiked) Like else MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
+                            LikeButton(
+                                isLiked = currentPost.isLiked,
+                                count = currentPost.likeCount,
+                                onClick = onLikeClick
+                            )
 
-                            // 댓글
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = onCommentClick
-                                )
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_comment),
-                                    contentDescription = "댓글",
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .bounceClick(),
-                                    tint = MaterialTheme.colorScheme.onSurface
-                                )
-                                if (currentPost.commentCount > 0) {
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    AnimatedCounter(
-                                        count = currentPost.commentCount,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
+                            ReactionButton(
+                                icon = R.drawable.ic_post_comment,
+                                contentDescription = "댓글",
+                                count = currentPost.commentCount,
+                                onClick = onCommentClick
+                            )
                         }
                     }
 
@@ -363,7 +311,7 @@ fun PostPreviewSection(
                 }
             }
 
-            // 이미지 영역, 잠금 글은 숨김
+            // 이미지
             if (hasPostImages && !isMasked) {
                 val mediaItems = currentPost.mediaAttachments
                 val isSingleMedia = mediaItems.size == 1
@@ -375,7 +323,7 @@ fun PostPreviewSection(
                         modifier = Modifier
                             .fillMaxWidth()
                     ) {
-                        val availableWidth = maxWidth - contentStartPadding - horizontalPadding
+                        val availableWidth = maxWidth - PostLayout.ContentStart - PostLayout.SidePadding
                         val singleMinRatio = if (media.type == MediaType.VIDEO) {
                             MediaDisplayPolicy.FEED_SINGLE_VIDEO_MIN_RATIO
                         } else {
@@ -392,7 +340,6 @@ fun PostPreviewSection(
                             minRatio = singleMinRatio,
                             maxRatio = MediaDisplayPolicy.FEED_SINGLE_MAX_RATIO
                         )
-                        // 세로 영상은 높이만 비율 유지
                         val displayHeight = if (media.type == MediaType.VIDEO) {
                             singleMediaHeight.coerceAtMost(availableWidth * MediaDisplayPolicy.FEED_SINGLE_VIDEO_MAX_HEIGHT_RATIO)
                         } else {
@@ -406,23 +353,22 @@ fun PostPreviewSection(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .padding(start = horizontalPadding + (avatarSize - lineWidth) / 2)
-                                    .width(lineWidth)
+                                    .padding(start = PostLayout.LineStart)
+                                    .width(PostLayout.LineWidth)
                                     .fillMaxHeight()
-                                    .background(lineColor)
+                                    .background(PostLayout.lineColor)
                             )
 
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .padding(vertical = imagePadding)
-                                    .padding(start = contentStartPadding, end = horizontalPadding)
+                                    .padding(start = PostLayout.ContentStart, end = PostLayout.SidePadding)
                             ) {
                                 if (media.type == MediaType.VIDEO) {
                                     VideoPlayer(
                                         videoUrl = media.url,
                                         thumbnailUrl = media.thumbnailUrl,
-                                        // 원글 미리보기는 자동재생 안 함
                                         isPlaying = false,
                                         onClick = onPostClick,
                                         modifier = Modifier.clip(MaterialTheme.shapes.medium),
@@ -459,10 +405,10 @@ fun PostPreviewSection(
                         // 선
                         Box(
                             modifier = Modifier
-                                .padding(start = horizontalPadding + (avatarSize - lineWidth) / 2)
-                                .width(lineWidth)
+                                .padding(start = PostLayout.LineStart)
+                                .width(PostLayout.LineWidth)
                                 .fillMaxHeight()
-                                .background(lineColor)
+                                .background(PostLayout.lineColor)
                         )
 
                         // 미디어
@@ -471,31 +417,30 @@ fun PostPreviewSection(
                                 .fillMaxSize()
                                 .padding(vertical = imagePadding)
                         ) {
-                            val maxItemWidth = (maxWidth - contentStartPadding - horizontalPadding).coerceAtLeast(1.dp)
+                            val maxItemWidth = (maxWidth - PostLayout.ContentStart - PostLayout.SidePadding).coerceAtLeast(1.dp)
                             val maxVisibleRatio = (maxItemWidth / multiMediaHeight).coerceIn(
                                 MediaDisplayPolicy.COMMENT_MULTI_MIN_RATIO,
                                 MediaDisplayPolicy.COMMENT_MULTI_MAX_RATIO
                             )
 
-                            // 가로줄에서 중앙에 가장 가까운 영상 1개만 재생
+                            // 가운데 동영상 하나만 재생
                             val rowState = rememberLazyListState()
                             val activeMediaId by remember {
                                 derivedStateOf {
                                     val info = rowState.layoutInfo
                                     val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2
                                     info.visibleItemsInfo
-                                        .minByOrNull { kotlin.math.abs((it.offset + it.size / 2) - viewportCenter) }
+                                        .minByOrNull { abs((it.offset + it.size / 2) - viewportCenter) }
                                         ?.key as? Int
                                 }
                             }
-                            // 영상 1개면 중앙 매칭 생략
                             val videoCount = remember(mediaItems) { mediaItems.count { it.type == MediaType.VIDEO } }
 
                             LazyRow(
                                 state = rowState,
                                 modifier = Modifier.fillMaxSize(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                contentPadding = PaddingValues(start = contentStartPadding, end = horizontalPadding),
+                                contentPadding = PaddingValues(start = PostLayout.ContentStart, end = PostLayout.SidePadding),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 items(mediaItems, key = { it.id }) { media ->
@@ -550,109 +495,58 @@ fun PostPreviewSection(
                     // 선
                     Box(
                         modifier = Modifier
-                            .padding(start = horizontalPadding + (avatarSize - lineWidth) / 2)
-                            .width(lineWidth)
+                            .padding(start = PostLayout.LineStart)
+                            .width(PostLayout.LineWidth)
                             .fillMaxHeight()
-                            .background(lineColor)
+                            .background(PostLayout.lineColor)
                     )
 
                     // 좋아요·댓글 버튼
                     Row(
                         modifier = Modifier
-                            .padding(start = contentStartPadding, end = horizontalPadding)
+                            .padding(start = PostLayout.ContentStart, end = PostLayout.SidePadding)
                             .padding(top = 8.dp, bottom = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(20.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // 좋아요
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = onLikeClick
-                            )
-                        ) {
-                            Icon(
-                                painter = painterResource(
-                                    if (currentPost.isLiked) R.drawable.ic_heart_filled else R.drawable.ic_heart
-                                ),
-                                contentDescription = "좋아요",
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .bounceClick(),
-                                tint = if (currentPost.isLiked) {
-                                    Like
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
-                            if (currentPost.likeCount > 0) {
-                                Spacer(modifier = Modifier.width(4.dp))
-                                AnimatedCounter(
-                                    count = currentPost.likeCount,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (currentPost.isLiked) Like else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
+                        LikeButton(
+                            isLiked = currentPost.isLiked,
+                            count = currentPost.likeCount,
+                            onClick = onLikeClick
+                        )
 
-                        // 댓글
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = onCommentClick
-                            )
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_comment),
-                                contentDescription = "댓글",
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .bounceClick(),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (currentPost.commentCount > 0) {
-                                Spacer(modifier = Modifier.width(4.dp))
-                                AnimatedCounter(
-                                    count = currentPost.commentCount,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
+                        ReactionButton(
+                            icon = R.drawable.ic_post_comment,
+                            contentDescription = "댓글",
+                            count = currentPost.commentCount,
+                            onClick = onCommentClick
+                        )
                     }
                 }
             }
 
-            // 댓글 아바타 위 여백
             Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }
 
-/** 아바타와 아래 댓글로 이어지는 연결선 */
+/** 프로필 사진과 아래 댓글로 이어지는 연결선 */
 @Composable
 private fun AvatarWithLine(
-    avatarSize: Dp,
-    lineWidth: Dp,
-    lineColor: Color,
     avatar: @Composable () -> Unit
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(avatarSize)
+        modifier = Modifier.width(PostLayout.AvatarSize)
     ) {
         avatar()
 
         Spacer(modifier = Modifier.height(12.dp))
         Box(
             modifier = Modifier
-                .width(lineWidth)
+                .width(PostLayout.LineWidth)
                 .weight(1f)
-                .background(lineColor)
+                .background(PostLayout.lineColor)
         )
     }
 }

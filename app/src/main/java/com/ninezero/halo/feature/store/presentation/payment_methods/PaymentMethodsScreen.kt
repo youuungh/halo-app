@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.ninezero.halo.core.ui.components.bottomsheet.WebViewAuthBottomSheet
+import com.ninezero.halo.core.ui.components.button.PillButtonTone
 import com.ninezero.halo.core.ui.components.button.PrimaryButton
 import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
 import com.ninezero.halo.core.ui.components.list.PagedListScreenShell
@@ -41,7 +42,7 @@ fun PaymentMethodsScreen(
 ) {
     val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
-    // 카드 등록 WebView 허용 호스트: 서버 + 토스 도메인
+    // 카드 등록 화면에서 열 수 있는 주소: 서버와 토스
     val billingHost = remember { Constants.BASE_URL.toUri().host ?: "10.0.2.2" }
 
     viewModel.collectSideEffect { effect ->
@@ -76,7 +77,7 @@ internal fun PaymentMethodsScreenContent(
         isRefreshing = state.isRefreshing,
         isLoading = state.isLoading,
         hasMore = false,
-        isEmpty = state.billingCard == null,  // 아직 못 받음
+        isEmpty = state.billingCard == null,
         error = state.error,
         errorTitle = "결제수단을 불러오지 못했습니다",
         emptyTitle = "등록된 결제수단이 없어요",
@@ -93,7 +94,6 @@ internal fun PaymentMethodsScreenContent(
             null -> 0.dp
         }
     ) { _, headerHeight ->
-        // 첫 로딩은 셸의 당김 표시가 보여 줌
         val card = state.billingCard ?: return@PagedListScreenShell
         Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
@@ -105,7 +105,7 @@ internal fun PaymentMethodsScreenContent(
                 }
             }
 
-            // 아래 버튼: 구매완료 화면과 같은 주 버튼 + 투명 버튼
+            // 하단 버튼
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -139,11 +139,11 @@ internal fun PaymentMethodsScreenContent(
 
     if (state.showDeleteDialog) {
         ConfirmDialog(
-            title = "카드를 삭제하시겠습니까?",
+            title = "카드를 삭제하시겠어요?",
             message = if (state.hasAutoRenew) "멤버십 자동 갱신이 중단됩니다" else null,
             confirmText = "삭제",
             dismissText = "취소",
-            confirmColor = MaterialTheme.colorScheme.error,
+            confirmTone = PillButtonTone.Destructive,
             onConfirm = { onIntent(PaymentMethodsIntent.ConfirmDelete) },
             onDismiss = { onIntent(PaymentMethodsIntent.DismissDeleteDialog) }
         )

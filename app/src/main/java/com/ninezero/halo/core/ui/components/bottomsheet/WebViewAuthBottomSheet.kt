@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -30,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -39,21 +37,21 @@ import com.ninezero.halo.core.ui.components.button.GlassIconButton
 import com.ninezero.halo.core.ui.components.list.ListErrorState
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicator
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicatorSize
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationPadding
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 
 /** 토스 결제 인증 WebView 시트 */
 @Composable
-fun WebViewAuthBottomSheet(  // returnScheme 이동을 가로채 onReturn
+fun WebViewAuthBottomSheet(  // returnScheme으로 이동하면 onReturn 호출
     url: String,
     title: String,
     allowedHostSuffixes: List<String>,
     returnScheme: String,
     onReturn: (Uri) -> Unit,
-    onDismiss: () -> Unit,
-    returnUrlMarker: String? = null
+    onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberHaloSheetState()
     val hazeState = remember { HazeState() }
 
     FullScreenBottomSheet(
@@ -61,7 +59,7 @@ fun WebViewAuthBottomSheet(  // returnScheme 이동을 가로채 onReturn
         sheetState = sheetState,
         modifier = Modifier.fillMaxSize()
     ) {
-        Column(modifier = Modifier.fillMaxHeight()) {
+        Column(modifier = Modifier.fillMaxHeight().buttonNavigationPadding()) {
             BottomSheetDragHandle()
             Box(
                 modifier = Modifier
@@ -70,10 +68,9 @@ fun WebViewAuthBottomSheet(  // returnScheme 이동을 가로채 onReturn
             ) {
                 GlassIconButton(
                     onClick = onDismiss,
-                    icon = painterResource(R.drawable.ic_close),
+                    icon = R.drawable.ic_close,
                     contentDescription = "닫기",
                     hazeState = hazeState,
-                    backgroundColor = MaterialTheme.colorScheme.surface,
                     size = 36.dp,
                     iconSize = 20.dp,
                     modifier = Modifier.align(Alignment.CenterStart)
@@ -94,7 +91,6 @@ fun WebViewAuthBottomSheet(  // returnScheme 이동을 가로채 onReturn
                 url = url,
                 allowedHostSuffixes = allowedHostSuffixes,
                 returnScheme = returnScheme.lowercase(),
-                returnUrlMarker = returnUrlMarker,
                 onReturn = onReturn,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -111,7 +107,6 @@ private fun AuthWebView(
     url: String,
     allowedHostSuffixes: List<String>,
     returnScheme: String,
-    returnUrlMarker: String?,
     onReturn: (Uri) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -122,21 +117,16 @@ private fun AuthWebView(
     var isLoading by remember { mutableStateOf(true) }
 
     fun handleUri(uri: Uri): Boolean {
-        // http 콜백 URL을 마커로 인터셉트
-        if (returnUrlMarker != null && uri.toString().contains(returnUrlMarker)) {
-            onReturn(uri)
-            return true
-        }
         return when (uri.scheme?.lowercase()) {
             returnScheme -> {
                 onReturn(uri)
-                true  // 커스텀 스킴은 로드하지 않고 인터셉트
+                true
             }
 
             "http", "https" -> {
                 val host = uri.host?.lowercase() ?: return true
                 val allowed = allowedHostSuffixes.any { host == it || host.endsWith(".$it") }
-                !allowed  // 허용 호스트가 아니면 차단
+                !allowed
             }
 
             "about", "data" -> false
@@ -238,7 +228,7 @@ private fun AuthWebView(
             ) {
                 ListErrorState(
                     title = "페이지를 불러오지 못했습니다",
-                    reason = "네트워크 연결을 확인해주세요",  // 웹뷰 오류 설명은 net::ERR_… 영문이라 쓰지 않음
+                    reason = "네트워크 연결을 확인해주세요",  // 웹뷰 오류 문구가 영문이라 직접 지정
                     onRetry = { webViewRef?.let(::loadAuthUrl) }
                 )
             }

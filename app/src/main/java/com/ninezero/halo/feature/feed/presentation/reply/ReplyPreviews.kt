@@ -89,7 +89,8 @@ private fun ReplyScreenDefaultPreview() {
     HaloScreenPreview {
         ReplyScreenContent(
             state = previewReplyDefaultState(),
-            onIntent = {}
+            onIntent = {},
+            onNavigateToProfile = {}
         )
     }
 }
@@ -100,7 +101,8 @@ private fun ReplyScreenWithSelectedImagesPreview() {
     HaloScreenPreview {
         ReplyScreenContent(
             state = previewReplyWithSelectedImagesState(),
-            onIntent = {}
+            onIntent = {},
+            onNavigateToProfile = {}
         )
     }
 }
@@ -111,7 +113,8 @@ private fun ReplyScreenWithSelectedVideoPreview() {
     HaloScreenPreview {
         ReplyScreenContent(
             state = previewReplyWithSelectedVideoState(),
-            onIntent = {}
+            onIntent = {},
+            onNavigateToProfile = {}
         )
     }
 }
@@ -122,7 +125,8 @@ private fun ReplyScreenWithContentPreview() {
     HaloScreenPreview {
         ReplyScreenContent(
             state = previewReplyWithContentState(),
-            onIntent = {}
+            onIntent = {},
+            onNavigateToProfile = {}
         )
     }
 }

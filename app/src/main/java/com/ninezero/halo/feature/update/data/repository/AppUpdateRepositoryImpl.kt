@@ -63,7 +63,7 @@ class AppUpdateRepositoryImpl @Inject constructor(
 
     override fun download(release: AppRelease): Flow<UpdateDownload> = flow {
         val dir = File(context.cacheDir, UPDATE_DIR).apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }  // 지난번 받은 파일 정리
+        dir.listFiles()?.forEach { it.delete() }  // 이전에 받은 파일 삭제
         val file = File(dir, "Halo-${release.version}.apk")
 
         try {
@@ -78,7 +78,7 @@ class AppUpdateRepositoryImpl @Inject constructor(
                     file.outputStream().use { output ->
                         val buffer = ByteArray(BUFFER_SIZE)
                         while (true) {
-                            currentCoroutineContext().ensureActive()  // 취소하면 다음 조각에서 멈춤
+                            currentCoroutineContext().ensureActive()  // 취소하면 다음 조각을 받기 전에 중단
                             val read = input.read(buffer)
                             if (read < 0) break
                             output.write(buffer, 0, read)
@@ -95,7 +95,7 @@ class AppUpdateRepositoryImpl @Inject constructor(
             }
             emit(UpdateDownload.Done(file))
         } catch (e: Throwable) {
-            file.delete()  // 받다 만 파일은 설치하지 않게 지움
+            file.delete()  // 받다가 중단된 파일이 설치되지 않게 삭제
             throw e
         }
     }.flowOn(Dispatchers.IO)
@@ -110,7 +110,7 @@ class AppUpdateRepositoryImpl @Inject constructor(
     private fun GitHubReleaseDto.toNewerRelease(): AppRelease? {
         val version = tagName.removePrefix("v")
         if (!isNewer(version, currentVersion)) return null
-        val apk = assets.firstOrNull { it.name.endsWith(".apk") } ?: return null  // APK 없는 릴리즈는 알리지 않음
+        val apk = assets.firstOrNull { it.name.endsWith(".apk") } ?: return null  // APK가 없는 릴리즈는 무시
         return AppRelease(
             version = version,
             notes = parseNotes(body.orEmpty()),
@@ -120,7 +120,7 @@ class AppUpdateRepositoryImpl @Inject constructor(
     }
 }
 
-/** 숫자 버전 비교, 못 읽는 태그는 새 버전으로 보지 않음 */
+/** 버전 비교, 숫자가 아닌 태그는 무시 */
 internal fun isNewer(candidate: String, current: String): Boolean {
     val a = candidate.split(".").map { it.toIntOrNull() ?: return false }
     val b = current.split(".").map { it.toIntOrNull() ?: return false }

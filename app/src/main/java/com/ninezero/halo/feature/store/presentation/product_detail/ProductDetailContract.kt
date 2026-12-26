@@ -58,12 +58,12 @@ sealed interface ProductDetailIntent {
     data object BuyNow : ProductDetailIntent
     // 쿠폰
     data object ToggleCouponDetail : ProductDetailIntent
-    // 네비게이션
+    // 내비게이션
     data object NavigateBack : ProductDetailIntent
     data object NavigateToCart : ProductDetailIntent
     data class NavigateToReviewList(val productId: Int) : ProductDetailIntent
     data class NavigateToProductDetail(val productId: Int) : ProductDetailIntent
-    // Snackbar
+    // 스낵바
     data object SnackbarDismissed : ProductDetailIntent
     data class ShowRestrictedContentSnackbar(val message: String) : ProductDetailIntent
 }
@@ -74,6 +74,5 @@ sealed interface ProductDetailSideEffect {
     data class NavigateToDirectCheckout(val productId: Int, val quantity: Int) : ProductDetailSideEffect
     data class NavigateToReviewList(val productId: Int) : ProductDetailSideEffect
     data class NavigateToProductDetail(val productId: Int) : ProductDetailSideEffect
-    data class ShowCenterToast(val message: String) : ProductDetailSideEffect
     data class NavigateToChatRoom(val roomId: Int) : ProductDetailSideEffect
 }

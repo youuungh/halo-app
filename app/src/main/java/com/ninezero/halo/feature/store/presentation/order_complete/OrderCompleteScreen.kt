@@ -2,7 +2,6 @@ package com.ninezero.halo.feature.store.presentation.order_complete
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -44,14 +41,19 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import coil3.compose.AsyncImage
 import com.ninezero.halo.R
 import com.ninezero.halo.core.deeplink.copyTextToClipboard
+import com.ninezero.halo.core.ui.components.button.CopyIcon
 import com.ninezero.halo.core.ui.components.button.GlassIconButton
 import com.ninezero.halo.core.ui.components.button.PrimaryButton
+import com.ninezero.halo.core.ui.components.button.rememberCopiedState
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
 import com.ninezero.halo.core.ui.components.modifiers.cardBorder
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
+import com.ninezero.halo.core.ui.components.section.HaloDivider
+import com.ninezero.halo.core.util.toFormattedNumber
+import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.store.domain.model.Order
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -65,7 +67,7 @@ fun OrderCompleteScreen(
     onNavigateToHome: () -> Unit,
     viewModel: OrderCompleteViewModel = hiltViewModel()
 ) {
-    val state = viewModel.collectAsState().value
+    val state by viewModel.collectAsState()
 
     OrderCompleteScreenContent(
         orderNumber = orderNumber,
@@ -79,8 +81,8 @@ fun OrderCompleteScreen(
 internal fun OrderCompleteScreenContent(
     orderNumber: String,
     order: Order? = null,
-    onNavigateToOrderDetail: () -> Unit = {},
-    onNavigateToHome: () -> Unit = {}
+    onNavigateToOrderDetail: () -> Unit,
+    onNavigateToHome: () -> Unit
 ) {
     val backgroundColor = MaterialTheme.colorScheme.background
     val hazeState = remember { HazeState() }
@@ -94,7 +96,7 @@ internal fun OrderCompleteScreenContent(
             .fillMaxSize()
             .background(backgroundColor)
     ) {
-        // 가운데보다 조금 위, 위 2 : 아래 3
+        // 화면 가운데보다 조금 위
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -132,10 +134,14 @@ internal fun OrderCompleteScreenContent(
 
             Spacer(modifier = Modifier.height(6.dp))
 
+            var isCopied by rememberCopiedState()
             Row(
                 modifier = Modifier
                     .clip(MaterialTheme.shapes.small)
-                    .clickable { context.copyTextToClipboard(orderNumber, "주문번호를 복사했습니다") }
+                    .clickable {
+                        context.copyTextToClipboard(orderNumber, "주문번호를 복사했습니다")
+                        isCopied = true
+                    }
                     .padding(horizontal = 6.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -145,11 +151,10 @@ internal fun OrderCompleteScreenContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Icon(
-                    painter = painterResource(R.drawable.ic_copy),
+                CopyIcon(
+                    isCopied = isCopied,
                     contentDescription = "주문번호 복사",
-                    modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    modifier = Modifier.size(14.dp)
                 )
             }
 
@@ -161,7 +166,7 @@ internal fun OrderCompleteScreenContent(
             Spacer(modifier = Modifier.weight(3f))
         }
 
-        // 주 버튼 주문 상세, 보조 홈으로
+        // 주문 상세·홈으로
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -176,7 +181,6 @@ internal fun OrderCompleteScreenContent(
                 onClick = onNavigateToOrderDetail
             )
             Spacer(modifier = Modifier.height(4.dp))
-            // 결제수단 '카드 삭제'와 같은 회색 투명 버튼
             TextButton(
                 onClick = onNavigateToHome,
                 modifier = Modifier
@@ -196,9 +200,7 @@ internal fun OrderCompleteScreenContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .haloBlur(hazeState, HaloBlurs.fadeDown(backgroundColor))
-                .pointerInput(Unit) {
-                    detectTapGestures { /* 터치 이벤트 소비 */ }
-                }
+                .blockTouches()
                 .onGloballyPositioned { coordinates ->
                     headerHeight = with(density) { coordinates.size.height.toDp() }
                 }
@@ -211,10 +213,9 @@ internal fun OrderCompleteScreenContent(
             ) {
                 GlassIconButton(
                     onClick = onNavigateToHome,
-                    icon = painterResource(R.drawable.ic_close),
+                    icon = R.drawable.ic_close,
                     contentDescription = "닫기",
                     hazeState = hazeState,
-                    backgroundColor = backgroundColor,
                     modifier = Modifier.align(Alignment.CenterStart)
                 )
 
@@ -230,10 +231,9 @@ internal fun OrderCompleteScreenContent(
     }
 }
 
-/** 주문 요약 카드: 상품·금액·적립·배송지 */
+/** 주문 요약 카드 */
 @Composable
 private fun OrderSummaryCard(order: Order) {
-    val numberFormat = rememberKoreanNumberFormat()
     val shape = MaterialTheme.shapes.large
     val firstItem = order.items.firstOrNull()
     val creatorNames = order.items.mapNotNull { it.creatorName }.distinct().take(2)
@@ -277,25 +277,22 @@ private fun OrderSummaryCard(order: Order) {
                     )
                 }
             }
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
+            HaloDivider()
         }
 
         SummaryRow(label = "결제 금액") {
             Text(
-                text = "${numberFormat.format(order.totalPrice)}원",
+                text = order.totalPrice.toFormattedPrice(),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
         }
-        // 구매 확정 때 적립, 서버 계산값
+        // 구매 확정 때 적립될 포인트
         if (earnPoints > 0) {
             SummaryRow(label = "적립 예정") {
                 Text(
-                    text = "+${numberFormat.format(earnPoints)}P",
+                    text = "+${earnPoints.toFormattedNumber()}P",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary

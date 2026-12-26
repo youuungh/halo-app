@@ -36,7 +36,6 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.ninezero.halo.core.datastore.ThemeMode
 import com.ninezero.halo.core.deeplink.DeepLinks
-import com.ninezero.halo.core.ui.components.overlay.GlobalCenterToastHost
 import com.ninezero.halo.core.ui.components.snackbar.LocalSnackbarRelay
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarRelay
 import com.ninezero.halo.core.ui.components.viewer.LocalViewerContentLayer
@@ -45,10 +44,12 @@ import com.ninezero.halo.feature.feed.presentation.report.ReportHost
 import com.ninezero.halo.feature.notification.domain.model.NotificationDestination
 import com.ninezero.halo.feature.notification.domain.model.resolveNotificationDestination
 import com.ninezero.halo.feature.notification.fcm.FcmNotificationHelper
+import com.ninezero.halo.feature.notification.presentation.banner.NotificationBanner
+import com.ninezero.halo.feature.notification.presentation.banner.NotificationBannerHost
 import com.ninezero.halo.navigation.HaloNavGraph
-import com.ninezero.halo.navigation.rememberViewerContentLayer
 import com.ninezero.halo.navigation.Screen
 import com.ninezero.halo.navigation.navigateUnlessOnTop
+import com.ninezero.halo.navigation.rememberViewerContentLayer
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -56,11 +57,15 @@ import timber.log.Timber
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        private const val KEY_PENDING_DEEP_LINK = "pending_deep_link"
+    }
+
     private val viewModel: MainActivityViewModel by viewModels()
 
     private var navController: NavHostController? = null
 
-    // 그리기 전에 온 알림·링크, 컴포지션 뒤 처리
+    // 화면이 준비되기 전에 온 알림·링크
     private var pendingNewIntent: Intent? = null
 
     // 미로그인 딥링크, 로그인 후 재개
@@ -70,6 +75,8 @@ class MainActivity : ComponentActivity() {
     private val requestNotificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
+
+    private var notificationPermissionRequested = false  // 같은 프로세스에서 중복 요청 방지
 
     private var startDestination by mutableStateOf<Screen?>(null)
 
@@ -87,7 +94,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val loggedIn = viewModel.hasToken()
             if (!loggedIn) {
-                // 콜드스타트 딥링크는 data 비워 자동 처리 차단
+                // 콜드 스타트 딥링크는 data를 비워 자동 처리 차단
                 intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data
                     ?.takeIf { DeepLinks.isContentUri(it) }
                     ?.also {
@@ -156,7 +163,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         LaunchedEffect(controller) {
-                            // 놓친 세션 만료면 복원된 메인 대신 첫 화면
+                            // 화면은 복원됐는데 로그아웃 상태면 첫 화면으로
                             val restoredMain = runCatching { controller.getBackStackEntry<Screen.Main>() }.isSuccess
                             if (savedInstanceState != null && restoredMain && !viewModel.hasToken()) {
                                 controller.navigate(Screen.Welcome) { popUpTo(0) { inclusive = true } }
@@ -175,17 +182,16 @@ class MainActivity : ComponentActivity() {
                             LocalSnackbarRelay provides remember { SnackbarRelay() },
                             LocalViewerContentLayer provides rememberViewerContentLayer(controller)
                         ) {
-                            // 신고는 전역 호스트
-                            ReportHost {
-                                HaloNavGraph(
-                                    navController = controller,
-                                    startDestination = destination
-                                )
+                            NotificationBannerHost(onOpen = { openBanner(it, controller) }) {
+                                ReportHost {
+                                    HaloNavGraph(
+                                        navController = controller,
+                                        startDestination = destination
+                                    )
+                                }
                             }
                         }
                     }
-
-                    GlobalCenterToastHost()
                 }
             }
         }
@@ -231,8 +237,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private var notificationPermissionRequested = false  // 같은 프로세스에서 중복 요청 방지
-
     private fun ensureNotificationPermission() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         if (notificationPermissionRequested) return
@@ -248,32 +252,48 @@ class MainActivity : ComponentActivity() {
     private fun handleNotificationIntent(intent: Intent?, navController: NavHostController) {
         if (intent == null) return
 
-        if (!viewModel.isLoggedIn) return  // 미로그인은 트레이 탭 무시, 시작 뒤 로그인도 반영
+        if (!viewModel.isLoggedIn) return  // 로그아웃 상태면 알림 탭 무시
 
         intent.getStringExtra(FcmNotificationHelper.EXTRA_SUMMARY_GROUP)?.let {
             intent.removeExtra(FcmNotificationHelper.EXTRA_SUMMARY_GROUP)
             runCatching { navController.navigate(Screen.Notifications) { launchSingleTop = true } }
-                .onFailure { e -> Timber.e(e, "요약 알림 화면 이동 실패") }
+                .onFailure { error -> Timber.e(error, "요약 알림 화면 이동 실패") }
             return
         }
 
-        // 트레이에서 탭해 들어왔으면 그 알림은 확인된 것으로 봄
-        val notificationType = intent.getStringExtra("type")
-        val targetType = intent.getStringExtra("targetType")
-        val targetId = intent.getStringExtra("targetId")?.toIntOrNull()
-        val notificationId = intent.getStringExtra("notificationId")?.toIntOrNull()
-        intent.removeExtra("notificationId")
+        // 누른 알림은 읽음 처리
+        val notificationType = intent.getStringExtra(FcmNotificationHelper.KEY_TYPE)
+        val targetType = intent.getStringExtra(FcmNotificationHelper.KEY_TARGET_TYPE)
+        val targetId = intent.getStringExtra(FcmNotificationHelper.KEY_TARGET_ID)?.toIntOrNull()
+        val notificationId = intent.getStringExtra(FcmNotificationHelper.KEY_NOTIFICATION_ID)?.toIntOrNull()
+        intent.removeExtra(FcmNotificationHelper.KEY_NOTIFICATION_ID)
         viewModel.markNotificationRead(notificationId, notificationType, targetId)
-        val deepLink = intent.getStringExtra("deepLink")
+        val deepLink = intent.getStringExtra(FcmNotificationHelper.KEY_DEEP_LINK)
 
         Timber.d("FCM 딥링크: targetType=$targetType, targetId=$targetId")
 
-        // extras 소비, 중복 방지
-        intent.removeExtra("type")
-        intent.removeExtra("targetType")
-        intent.removeExtra("targetId")
-        intent.removeExtra("deepLink")
+        // 같은 알림 중복 처리 방지
+        intent.removeExtra(FcmNotificationHelper.KEY_TYPE)
+        intent.removeExtra(FcmNotificationHelper.KEY_TARGET_TYPE)
+        intent.removeExtra(FcmNotificationHelper.KEY_TARGET_ID)
+        intent.removeExtra(FcmNotificationHelper.KEY_DEEP_LINK)
 
+        openNotificationTarget(navController, notificationType, targetType, targetId, deepLink)
+    }
+
+    private fun openBanner(banner: NotificationBanner, navController: NavHostController) {
+        if (!viewModel.isLoggedIn) return
+        viewModel.markNotificationRead(banner.notificationId, banner.type, banner.targetId)
+        openNotificationTarget(navController, banner.type, banner.targetType, banner.targetId, banner.deepLink)
+    }
+
+    private fun openNotificationTarget(
+        navController: NavHostController,
+        notificationType: String?,
+        targetType: String?,
+        targetId: Int?,
+        deepLink: String?
+    ) {
         val destination = resolveNotificationDestination(
             targetType = targetType,
             targetId = targetId,
@@ -292,10 +312,10 @@ class MainActivity : ComponentActivity() {
             is NotificationDestination.Order -> Screen.OrderDetail(destination.orderId)
             is NotificationDestination.ChatRoom -> Screen.ChatRoom(destination.roomId.toString())
             is NotificationDestination.Product -> Screen.ProductDetail(destination.productId)
-            NotificationDestination.Point -> Screen.Point
-            NotificationDestination.CreatorApplication -> Screen.CreatorApplication
-            NotificationDestination.MySubscriptions -> Screen.MySubscriptions
-            NotificationDestination.SalesManage -> Screen.SalesManage
+            is NotificationDestination.Point -> Screen.Point
+            is NotificationDestination.CreatorApplication -> Screen.CreatorApplication
+            is NotificationDestination.MySubscriptions -> Screen.MySubscriptions
+            is NotificationDestination.SalesManage -> Screen.SalesManage
             is NotificationDestination.ProductReviews ->
                 Screen.ReviewList(destination.productId, highlightReviewId = destination.reviewId)
         }
@@ -303,11 +323,7 @@ class MainActivity : ComponentActivity() {
         try {
             navController.navigateUnlessOnTop(route)
         } catch (e: Exception) {
-            Timber.e(e, "FCM 딥링크 화면 이동 실패")
+            Timber.e(e, "알림 대상 화면 이동 실패")
         }
-    }
-
-    companion object {
-        private const val KEY_PENDING_DEEP_LINK = "pending_deep_link"
     }
 }

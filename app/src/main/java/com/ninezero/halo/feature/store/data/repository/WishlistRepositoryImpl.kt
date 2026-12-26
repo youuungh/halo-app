@@ -18,7 +18,7 @@ import javax.inject.Singleton
 class WishlistRepositoryImpl @Inject constructor(
     private val api: WishlistApi,
     private val storeEventBus: StoreEventBus,
-    @param:ApplicationScope private val commitScope: CoroutineScope  // 스낵바 소멸 시 커밋이라 화면을 나가도 끝까지 진행
+    @param:ApplicationScope private val commitScope: CoroutineScope  // 화면을 나가도 삭제가 끝까지 진행되도록 앱 scope 사용
 ) : WishlistRepository {
 
     override suspend fun getWishlist(cursor: String?, limit: Int): Result<CursorPage<Wishlist>> {
@@ -33,7 +33,6 @@ class WishlistRepositoryImpl @Inject constructor(
     }.await()
 
     override suspend fun moveToCart(productId: Int): Result<Unit> = commitScope.async {
-        // data가 null이라 safeApiCallNoData
         safeApiCallNoData { api.moveToCart(productId) }
     }.await()
 

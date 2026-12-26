@@ -7,7 +7,10 @@ data class FollowedCreator(
     val avatarUrl: String?,
     val avatarThumbUrl: String?,
     val isNotifyEnabled: Boolean
-)
+) {
+    /** 목록용 작은 프로필 사진 */
+    val smallAvatarUrl: String? get() = avatarThumbUrl ?: avatarUrl
+}
 
 data class FollowedCreatorsResult(
     val items: List<FollowedCreator>,

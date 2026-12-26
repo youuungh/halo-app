@@ -20,7 +20,9 @@ import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class PendingCommentRepositoryImpl @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val pendingCommentDao: PendingCommentDao,
@@ -46,13 +48,13 @@ class PendingCommentRepositoryImpl @Inject constructor(
             authorUsername = authorUsername,
             authorDisplayName = authorDisplayName,
             authorAvatarUrl = authorAvatarUrl,
-            mediaUris = null,  // auto-generated ID 먼저 확보
+            mediaUris = null,  // 저장한 뒤 id로 사본을 만들어 채움
             status = UploadStatus.PENDING
         )
         val id = pendingCommentDao.insert(initialEntity)
 
         try {
-            // 선택기 권한이 끝나도 쓰는 사본
+            // 원본 접근 권한이 사라져도 쓸 수 있는 사본
             val copied = if (mediaUris.isNullOrEmpty()) {
                 emptyList()
             } else {
@@ -62,12 +64,10 @@ class PendingCommentRepositoryImpl @Inject constructor(
                     ownerId = id
                 )
             }
-            // 하나라도 못 옮기면 게시 안 함
             if (copied.size != mediaUris.orEmpty().size) throw IOException("게시 미디어 복사 실패")
-            // 원본 크기 파싱
             val mediaDimensions = copied.map { uri ->
                 val isVideo = MediaUtils.resolveMimeType(context, uri).startsWith("video/")
-                val (w, h) = if (isVideo) {
+                val [w, h] = if (isVideo) {
                     MediaUtils.getVideoDimensions(context, uri)
                 } else {
                     MediaUtils.getImageDimensions(context, uri)
@@ -75,7 +75,7 @@ class PendingCommentRepositoryImpl @Inject constructor(
                 if (w != null && h != null) "${w}x${h}" else null
             }
 
-            // 워커 시작 전에 미디어 먼저 저장
+            // 워커가 읽을 수 있게 시작하기 전에 저장
             if (copied.isNotEmpty()) {
                 pendingCommentDao.update(
                     initialEntity.copy(
@@ -86,7 +86,7 @@ class PendingCommentRepositoryImpl @Inject constructor(
                 )
             }
         } catch (e: Exception) {
-            // 워커 없이 남는 대기 행·사본 정리
+            // 실패하면 대기 기록과 사본 삭제
             withContext(NonCancellable) {
                 pendingCommentDao.deleteById(id)
                 mediaCopyStore.cleanupOwner(MediaCopyStore.OwnerType.PENDING_COMMENT, id)

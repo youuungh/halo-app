@@ -34,7 +34,6 @@ import com.ninezero.halo.core.ui.components.modifiers.bringIntoViewOnFocus
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 
-/** 폼 입력 필드 */
 @Composable
 fun FormTextField(
     value: String,
@@ -54,8 +53,7 @@ fun FormTextField(
     showCounter: Boolean = false,
     numberFormat: Boolean = false,
     visualTransformation: VisualTransformation? = null,  // numberFormat보다 우선
-    bringIntoViewReserve: Dp = 0.dp,  // 내용 위에 떠 있는 하단 바 높이
-    showClearButton: Boolean = true
+    bringIntoViewReserve: Dp = 0.dp  // 내용 위에 떠 있는 하단 바 높이
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -73,7 +71,7 @@ fun FormTextField(
     Column(modifier = modifier.bringIntoViewOnFocus(isFocused, bringIntoViewReserve)) {
         BasicTextField(
             value = value,
-            onValueChange = { if (it.length <= maxLength) onValueChange(it) },
+            onValueChange = { onValueChange(limitInput(value, it, maxLength)) },
             visualTransformation = visualTransformation ?: if (numberFormat) CommaVisualTransformation else VisualTransformation.None,
             modifier = Modifier
                 .fillMaxWidth()
@@ -98,7 +96,7 @@ fun FormTextField(
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             decorationBox = { innerTextField ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // ₩·%는 글자 높이가 달라 가운데가 아닌 기준선으로 맞춤
+                    // ₩·%는 글자 높이가 달라 기준선으로 맞춤
                     if (prefix != null) {
                         Text(
                             text = prefix,
@@ -122,8 +120,7 @@ fun FormTextField(
                         }
                         innerTextField()
                     }
-                    // 입력 지우기, 단일 라인만
-                    if (showClearButton && singleLine && enabled && value.isNotEmpty()) {
+                    if (singleLine && enabled && value.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(8.dp))
                         InputClearButton(onClick = { onValueChange("") })
                     }

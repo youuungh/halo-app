@@ -18,9 +18,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import com.ninezero.halo.core.ui.components.modifiers.softPulse
+import com.ninezero.halo.core.ui.components.modifiers.shimmer
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
+
+/** 상품 사진을 불러오는 동안에도 사용 */
+@Composable
+internal fun ProductHeroSkeleton() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(ProductHeroHeight - ProductHeroOverlap)
+            .shimmer()
+    )
+}
 
 @Composable
 fun ProductDetailSkeleton(
@@ -31,13 +42,7 @@ fun ProductDetailSkeleton(
         color = MaterialTheme.colorScheme.background
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // 상품 이미지 영역
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(ProductHeroHeight - ProductHeroOverlap)
-                    .softPulse()
-            )
+            ProductHeroSkeleton()
 
             Column(
                 modifier = Modifier
@@ -51,7 +56,7 @@ fun ProductDetailSkeleton(
                             .width(24.dp)
                             .height(24.dp)
                             .clip(CircleShape)
-                            .softPulse()
+                            .shimmer()
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Box(
@@ -59,7 +64,7 @@ fun ProductDetailSkeleton(
                             .width(80.dp)
                             .height(14.dp)
                             .clip(MaterialTheme.shapes.extraSmall)
-                            .softPulse()
+                            .shimmer()
                     )
                 }
 
@@ -71,7 +76,7 @@ fun ProductDetailSkeleton(
                         .fillMaxWidth(0.8f)
                         .height(20.dp)
                         .clip(MaterialTheme.shapes.extraSmall)
-                        .softPulse()
+                        .shimmer()
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Box(
@@ -79,7 +84,7 @@ fun ProductDetailSkeleton(
                         .fillMaxWidth(0.5f)
                         .height(20.dp)
                         .clip(MaterialTheme.shapes.extraSmall)
-                        .softPulse()
+                        .shimmer()
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -90,7 +95,7 @@ fun ProductDetailSkeleton(
                         .width(120.dp)
                         .height(14.dp)
                         .clip(MaterialTheme.shapes.extraSmall)
-                        .softPulse()
+                        .shimmer()
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -105,14 +110,14 @@ fun ProductDetailSkeleton(
                             .width(40.dp)
                             .height(24.dp)
                             .clip(MaterialTheme.shapes.extraSmall)
-                            .softPulse()
+                            .shimmer()
                     )
                     Box(
                         modifier = Modifier
                             .width(100.dp)
                             .height(24.dp)
                             .clip(MaterialTheme.shapes.extraSmall)
-                            .softPulse()
+                            .shimmer()
                     )
                 }
 
@@ -125,7 +130,7 @@ fun ProductDetailSkeleton(
                             .fillMaxWidth(if (it == 3) 0.6f else 1f)
                             .height(14.dp)
                             .clip(MaterialTheme.shapes.extraSmall)
-                            .softPulse()
+                            .shimmer()
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                 }

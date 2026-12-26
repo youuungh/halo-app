@@ -27,7 +27,7 @@ private fun SalesStatsSkeletonContent() {
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        CardFrame(height = 188.dp)  // hero
+        CardFrame(height = 188.dp)  // 총 매출
         CardFrame(height = 150.dp)  // 매출 추이
         CardFrame(height = 168.dp)  // 핵심 지표
     }

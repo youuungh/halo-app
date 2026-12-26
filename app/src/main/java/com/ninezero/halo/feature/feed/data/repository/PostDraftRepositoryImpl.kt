@@ -5,6 +5,7 @@ import androidx.core.net.toUri
 import com.ninezero.halo.core.database.dao.PostDraftDao
 import com.ninezero.halo.core.database.entity.PostDraftEntity
 import com.ninezero.halo.core.media.MediaCopyStore
+import com.ninezero.halo.core.util.toJsonListOrNull
 import com.ninezero.halo.feature.feed.domain.model.PostDraft
 import com.ninezero.halo.feature.feed.domain.repository.PostDraftRepository
 import kotlinx.coroutines.NonCancellable
@@ -40,7 +41,7 @@ class PostDraftRepositoryImpl @Inject constructor(
     ): Long {
         val initialEntity = PostDraftEntity(
             content = content,
-            mediaUris = null,  // auto-generated ID 먼저 확보
+            mediaUris = null,  // 저장한 뒤 id로 사본을 만들어 채움
             authorId = authorId,
             authorUsername = authorUsername,
             authorDisplayName = authorDisplayName,
@@ -55,11 +56,10 @@ class PostDraftRepositoryImpl @Inject constructor(
                     ownerType = MediaCopyStore.OwnerType.DRAFT,
                     ownerId = id
                 )
-                // 하나라도 못 옮기면 저장 실패
                 if (copiedUris.size != mediaUris.size) throw IOException("임시 저장 미디어 복사 실패")
                 postDraftDao.update(initialEntity.copy(id = id, mediaUris = json.encodeToString(copiedUris.map { it.toString() })))
             } catch (e: Exception) {
-                // 글만 남은 초안 줄·옮긴 사본 정리
+                // 실패하면 임시 저장과 사본 삭제
                 withContext(NonCancellable) {
                     postDraftDao.deleteById(id)
                     mediaCopyStore.cleanupOwner(MediaCopyStore.OwnerType.DRAFT, id)
@@ -81,13 +81,7 @@ class PostDraftRepositoryImpl @Inject constructor(
     }
 
     private fun PostDraftEntity.toDomain(): PostDraft {
-        val uriList = mediaUris?.let {
-            try {
-                json.decodeFromString<List<String>>(it).map { uriString -> uriString.toUri() }
-            } catch (e: Exception) {
-                emptyList()
-            }
-        } ?: emptyList()
+        val uriList = mediaUris.toJsonListOrNull<String>().orEmpty().map { it.toUri() }
 
         return PostDraft(
             id = id,

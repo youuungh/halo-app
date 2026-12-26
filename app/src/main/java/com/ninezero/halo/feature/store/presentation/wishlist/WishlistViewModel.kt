@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ninezero.halo.core.network.ApiException
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarState
+import com.ninezero.halo.core.util.Constants
 import com.ninezero.halo.core.util.ListGeneration
 import com.ninezero.halo.core.util.mergeFreshHead
 import com.ninezero.halo.feature.store.domain.event.StoreEvent
@@ -37,7 +38,6 @@ class WishlistViewModel @Inject constructor(
         observeStoreEvents()
     }
 
-    // 하위 화면에서 바뀐 항목만 반영
     private fun observeStoreEvents() {
         storeEventBus.events
             .onEach { event ->
@@ -93,7 +93,7 @@ class WishlistViewModel @Inject constructor(
             }
     }
 
-    private fun loadMore(): Job = intent {  // 자기를 다시 불러 타입 명시
+    private fun loadMore(): Job = intent {
         if (!state.hasMore || state.isLoadingMore || state.isLoading) return@intent
 
         reduce { state.copy(isLoadingMore = true) }
@@ -105,7 +105,7 @@ class WishlistViewModel @Inject constructor(
             .onSuccess { result ->
                 if (listGeneration.current() != generation) {
                     reduce { state.copy(isLoadingMore = false) }
-                    // 목록 수가 그대로라 트리거 대신 다시 요청
+                    // 목록 수가 같으면 자동으로 더 불러오지 않아 직접 요청
                     if (state.hasMore) loadMore()
                     return@intent
                 }
@@ -122,7 +122,7 @@ class WishlistViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         isLoadingMore = false,
-                        snackbarState = SnackbarState(error.message ?: "더 불러오기 실패")
+                        snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")
                     )
                 }
             }
@@ -131,7 +131,7 @@ class WishlistViewModel @Inject constructor(
     // 첫 페이지만 받아 앞에 합침
     private fun refreshWishlistSilently() = intent {
         if (state.isLoading || state.isRefreshing) return@intent
-        // 보류 건 먼저 커밋
+        // 대기 중인 삭제·이동부터 서버에 반영
         commitPendingRemoval()
         commitPendingCartMove()
         wishlistRepository.getWishlist(cursor = null, limit = 20)
@@ -139,7 +139,7 @@ class WishlistViewModel @Inject constructor(
                 listGeneration.next()
                 reduce {
                     val merged = state.items.mergeFreshHead(result.items) { it.id }
-                    // 뒷부분을 이어 붙였으면 다음 커서도 그대로
+                    // 기존 목록을 이어 붙였으면 커서도 그대로 사용
                     val keepsTail = merged.size > result.items.size
                     state.copy(
                         items = merged,
@@ -152,7 +152,7 @@ class WishlistViewModel @Inject constructor(
     }
 
     private fun refresh() = intent {
-        // 보류 건 먼저 커밋
+        // 대기 중인 삭제·이동부터 서버에 반영
         commitPendingRemoval()
         commitPendingCartMove()
         reduce { state.copy(isRefreshing = true, error = null) }
@@ -174,14 +174,14 @@ class WishlistViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         isRefreshing = false,
-                        snackbarState = SnackbarState(error.message ?: "새로고침 실패")
+                        snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)
                     )
                 }
             }
     }
 
     private fun removeItem(productId: Int) = intent {
-        // 이전 보류 건 커밋 후 index 계산
+        // 대기 중인 삭제·이동부터 반영해야 위치가 맞음
         commitPendingRemoval()
         commitPendingCartMove()
 
@@ -199,11 +199,11 @@ class WishlistViewModel @Inject constructor(
         }
     }
 
-    // undo는 삭제 시점 index로 제자리 삽입
+    // 원래 위치로 복원
     private fun List<Wishlist>.restoredAt(index: Int, item: Wishlist): List<Wishlist> =
         toMutableList().apply { add(index.coerceIn(0, size), item) }
 
-    // 취소: 보류 중인 삭제/이동을 로컬 복원
+    // 삭제·이동 취소
     private fun snackbarActionClicked() = intent {
         val deleted = state.deletedItem
         val pendingMove = state.pendingCartMove
@@ -228,14 +228,14 @@ class WishlistViewModel @Inject constructor(
         }
     }
 
-    // 보러가기: 보류 중 이동 먼저 커밋
+    // 장바구니 보러가기
     private fun snackbarSecondaryActionClicked() = intent {
         if (commitPendingCartMove()) {
             postSideEffect(WishlistSideEffect.NavigateToCart)
         }
     }
 
-    // 보류 중인 삭제를 서버에 반영
+    // 대기 중인 삭제를 서버에 반영
     private suspend fun Syntax<WishlistState, WishlistSideEffect>.commitPendingRemoval() {
         val deleted = state.deletedItem ?: return
         val index = state.deletedItemIndex
@@ -251,8 +251,7 @@ class WishlistViewModel @Inject constructor(
             }
     }
 
-    // 보류 중인 장바구니 이동을 서버에 반영
-    // 성공 여부, 실패 시 이동 안 함
+    // 대기 중인 장바구니 이동을 서버에 반영, 실패하면 false
     private suspend fun Syntax<WishlistState, WishlistSideEffect>.commitPendingCartMove(): Boolean {
         val pending = state.pendingCartMove ?: return true
         val index = state.pendingCartMoveIndex
@@ -270,10 +269,10 @@ class WishlistViewModel @Inject constructor(
                             else -> "구매할 수 없는 상품입니다"
                         }
 
-                        else -> error.message.ifBlank { "장바구니 이동 실패" }
+                        else -> error.message.ifBlank { "장바구니 이동에 실패했습니다" }
                     }
 
-                    else -> error.message ?: "장바구니 이동 실패"
+                    else -> error.message ?: "장바구니 이동에 실패했습니다"
                 }
                 reduce {
                     state.copy(
@@ -286,7 +285,7 @@ class WishlistViewModel @Inject constructor(
     }
 
     private fun moveToCart(productId: Int) = intent {
-        // 이전 보류 건 먼저 커밋
+        // 대기 중인 삭제·이동부터 서버에 반영
         commitPendingRemoval()
         commitPendingCartMove()
 
@@ -302,7 +301,7 @@ class WishlistViewModel @Inject constructor(
                 snackbarState = SnackbarState(
                     "장바구니로 이동했습니다",
                     actionLabel = "취소",
-                    secondaryActionLabel = "보러가기"
+                    secondaryActionLabel = Constants.SnackbarAction.OPEN_CART
                 )
             )
         }
@@ -318,7 +317,7 @@ class WishlistViewModel @Inject constructor(
 
     private fun dismissSnackbar() = intent {
         reduce { state.copy(snackbarState = null) }
-        // 취소 없이 스낵바가 사라짐 → 삭제/이동 확정
+        // 취소하지 않고 스낵바가 사라지면 확정
         commitPendingRemoval()
         commitPendingCartMove()
     }

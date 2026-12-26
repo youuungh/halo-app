@@ -3,6 +3,7 @@ package com.ninezero.halo.feature.store.presentation.order_detail
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarState
+import com.ninezero.halo.core.util.Constants
 import com.ninezero.halo.core.util.ListGeneration
 import com.ninezero.halo.feature.store.domain.model.OrderItem
 import com.ninezero.halo.feature.store.domain.repository.OrderRepository
@@ -22,7 +23,7 @@ class OrderDetailViewModel @Inject constructor(
 ) : ViewModel(), OrbitContainerHost<OrderDetailState, OrderDetailState, OrderDetailSideEffect> {
 
     private val orderId: Int = savedStateHandle["orderId"] ?: 0
-    private val shippingGeneration = ListGeneration()  // 배송 시트를 열고 닫을 때마다 올림, 늦게 온 옛 응답은 버림
+    private val shippingGeneration = ListGeneration()  // 시트를 닫은 뒤 늦게 온 응답 무시용
     override val container: OrbitContainer<OrderDetailState, OrderDetailState, OrderDetailSideEffect> =
         orbitContainer(OrderDetailState())
 
@@ -60,10 +61,17 @@ class OrderDetailViewModel @Inject constructor(
             }
             .onFailure { error ->
                 reduce {
-                    state.copy(
-                        isLoading = false,
-                        error = error.message ?: "주문 정보를 불러올 수 없습니다"
-                    )
+                    if (state.order != null) {
+                        state.copy(
+                            isLoading = false,
+                            snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)
+                        )
+                    } else {
+                        state.copy(
+                            isLoading = false,
+                            error = error.message ?: "주문 정보를 불러올 수 없습니다"
+                        )
+                    }
                 }
             }
     }
@@ -124,7 +132,7 @@ class OrderDetailViewModel @Inject constructor(
                     state.copy(
                         isCancelling = false,
                         cancelConfirmCreatorId = null,
-                        snackbarState = SnackbarState(error.message ?: "주문 취소 실패")
+                        snackbarState = SnackbarState(error.message ?: "주문 취소에 실패했습니다")
                     )
                 }
             }
@@ -147,14 +155,14 @@ class OrderDetailViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         snackbarState = SnackbarState(
-                            message = "장바구니에 담았습니다",
-                            actionLabel = "보러가기"
+                            "장바구니에 담았습니다",
+                            actionLabel = Constants.SnackbarAction.OPEN_CART
                         )
                     )
                 }
             }
             .onFailure { error ->
-                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "장바구니 담기 실패")) }
+                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "장바구니 담기에 실패했습니다")) }
             }
     }
 
@@ -190,7 +198,7 @@ class OrderDetailViewModel @Inject constructor(
             }
             .onFailure {
                 if (shippingGeneration.current() != generation) return@intent
-                // 실패는 조용히, 시트는 주문에 있는 값으로
+                // 실패하면 주문에 있는 배송 정보만 표시
                 reduce { state.copy(isShippingStatusLoading = false) }
             }
     }

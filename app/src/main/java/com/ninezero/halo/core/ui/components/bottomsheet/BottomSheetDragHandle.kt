@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 
-/** 시트 드래그 핸들 */
 @Composable
 fun BottomSheetDragHandle() {
     Box(

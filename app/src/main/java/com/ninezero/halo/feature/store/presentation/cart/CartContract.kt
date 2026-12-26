@@ -27,19 +27,19 @@ sealed interface CartIntent {
     data class ToggleItemSelection(val cartItemId: Int) : CartIntent
     data class ToggleCreatorSelection(val creatorId: Int) : CartIntent
     data object ToggleSelectAll : CartIntent
-    // 네비게이션
+    // 내비게이션
     data object NavigateBack : CartIntent
     data object NavigateToCheckout : CartIntent
     data class NavigateToProductDetail(val productId: Int) : CartIntent
     data class NavigateToUserProfile(val userId: Int) : CartIntent
-    // Snackbar
+    // 스낵바
     data class ShowRestrictedContentSnackbar(val message: String) : CartIntent
     data class ShowQuantityLimitSnackbar(val maxQuantity: Int) : CartIntent
     data object SnackbarDismissed : CartIntent
 }
 
 sealed interface CartSideEffect {
-    // 네비게이션
+    // 내비게이션
     data object NavigateBack : CartSideEffect
     data class NavigateToCheckout(val selectedItemIds: List<Int>) : CartSideEffect
     data class NavigateToProductDetail(val productId: Int) : CartSideEffect

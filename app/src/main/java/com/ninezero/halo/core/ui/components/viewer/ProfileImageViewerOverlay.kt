@@ -59,7 +59,7 @@ data class ProfileImageViewerState(
     val imageUrl: String? = null
 )
 
-/** 프로필 이미지 풀스크린 오버레이 */
+/** 프로필 사진 풀스크린 오버레이 */
 @Composable
 fun ProfileImageViewerOverlay(
     state: ProfileImageViewerState,
@@ -74,7 +74,6 @@ fun ProfileImageViewerOverlay(
     ) {
         // 열릴 때 등록해야 NavHost보다 먼저 받음
         BackHandler(enabled = state.isVisible) { onDismiss() }
-        // AnimatedVisibilityScope, morph 동기화
         ProfileImageViewerContent(
             imageUrl = state.imageUrl,
             onDismiss = onDismiss,
@@ -95,18 +94,15 @@ private fun ProfileImageViewerContent(
 ) {
     val coroutineScope = rememberCoroutineScope()
 
-    // 드래그 위치
     val offsetAnimatable = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
-    // 드래그 dismiss 플래그
     var dismissingByDrag by remember { mutableStateOf(false) }
 
     LaunchedEffect(dismissingByDrag) {
         if (dismissingByDrag) onDismiss()
     }
 
-    val dismissThreshold = 350f  // dismiss 거리 임계값 px
+    val dismissThreshold = 350f  // 이만큼 끌면 닫힘, px
 
-    // 중앙 복귀
     val springBack: () -> Unit = {
         coroutineScope.launch {
             offsetAnimatable.animateTo(
@@ -136,12 +132,11 @@ private fun ProfileImageViewerContent(
                 .pointerInput(Unit) {}  // 뒤 화면 터치 방지
         )
 
-        // 프로필 이미지, 이미지에서만 드래그
+        // 프로필 사진
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            // dismiss 중엔 fade
             val sharedModifier = if (
                 sharedTransitionScope != null &&
                 animatedVisibilityScope != null &&
@@ -155,7 +150,7 @@ private fun ProfileImageViewerContent(
                 }
             } else Modifier
 
-            // 아바타와 캐시 공유
+            // 프로필 사진과 캐시 공유
             val context = LocalContext.current
             val imageRequest = remember(imageUrl, context) {
                 imageUrl?.let {
@@ -164,7 +159,7 @@ private fun ProfileImageViewerContent(
                         .memoryCacheKey(it)
                         .placeholderMemoryCacheKey(it)
                         .size(Size.ORIGINAL)
-                        // 투명 PNG 아바타는 crossfade 끔
+                        // 투명 PNG는 crossfade 중 뒤가 비쳐 보임
                         .crossfade(false)
                         .build()
                 }
@@ -201,7 +196,7 @@ private fun ProfileImageViewerContent(
                     }
                     .then(sharedModifier)
                     .clip(CircleShape)
-                    // 투명 PNG일 때 뒷배경이 비쳐서 어색해 보이는 것 방지
+                    // 투명 PNG 뒤가 비치지 않게
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentScale = ContentScale.Crop,
                 placeholder = painterResource(R.drawable.ic_profile_placeholder),
@@ -223,7 +218,7 @@ private fun ProfileImageViewerContent(
                     .size(36.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.4f))
-                    .clickable { onDismiss() },
+                    .clickable(onClick = onDismiss),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

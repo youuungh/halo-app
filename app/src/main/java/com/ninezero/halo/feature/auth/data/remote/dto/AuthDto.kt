@@ -53,14 +53,14 @@ data class RegisterRequest(
 )
 
 @Serializable
-data class RegisterResponse(  // 계정 없이 코드만 발송된 상태
+data class RegisterResponse(
     val email: String,
     val username: String,
     val message: String
 )
 
 @Serializable
-data class VerifyEmailCodeRequest(  // 검증 성공 시 계정 생성이라 세션 정보 포함
+data class VerifyEmailCodeRequest(  // 검증되면 바로 가입·로그인되므로 기기 정보 포함
     val email: String,
     val code: String,
     val fid: String? = null,

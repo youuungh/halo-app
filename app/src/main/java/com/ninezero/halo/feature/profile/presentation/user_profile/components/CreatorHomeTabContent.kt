@@ -1,12 +1,12 @@
 package com.ninezero.halo.feature.profile.presentation.user_profile.components
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
@@ -16,9 +16,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
+import com.ninezero.halo.core.ui.components.section.PinnedPostRow
 import com.ninezero.halo.core.ui.components.section.PostThumbnailRow
-import com.ninezero.halo.core.ui.components.section.PostThumbnailRowSkeleton
 import com.ninezero.halo.core.ui.components.section.ProductThumbnailRow
+import com.ninezero.halo.core.ui.components.section.ProfileHomeSkeleton
 import com.ninezero.halo.core.ui.components.section.ProfileSectionHeader
 import com.ninezero.halo.feature.feed.domain.model.Post
 import com.ninezero.halo.feature.profile.domain.model.PostTagSection
@@ -44,7 +46,7 @@ fun CreatorHomeTabContent(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = topPadding + ProfileTabRowHeight, bottom = 16.dp)
+        contentPadding = PaddingValues(top = topPadding + ProfileTabRowHeight, bottom = 16.dp + buttonNavigationHeight())
     ) {
         // 차단한 사용자
         if (state.profile?.isBlocked == true) {
@@ -52,14 +54,9 @@ fun CreatorHomeTabContent(
             return@LazyColumn
         }
 
-        // 로딩 중에도 기존 콘텐츠 유지
         if (state.isHomeSectionsLoading && isEmpty) {
             item(key = "loading_skeleton") {
-                Column {
-                    PostThumbnailRowSkeleton()
-                    Spacer(modifier = Modifier.height(16.dp))
-                    PostThumbnailRowSkeleton()
-                }
+                ProfileHomeSkeleton()
             }
         }
         // 빈 상태
@@ -79,20 +76,16 @@ fun CreatorHomeTabContent(
                 }
             }
         }
-        // 실제 콘텐츠
+        // 본문
         else {
             // 고정 포스트 섹션, 최대 10개
             if (state.pinnedPosts.isNotEmpty()) {
-                item(key = "pinned_header") {
-                    ProfileSectionHeader(
-                        title = "고정 포스트",
-                        showViewAll = false
-                    )
-                }
                 item(key = "pinned_posts") {
-                    PostThumbnailRow(
+                    PinnedPostRow(
                         posts = state.pinnedPosts,
-                        onPostClick = onPostClick
+                        label = { post -> "${post.author.name}님이 고정" },
+                        onPostClick = onPostClick,
+                        modifier = Modifier.padding(top = 12.dp)
                     )
                 }
                 item(key = "pinned_spacer") {
@@ -124,7 +117,7 @@ fun CreatorHomeTabContent(
             state.productSections.forEachIndexed { index, section ->
                 item(key = "product_section_header_$index") {
                     ProfileSectionHeader(
-                        // 포스트에서 상품으로 넘어가는 경계
+                        // 포스트 섹션 다음에 오는 첫 상품 섹션
                         groupStart = index == 0 && (state.pinnedPosts.isNotEmpty() || state.postSections.isNotEmpty()),
                         title = section.tag.name,
                         onViewAllClick = { onViewAllProductSectionClick(section) },

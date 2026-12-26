@@ -36,12 +36,11 @@ class SectionDetailViewModel @Inject constructor(
         observeCachedPosts()
     }
 
-    // 다른 화면 좋아요/댓글 변경 자동 반영
     private fun observeCachedPosts() {
         observeCachedPostsUseCase()
             .onEach { cachedPosts ->
-                // 반영은 reduce 안에서, 동시 갱신 유실 방지
-                val (cachedPostsMap, previousCachedIds) = cachedPostsTracker.track(cachedPosts)
+                // 동시에 바뀌어도 빠지지 않게 reduce 안에서 반영
+                val [cachedPostsMap, previousCachedIds] = cachedPostsTracker.track(cachedPosts)
                 intent {
                     reduce {
                         state.copy(
@@ -76,7 +75,7 @@ class SectionDetailViewModel @Inject constructor(
         tagId: Int?,
         title: String
     ) = intent {
-        // 화면 복귀 때마다 다시 불려도 받은 목록·스크롤 유지
+        // 화면에 돌아와도 목록과 스크롤 유지
         if (initialized) return@intent
         initialized = true
         reduce {
@@ -98,47 +97,18 @@ class SectionDetailViewModel @Inject constructor(
 
     private fun loadData() = intent {
         when (state.sectionType) {
-            SectionType.PINNED_POST -> loadPinnedPosts()
             SectionType.POST_TAG -> loadPostsByTag()
             SectionType.PRODUCT_TAG -> loadProductsByTag()
         }
     }
 
-    private fun loadPinnedPosts() = intent {
-        val generation = listGeneration.current()
-        profileRepository.getPinnedPosts(state.creatorId)
-            .onSuccess { (posts, _) ->
-                if (listGeneration.current() != generation) return@intent
-                reduce {
-                    state.copy(
-                        posts = posts,
-                        isLoading = false,
-                        hasMore = false,  // 고정 포스트는 페이지네이션 없음
-                        error = null
-                    )
-                }
-            }
-            .onFailure { error ->
-                if (listGeneration.current() != generation) return@intent
-                val message = error.message ?: "로드 실패"
-                reduce {
-                    state.copy(
-                        isLoading = false,
-                        page = (state.page - 1).coerceAtLeast(1),  // 실패한 페이지를 다음 더보기에서 다시 받음
-                        error = message,
-                        snackbarState = SnackbarState(message)
-                    )
-                }
-            }
-    }
-
     private fun loadPostsByTag() = intent {
         val tagId = state.tagId ?: return@intent
         val generation = listGeneration.current()
-        val page = state.page  // loadMore가 올린 페이지, 세대와 함께 비교
+        val page = state.page
 
         profileRepository.getPostsByTag(tagId, page)
-            .onSuccess { (posts, hasMore) ->
+            .onSuccess { [posts, hasMore] ->
                 if (listGeneration.current() != generation || state.page != page) return@intent
                 reduce {
                     state.copy(
@@ -151,13 +121,13 @@ class SectionDetailViewModel @Inject constructor(
             }
             .onFailure { error ->
                 if (listGeneration.current() != generation || state.page != page) return@intent
-                val message = error.message ?: "로드 실패"
+                val message = error.message ?: "불러오지 못했습니다"
                 reduce {
                     state.copy(
                         isLoading = false,
-                        page = (state.page - 1).coerceAtLeast(1),  // 실패한 페이지를 다음 더보기에서 다시 받음
+                        page = (state.page - 1).coerceAtLeast(1),  // 실패한 페이지를 다음에 다시 받도록 되돌림
                         error = message,
-                        snackbarState = SnackbarState(message)
+                        snackbarState = SnackbarState(message, isSystem = true)
                     )
                 }
             }
@@ -169,7 +139,7 @@ class SectionDetailViewModel @Inject constructor(
         val page = state.page
 
         productRepository.getProductsByTag(tagId, page)
-            .onSuccess { (products, hasMore) ->
+            .onSuccess { [products, hasMore] ->
                 if (listGeneration.current() != generation || state.page != page) return@intent
                 reduce {
                     state.copy(
@@ -182,13 +152,13 @@ class SectionDetailViewModel @Inject constructor(
             }
             .onFailure { error ->
                 if (listGeneration.current() != generation || state.page != page) return@intent
-                val message = error.message ?: "로드 실패"
+                val message = error.message ?: "불러오지 못했습니다"
                 reduce {
                     state.copy(
                         isLoading = false,
-                        page = (state.page - 1).coerceAtLeast(1),  // 실패한 페이지를 다음 더보기에서 다시 받음
+                        page = (state.page - 1).coerceAtLeast(1),  // 실패한 페이지를 다음에 다시 받도록 되돌림
                         error = message,
-                        snackbarState = SnackbarState(message)
+                        snackbarState = SnackbarState(message, isSystem = true)
                     )
                 }
             }
@@ -196,7 +166,6 @@ class SectionDetailViewModel @Inject constructor(
 
     private fun loadMore() = intent {
         if (state.isLoading || !state.hasMore) return@intent
-        if (state.sectionType == SectionType.PINNED_POST) return@intent  // 고정 포스트는 더 로드 없음
 
         reduce {
             state.copy(
@@ -208,7 +177,7 @@ class SectionDetailViewModel @Inject constructor(
     }
 
     private fun refresh() = intent {
-        listGeneration.next()  // 진행 중이던 더보기·첫 로드 버림
+        listGeneration.next()  // 진행 중인 로드 응답 무시
         reduce {
             state.copy(
                 page = 1,

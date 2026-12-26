@@ -1,7 +1,6 @@
 package com.ninezero.halo.feature.subscription.presentation.my_subscriptions
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -26,18 +24,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.button.GlassIconButton
+import com.ninezero.halo.core.ui.components.button.PillButtonTone
 import com.ninezero.halo.core.ui.components.chip.HaloFilterChip
 import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
@@ -45,8 +39,10 @@ import com.ninezero.halo.core.ui.components.list.HaloPullToRefreshBox
 import com.ninezero.halo.core.ui.components.list.InfiniteScrollTrigger
 import com.ninezero.halo.core.ui.components.list.ListErrorState
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
-import com.ninezero.halo.core.ui.components.overlay.CenterToast
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.feature.subscription.domain.model.SubscriptionStatus
@@ -60,7 +56,7 @@ import org.orbitmvi.orbit.compose.collectSideEffect
 @Composable
 fun MySubscriptionsScreen(
     onNavigateBack: () -> Unit,
-    onNavigateToCreatorProfile: (Int) -> Unit = {},
+    onNavigateToCreatorProfile: (Int) -> Unit,
     viewModel: MySubscriptionsViewModel = hiltViewModel()
 ) {
     val state by viewModel.collectAsState()
@@ -116,6 +112,8 @@ internal fun MySubscriptionsScreenContent(
         HaloPullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = { onIntent(MySubscriptionsIntent.RefreshSubscriptions) },
+            snackbarHostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.fillMaxSize(),
             indicatorPadding = PaddingValues(top = headerHeight)
         ) {
@@ -126,7 +124,7 @@ internal fun MySubscriptionsScreenContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .hazeSource(hazeState),
-                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp)
+                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp + buttonNavigationHeight())
                     ) {
                         items(5) {
                             SubscriptionCardSkeleton()
@@ -134,10 +132,12 @@ internal fun MySubscriptionsScreenContent(
                     }
                 }
 
-                // 에러 상태는 정적 Box, 재시도 버튼으로 복구
+                // 오류 상태
                 !state.isLoading && state.error != null && state.subscriptions.isEmpty() -> {
                     Box(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .hazeSource(hazeState),
                         contentAlignment = Alignment.Center
                     ) {
                         ListErrorState(
@@ -150,7 +150,9 @@ internal fun MySubscriptionsScreenContent(
 
                 !state.isLoading && state.subscriptions.isEmpty() -> {
                     Box(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .hazeSource(hazeState),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -169,7 +171,7 @@ internal fun MySubscriptionsScreenContent(
                             .hazeSource(hazeState),
                         contentPadding = PaddingValues(
                             top = headerHeight,
-                            bottom = 32.dp
+                            bottom = 32.dp + buttonNavigationHeight()
                         )
                     ) {
                         items(
@@ -181,12 +183,7 @@ internal fun MySubscriptionsScreenContent(
                                     subscription = subscription,
                                     onAutoRenewChange = { autoRenew ->
                                         if (autoRenew) {
-                                            onIntent(
-                                                MySubscriptionsIntent.ToggleAutoRenew(
-                                                    subscription.id,
-                                                    true
-                                                )
-                                            )
+                                            onIntent(MySubscriptionsIntent.EnableAutoRenew(subscription.id))
                                         } else {
                                             onIntent(
                                                 MySubscriptionsIntent.RequestAutoRenewOff(
@@ -204,20 +201,14 @@ internal fun MySubscriptionsScreenContent(
                                     },
                                     isUpdatingAutoRenew = state.isUpdatingAutoRenew
                                 )
-                                HorizontalDivider(
-                                    thickness = 0.5.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                )
+                                HaloDivider()
                             }
                         }
 
                         // 추가 로딩 스켈레톤
-                        if (state.isLoading && state.subscriptions.isNotEmpty()) {
+                        if (state.isLoading) {
                             items(3) {
-                                HorizontalDivider(
-                                    thickness = 0.5.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                )
+                                HaloDivider()
                                 SubscriptionCardSkeleton()
                             }
                         }
@@ -231,9 +222,7 @@ internal fun MySubscriptionsScreenContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .haloBlur(hazeState, HaloBlurs.fadeDown(backgroundColor))
-                .pointerInput(Unit) {
-                    detectTapGestures { /* 터치 이벤트 소비 */ }
-                }
+                .blockTouches()
                 .onGloballyPositioned { coordinates ->
                     headerHeight = with(density) { coordinates.size.height.toDp() }
                 }
@@ -246,10 +235,9 @@ internal fun MySubscriptionsScreenContent(
             ) {
                 GlassIconButton(
                     onClick = { onIntent(MySubscriptionsIntent.NavigateBack) },
-                    icon = painterResource(R.drawable.ic_chevron_left),
+                    icon = R.drawable.ic_chevron_left,
                     contentDescription = "뒤로가기",
                     hazeState = hazeState,
-                    backgroundColor = backgroundColor,
                     modifier = Modifier.align(Alignment.CenterStart)
                 )
 
@@ -295,6 +283,7 @@ internal fun MySubscriptionsScreenContent(
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
@@ -303,23 +292,13 @@ internal fun MySubscriptionsScreenContent(
     state.autoRenewOffTarget?.let { target ->
         ConfirmDialog(
             profileImageUrl = target.creatorAvatarUrl,
-            annotatedMessage = buildAnnotatedString {
-                withStyle(style = SpanStyle(fontWeight = FontWeight.Bold)) {
-                    append(target.creatorUsername)
-                }
-                append("님 멤버십 자동 갱신을 해제할까요?\n만료일까지 혜택은 그대로 유지됩니다.")
-            },
+            title = "${target.creatorUsername}님 멤버십 자동 갱신을 해제할까요?",
+            message = "만료일까지 혜택은 그대로 유지됩니다.",
             confirmText = "해제",
             dismissText = "취소",
-            confirmColor = MaterialTheme.colorScheme.error,
+            confirmTone = PillButtonTone.Destructive,
             onConfirm = { onIntent(MySubscriptionsIntent.ConfirmAutoRenewOff) },
             onDismiss = { onIntent(MySubscriptionsIntent.DismissAutoRenewOffDialog) }
         )
     }
-
-    CenterToast(
-        visible = state.toastMessage != null,
-        message = state.toastMessage ?: "",
-        onDismiss = { onIntent(MySubscriptionsIntent.DismissToast) }
-    )
 }

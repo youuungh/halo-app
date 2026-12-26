@@ -1,8 +1,8 @@
 package com.ninezero.halo.feature.store.presentation.order_detail
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -21,42 +20,43 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
+import com.ninezero.halo.core.ui.components.button.PillButtonTone
 import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
 import com.ninezero.halo.core.ui.components.layout.HazeScreenHeader
+import com.ninezero.halo.core.ui.components.layout.OnReturnEffect
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
 import com.ninezero.halo.core.ui.components.list.HaloPullToRefreshBox
 import com.ninezero.halo.core.ui.components.list.ListErrorState
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
-import com.ninezero.halo.core.util.Constants
 import com.ninezero.halo.core.util.toFormattedDate
+import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.store.domain.model.OrderCreatorGroup
 import com.ninezero.halo.feature.store.domain.model.OrderItem
 import com.ninezero.halo.feature.store.domain.model.OrderStatus
 import com.ninezero.halo.feature.store.domain.model.PaymentStatus
-import com.ninezero.halo.feature.store.domain.model.ShippingStatus
 import com.ninezero.halo.feature.store.domain.model.creatorGroupsOrFallback
 import com.ninezero.halo.feature.store.domain.model.isCancellable
+import com.ninezero.halo.feature.store.domain.model.isMoving
 import com.ninezero.halo.feature.store.presentation.components.CartCircleButton
-import com.ninezero.halo.feature.store.presentation.components.OrderCreatorGroupHeader
 import com.ninezero.halo.feature.store.presentation.components.OrderDetailItemRow
 import com.ninezero.halo.feature.store.presentation.components.OrderGroupAction
 import com.ninezero.halo.feature.store.presentation.components.OrderGroupActionBar
 import com.ninezero.halo.feature.store.presentation.components.ShippingTrackingBottomSheet
+import com.ninezero.halo.feature.store.presentation.components.reviewDeadlineLabel
 import com.ninezero.halo.feature.store.presentation.order_detail.components.CancelOrderBottomSheet
 import com.ninezero.halo.feature.store.presentation.order_detail.components.InfoRow
+import com.ninezero.halo.feature.store.presentation.order_detail.components.OrderCreatorGroupHeader
 import com.ninezero.halo.feature.store.presentation.order_detail.components.OrderPaymentAmounts
 import com.ninezero.halo.feature.store.presentation.order_detail.components.OrderPaymentSection
 import com.ninezero.halo.feature.store.presentation.order_detail.components.OrderSectionDivider
@@ -69,28 +69,19 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
-import java.util.concurrent.TimeUnit
 
 @Composable
 fun OrderDetailScreen(
     onNavigateBack: () -> Unit,
     onNavigateToProductDetail: (productId: Int) -> Unit,
-    onNavigateToCart: () -> Unit = {},
-    onNavigateToCreateReview: (productId: Int, orderId: Int, productName: String, productImageUrl: String?) -> Unit = { _, _, _, _ -> },
+    onNavigateToCart: () -> Unit,
+    onNavigateToCreateReview: (productId: Int, orderId: Int, productName: String, productImageUrl: String?) -> Unit,
     viewModel: OrderDetailViewModel = hiltViewModel()
 ) {
-    val state = viewModel.collectAsState().value
+    val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // 복귀 시 자동 새로고침, 첫 진입은 스킵. saveable 가드로 복귀 새로고침 보장
-    var hasInitialResumeHandled by rememberSaveable { mutableStateOf(false) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (hasInitialResumeHandled) {
-            viewModel.onIntent(OrderDetailIntent.Load)
-        } else {
-            hasInitialResumeHandled = true
-        }
-    }
+    OnReturnEffect { viewModel.onIntent(OrderDetailIntent.Load) }
 
     viewModel.collectSideEffect { sideEffect ->
         when (sideEffect) {
@@ -117,54 +108,21 @@ fun OrderDetailScreen(
 
     OrderDetailScreenContent(
         state = state,
-        snackbarHostState = snackbarHostState,
-        onNavigateBack = { viewModel.onIntent(OrderDetailIntent.NavigateBack) },
-        onCancelOrder = { creatorId ->
-            viewModel.onIntent(
-                OrderDetailIntent.ShowCancelSheet(
-                    creatorId
-                )
-            )
-        },
-        onDismissCancelSheet = { viewModel.onIntent(OrderDetailIntent.DismissCancelSheet) },
-        onSelectCancelReason = { viewModel.onIntent(OrderDetailIntent.SelectCancelReason(it)) },
-        onUpdateOtherCancelReason = { viewModel.onIntent(OrderDetailIntent.UpdateOtherCancelReason(it)) },
-        onProceedCancel = { viewModel.onIntent(OrderDetailIntent.ProceedCancelFromSheet) },
-        onConfirmCancel = { viewModel.onIntent(OrderDetailIntent.ConfirmCancel) },
-        onDismissCancel = { viewModel.onIntent(OrderDetailIntent.DismissCancelConfirm) },
-        onRetry = { viewModel.onIntent(OrderDetailIntent.Load) },
-        onWriteReview = { item -> viewModel.onIntent(OrderDetailIntent.WriteReview(item)) },
-        onTrackShipping = { item -> viewModel.onIntent(OrderDetailIntent.ShowShippingSheet(item)) },
-        onAddToCart = { item -> viewModel.onIntent(OrderDetailIntent.AddToCart(item)) },
-        onProductImageClick = { item -> viewModel.onIntent(OrderDetailIntent.OpenProduct(item)) },
-        onDismissShippingSheet = { viewModel.onIntent(OrderDetailIntent.DismissShippingSheet) }
+        onIntent = viewModel::onIntent,
+        snackbarHostState = snackbarHostState
     )
 }
 
 @Composable
 internal fun OrderDetailScreenContent(
     state: OrderDetailState,
-    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    onNavigateBack: () -> Unit = {},
-    onCancelOrder: (Int) -> Unit = {},
-    onDismissCancelSheet: () -> Unit = {},
-    onSelectCancelReason: (CancelReason) -> Unit = {},
-    onUpdateOtherCancelReason: (String) -> Unit = {},
-    onProceedCancel: () -> Unit = {},
-    onConfirmCancel: () -> Unit = {},
-    onDismissCancel: () -> Unit = {},
-    onRetry: () -> Unit = {},
-    onWriteReview: (OrderItem) -> Unit = {},
-    onTrackShipping: (OrderItem) -> Unit = {},
-    onAddToCart: (OrderItem) -> Unit = {},
-    onProductImageClick: (OrderItem) -> Unit = {},
-    onDismissShippingSheet: () -> Unit = {}
+    onIntent: (OrderDetailIntent) -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     val backgroundColor = MaterialTheme.colorScheme.background
     val hazeState = remember { HazeState() }
     val listState = rememberLazyListState()
     var headerHeight by rememberSaveableDp()
-    val numberFormat = rememberKoreanNumberFormat()
     val order = state.order
     var reviewPickerItems by remember { mutableStateOf<List<OrderItem>>(emptyList()) }
 
@@ -175,7 +133,9 @@ internal fun OrderDetailScreenContent(
     ) {
         HaloPullToRefreshBox(
             isRefreshing = state.isLoading && order != null,
-            onRefresh = onRetry,
+            onRefresh = { onIntent(OrderDetailIntent.Load) },
+            snackbarHostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.fillMaxSize(),
             indicatorPadding = PaddingValues(top = headerHeight)
         ) {
@@ -186,7 +146,7 @@ internal fun OrderDetailScreenContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .hazeSource(hazeState),
-                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp)
+                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp + buttonNavigationHeight())
                     ) {
                         orderDetailSkeleton()
                     }
@@ -196,13 +156,14 @@ internal fun OrderDetailScreenContent(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .hazeSource(hazeState)
                             .padding(top = headerHeight),
                         contentAlignment = Alignment.Center
                     ) {
                         ListErrorState(
                             title = "주문 정보를 불러오지 못했습니다",
                             reason = state.error,
-                            onRetry = onRetry
+                            onRetry = { onIntent(OrderDetailIntent.Load) }
                         )
                     }
                 }
@@ -216,34 +177,17 @@ internal fun OrderDetailScreenContent(
                     val displayOrderItems =
                         displayCreatorGroups.flatMap { it.items }.ifEmpty { order.items }
 
-                    // 리뷰 마감 계산
-                    val reviewDeadlineBaseMillis =
-                        remember(isDelivered, order.actualDeliveryDate, order.updatedAt) {
-                            if (!isDelivered) null
-                            else order.actualDeliveryDate ?: order.updatedAt
-                        }
-                    val reviewDeadlineLabel = remember(reviewDeadlineBaseMillis) {
-                        reviewDeadlineBaseMillis?.let { base ->
-                            val now = System.currentTimeMillis()
-                            val daysPassed = TimeUnit.MILLISECONDS.toDays(now - base).toInt()
-                            val daysLeft =
-                                Constants.Commerce.REVIEW_WRITE_DEADLINE_DAYS - daysPassed
-                            when {
-                                daysLeft < 0 -> "만료"
-                                daysLeft == 0 -> "D-Day"
-                                else -> "D-$daysLeft"
-                            }
-                        }
+                    val reviewDeadlineLabel = remember(isDelivered, order.actualDeliveryDate, order.updatedAt) {
+                        if (isDelivered) reviewDeadlineLabel(order.actualDeliveryDate ?: order.updatedAt) else null
                     }
-                    val canWriteReview =
-                        isDelivered && reviewDeadlineLabel != null && reviewDeadlineLabel != "만료"
+                    val canWriteReview = reviewDeadlineLabel != null
 
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
                             .fillMaxSize()
                             .hazeSource(hazeState),
-                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp)
+                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp + buttonNavigationHeight())
                     ) {
                         // 주문 정보
                         item(key = "order_info") {
@@ -293,25 +237,18 @@ internal fun OrderDetailScreenContent(
                                             status = group.status,
                                             shippingStatus = group.shippingStatus
                                         )
-                                        HorizontalDivider(
-                                            thickness = 0.5.dp,
-                                            color = MaterialTheme.colorScheme.outlineVariant.copy(
-                                                alpha = 0.5f
-                                            )
-                                        )
+                                        HaloDivider()
                                     }
 
-                                    // 상품 사이는 선 없이 여백만
                                     group.items.forEach { item ->
                                         OrderDetailItemRow(
                                             item = item,
-                                            numberFormat = numberFormat,
-                                            // 영수증이라 라인 합계만
+                                            // 합계 금액만 표시
                                             showLineTotal = true,
-                                            onImageClick = { onProductImageClick(item) },
-                                            // 취소된 그룹·삭제된 상품은 다시 담기 없음
+                                            onImageClick = { onIntent(OrderDetailIntent.OpenProduct(item)) },
+                                            // 취소됐거나 삭제된 상품은 장바구니 버튼 없음
                                             trailing = if (!isGroupCancelled && item.isProductActive) {
-                                                { CartCircleButton(onClick = { onAddToCart(item) }) }
+                                                { CartCircleButton(onClick = { onIntent(OrderDetailIntent.AddToCart(item)) }) }
                                             } else {
                                                 null
                                             }
@@ -320,12 +257,7 @@ internal fun OrderDetailScreenContent(
 
                                     val groupRefundedAt = group.refundedAt
                                     if (groupRefundedAt != null) {
-                                        HorizontalDivider(
-                                            thickness = 0.5.dp,
-                                            color = MaterialTheme.colorScheme.outlineVariant.copy(
-                                                alpha = 0.5f
-                                            )
-                                        )
+                                        HaloDivider()
                                         Column(
                                             modifier = Modifier.padding(
                                                 horizontal = 16.dp,
@@ -343,7 +275,7 @@ internal fun OrderDetailScreenContent(
                                             if (groupRefundValue != null) {
                                                 InfoRow(
                                                     "환불 금액",
-                                                    "${numberFormat.format(groupRefundValue)}원"
+                                                    groupRefundValue.toFormattedPrice()
                                                 )
                                             }
                                             val groupRefundReason = group.refundReason
@@ -359,7 +291,7 @@ internal fun OrderDetailScreenContent(
                                         OrderGroupActionBar(
                                             groupActions(
                                                 group = group,
-                                                // 결제 확인 중엔 청구 여부가 정해진 뒤
+                                                // 결제 확인 중에는 취소 불가
                                                 canCancel = group.isCancellable() && order.paymentStatus != PaymentStatus.PENDING,
                                                 reviewItems = if (canWriteReview) {
                                                     group.items.filter { !it.hasReview && it.isProductActive }
@@ -369,10 +301,14 @@ internal fun OrderDetailScreenContent(
                                                 reviewDeadlineLabel = reviewDeadlineLabel,
                                                 isCancelling = state.isCancelling && state.cancelConfirmCreatorId == group.creatorId,
                                                 cancelEnabled = !state.isCancelling,
-                                                onCancel = { group.creatorId?.let(onCancelOrder) },
-                                                onTrackShipping = { onTrackShipping(group.items.first()) },
+                                                onCancel = { group.creatorId?.let { onIntent(OrderDetailIntent.ShowCancelSheet(it)) } },
+                                                onTrackShipping = { onIntent(OrderDetailIntent.ShowShippingSheet(group.items.first())) },
                                                 onWriteReview = { items ->
-                                                    if (items.size == 1) onWriteReview(items.first()) else reviewPickerItems = items
+                                                    if (items.size == 1) {
+                                                        onIntent(OrderDetailIntent.WriteReview(items.first()))
+                                                    } else {
+                                                        reviewPickerItems = items
+                                                    }
                                                 }
                                             )
                                         )
@@ -417,8 +353,7 @@ internal fun OrderDetailScreenContent(
                                     paymentProviderText = order.paymentProvider?.let(::getPaymentProviderText)
                                 ),
                                 groups = displayCreatorGroups,
-                                showEarn = order.status != OrderStatus.CANCELLED && order.paymentStatus != PaymentStatus.REFUNDED,
-                                numberFormat = numberFormat
+                                showEarn = order.status != OrderStatus.CANCELLED && order.paymentStatus != PaymentStatus.REFUNDED
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                         }
@@ -431,22 +366,23 @@ internal fun OrderDetailScreenContent(
             title = "주문 상세",
             hazeState = hazeState,
             backgroundColor = backgroundColor,
-            onNavigateBack = onNavigateBack,
+            onNavigateBack = { onIntent(OrderDetailIntent.NavigateBack) },
             onHeightMeasured = { headerHeight = it }
         )
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
 
+        // 취소 중에는 뒤로가기 막음
+        BackHandler(enabled = state.isCancelling) {}
         if (state.isCancelling) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures { /* 터치 이벤트 소비 */ }
-                    }
+                    .blockTouches()
             )
         }
     }
@@ -458,11 +394,10 @@ internal fun OrderDetailScreenContent(
             selectedReason = state.selectedCancelReason,
             otherReason = state.otherCancelReason,
             isCancelling = state.isCancelling,
-            numberFormat = numberFormat,
-            onSelectReason = onSelectCancelReason,
-            onUpdateOtherReason = onUpdateOtherCancelReason,
-            onProceed = onProceedCancel,
-            onDismiss = onDismissCancelSheet
+            onSelectReason = { onIntent(OrderDetailIntent.SelectCancelReason(it)) },
+            onUpdateOtherReason = { onIntent(OrderDetailIntent.UpdateOtherCancelReason(it)) },
+            onProceed = { onIntent(OrderDetailIntent.ProceedCancelFromSheet) },
+            onDismiss = { onIntent(OrderDetailIntent.DismissCancelSheet) }
         )
     }
 
@@ -473,19 +408,18 @@ internal fun OrderDetailScreenContent(
             title = cancelGroup?.creatorName?.let { "$it 상품을 취소하시겠어요?" } ?: "주문을 취소하시겠어요?",
             confirmText = "주문 취소",
             dismissText = "돌아가기",
-            confirmColor = MaterialTheme.colorScheme.error,
-            onConfirm = onConfirmCancel,
-            onDismiss = onDismissCancel
+            confirmTone = PillButtonTone.Destructive,
+            onConfirm = { onIntent(OrderDetailIntent.ConfirmCancel) },
+            onDismiss = { onIntent(OrderDetailIntent.DismissCancelConfirm) }
         )
     }
 
     if (reviewPickerItems.isNotEmpty()) {
         ReviewPickerSheet(
             items = reviewPickerItems,
-            numberFormat = numberFormat,
             onPick = { item ->
                 reviewPickerItems = emptyList()
-                onWriteReview(item)
+                onIntent(OrderDetailIntent.WriteReview(item))
             },
             onDismiss = { reviewPickerItems = emptyList() }
         )
@@ -499,12 +433,12 @@ internal fun OrderDetailScreenContent(
             group = selectedGroup,
             shippingStatus = state.shippingStatus,
             isLoading = state.isShippingStatusLoading,
-            onDismiss = onDismissShippingSheet
+            onDismiss = { onIntent(OrderDetailIntent.DismissShippingSheet) }
         )
     }
 }
 
-/** 그룹 아래 글자 버튼: 취소·배송조회·리뷰 */
+/** 그룹 아래 글자 버튼: 취소·배송 조회·리뷰 */
 @Composable
 private fun groupActions(
     group: OrderCreatorGroup,
@@ -529,10 +463,9 @@ private fun groupActions(
             )
         )
     }
-    val isMoving = group.shippingStatus in setOf(ShippingStatus.SHIPPED, ShippingStatus.IN_TRANSIT, ShippingStatus.OUT_FOR_DELIVERY)
     val tracking = OrderGroupAction(
-        label = "배송조회",
-        color = if (isMoving) colors.primary else colors.onSurface,
+        label = "배송 조회",
+        color = if (group.shippingStatus.isMoving) colors.primary else colors.onSurface,
         onClick = onTrackShipping
     )
     if (reviewItems.isEmpty()) return listOf(tracking)

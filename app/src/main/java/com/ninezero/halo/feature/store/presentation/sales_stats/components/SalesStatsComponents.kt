@@ -41,9 +41,9 @@ import com.ninezero.halo.feature.store.domain.model.MonthRevenue
 import java.time.YearMonth
 import kotlin.math.roundToInt
 
-private val BAR_AREA_HEIGHT = 92.dp
-private val VALUE_LABEL_RESERVE = 22.dp
-private val MONTH_LABEL_RESERVE = 20.dp
+private val BarAreaHeight = 92.dp
+private val ValueLabelReserve = 22.dp
+private val MonthLabelReserve = 20.dp
 
 @Composable
 fun SalesTrendBars(
@@ -63,17 +63,17 @@ fun SalesTrendBars(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(BAR_AREA_HEIGHT + VALUE_LABEL_RESERVE + MONTH_LABEL_RESERVE)
+            .height(BarAreaHeight + ValueLabelReserve + MonthLabelReserve)
     ) {
         val n = trend.size
         val w = size.width
-        val areaTop = VALUE_LABEL_RESERVE.toPx()
-        val areaH = BAR_AREA_HEIGHT.toPx()
+        val areaTop = ValueLabelReserve.toPx()
+        val areaH = BarAreaHeight.toPx()
         val barW = (w / n) * 0.62f
         val corner = CornerRadius(4.dp.toPx(), 4.dp.toPx())
         val minBar = 3.dp.toPx()
 
-        // edge-to-edge 중심 좌표
+        // 양끝 막대가 가장자리에 붙는 중심 좌표
         fun centerX(i: Int): Float =
             if (n > 1) barW / 2f + i * (w - barW) / (n - 1) else w / 2f
 
@@ -82,7 +82,7 @@ fun SalesTrendBars(
             Offset(centerX(i), areaTop + areaH * (1f - ratio))
         }
 
-        // 막대 + 값 라벨, 선택한 달·최고 달만
+        // 막대, 선택한 달과 최고 달만 값 표시
         trend.forEachIndexed { i, item ->
             val cx = tops[i].x
             val isSelected = item.month == selectedMonth

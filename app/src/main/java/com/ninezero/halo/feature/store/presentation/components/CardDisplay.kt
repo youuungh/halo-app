@@ -2,7 +2,7 @@ package com.ninezero.halo.feature.store.presentation.components
 
 import com.ninezero.halo.feature.store.domain.model.BillingCard
 
-/** 토스 발급사 코드별 카드사명 */
+/** 토스 카드사 코드 */
 private val CARD_ISSUER_CODES = mapOf(
     "3K" to "기업비씨", "46" to "광주", "71" to "롯데", "30" to "산업",
     "31" to "BC", "51" to "삼성", "38" to "새마을", "41" to "신한",
@@ -18,7 +18,7 @@ fun cardIssuerName(raw: String?): String? {
     return CARD_ISSUER_CODES[value.uppercase()]?.let { "${it}카드" } ?: value
 }
 
-/** 저장카드 표시 라벨 */
+/** 저장 카드 이름 */
 fun cardLabel(card: BillingCard?): String {
     val name = cardIssuerName(card?.cardCompany) ?: "저장카드"
     val tail = card?.cardNumberMasked?.trim()?.takeIf { it.isNotBlank() }?.takeLast(4)

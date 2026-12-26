@@ -1,7 +1,6 @@
 package com.ninezero.halo.feature.point.presentation
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -26,10 +24,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -42,8 +38,11 @@ import com.ninezero.halo.core.ui.components.list.HaloPullToRefreshBox
 import com.ninezero.halo.core.ui.components.list.InfiniteScrollTrigger
 import com.ninezero.halo.core.ui.components.list.ListErrorState
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
 import com.ninezero.halo.core.ui.components.picker.MonthNavigationBar
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.feature.point.presentation.components.PointBalanceCard
@@ -96,7 +95,7 @@ internal fun PointScreenContent(
     val density = LocalDensity.current
     val listState = rememberLazyListState()
     var headerHeight by rememberSaveableDp()
-    // 칩이 톱바에 붙었을 때만 블러, 가장자리 얼룩 방지
+    // 칩이 톱바에 붙었을 때만 블러 적용
     val isChipsPinned by remember(listState, density) {
         derivedStateOf {
             val info = listState.layoutInfo
@@ -123,6 +122,8 @@ internal fun PointScreenContent(
         HaloPullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = { onIntent(PointIntent.RefreshData) },
+            snackbarHostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.fillMaxSize(),
             indicatorPadding = PaddingValues(top = headerHeight)
         ) {
@@ -136,7 +137,7 @@ internal fun PointScreenContent(
                             .hazeSource(hazeState),
                         contentPadding = PaddingValues(
                             top = headerHeight,
-                            bottom = 16.dp
+                            bottom = 16.dp + buttonNavigationHeight()
                         )
                     ) {
                         item { PointBalanceCardSkeleton() }
@@ -154,7 +155,7 @@ internal fun PointScreenContent(
                             .hazeSource(hazeState),
                         contentPadding = PaddingValues(
                             top = headerHeight,
-                            bottom = 16.dp
+                            bottom = 16.dp + buttonNavigationHeight()
                         )
                     ) {
                         item {
@@ -175,12 +176,10 @@ internal fun PointScreenContent(
                             )
                         }
 
-                        // 필터 칩 자리
                         item(key = CHIP_SLOT_KEY) {
                             Spacer(modifier = Modifier.height(chipsHeight))
                         }
 
-                        // 필터 변경 시 로딩
                         if (state.isLoading && state.histories.isEmpty()) {
                             items(5) {
                                 PointHistoryItemSkeleton()
@@ -225,11 +224,7 @@ internal fun PointScreenContent(
                             ) { index, history ->
                                 PointHistoryItem(history = history)
                                 if (index < state.histories.lastIndex) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                        thickness = 0.5.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                    )
+                                    HaloDivider(modifier = Modifier.padding(horizontal = 16.dp))
                                 }
                             }
 
@@ -244,7 +239,7 @@ internal fun PointScreenContent(
                 }
             }
 
-            // 필터 칩, 플로팅. 새로고침 표시가 위에 오도록 박스 안
+            // 필터 칩, 새로고침 표시보다 아래에 그림
             if (!isInitialLoading) {
                 Box(
                     modifier = Modifier
@@ -253,7 +248,7 @@ internal fun PointScreenContent(
                             val headerPx = headerHeight.roundToPx()
                             val info = listState.layoutInfo
                             val slot = info.visibleItemsInfo.firstOrNull { it.key == CHIP_SLOT_KEY }
-                            // 슬롯이 안 보임 = 스크롤로 지나감 -> 톱바 아래 고정
+                            // 화면 위로 지나갔으면 톱바 아래에 고정
                             val y = slot?.let { it.offset - info.viewportStartOffset } ?: headerPx
                             IntOffset(0, y.coerceAtLeast(headerPx))
                         }
@@ -282,9 +277,7 @@ internal fun PointScreenContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .haloBlur(hazeState, HaloBlurs.floatingHeader(backgroundColor))
-                .pointerInput(Unit) {
-                    detectTapGestures { /* 터치 이벤트 소비 */ }
-                }
+                .blockTouches()
         ) {
             Box(
                 modifier = Modifier
@@ -297,10 +290,9 @@ internal fun PointScreenContent(
             ) {
                 GlassIconButton(
                     onClick = { onIntent(PointIntent.NavigateBack) },
-                    icon = painterResource(R.drawable.ic_chevron_left),
+                    icon = R.drawable.ic_chevron_left,
                     contentDescription = "뒤로가기",
                     hazeState = hazeState,
-                    backgroundColor = backgroundColor,
                     modifier = Modifier.align(Alignment.CenterStart)
                 )
 
@@ -317,6 +309,7 @@ internal fun PointScreenContent(
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }

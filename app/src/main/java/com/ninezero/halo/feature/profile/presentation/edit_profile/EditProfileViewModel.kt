@@ -1,6 +1,5 @@
 package com.ninezero.halo.feature.profile.presentation.edit_profile
 
-import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarState
@@ -17,7 +16,6 @@ import javax.inject.Inject
 
 @HiltViewModel
 class EditProfileViewModel @Inject constructor(
-    private val application: Application,
     private val getMyProfileUseCase: GetMyProfileUseCase,
     private val updateProfileUseCase: UpdateProfileUseCase,
     private val uploadAvatarUseCase: UploadAvatarUseCase
@@ -40,6 +38,8 @@ class EditProfileViewModel @Inject constructor(
             is EditProfileIntent.AvatarSelected -> updateAvatar(intent.uri)
             is EditProfileIntent.SaveProfile -> saveProfile()
             is EditProfileIntent.NavigateBack -> navigateBack()
+            is EditProfileIntent.ConfirmExit -> confirmExit()
+            is EditProfileIntent.DismissExitConfirm -> dismissExitConfirm()
             is EditProfileIntent.SnackbarDismissed -> dismissSnackbar()
         }
     }
@@ -90,22 +90,12 @@ class EditProfileViewModel @Inject constructor(
 
     private fun updateBio(bio: String) = blockingIntent {
         if (bio.length > 300) return@blockingIntent
-        reduce {
-            state.copy(
-                bio = bio,
-                bioError = null
-            )
-        }
+        reduce { state.copy(bio = bio) }
     }
 
     private fun updateLocation(location: String) = blockingIntent {
         if (location.length > 100) return@blockingIntent
-        reduce {
-            state.copy(
-                location = location,
-                locationError = null
-            )
-        }
+        reduce { state.copy(location = location) }
     }
 
     private fun updateWebsite(website: String) = blockingIntent {
@@ -130,16 +120,6 @@ class EditProfileViewModel @Inject constructor(
             hasError = true
         }
 
-        if (state.bio.length > 300) {
-            reduce { state.copy(bioError = "소개는 300자 이하로 입력해주세요") }
-            hasError = true
-        }
-
-        if (state.location.length > 100) {
-            reduce { state.copy(locationError = "위치는 100자 이하로 입력해주세요") }
-            hasError = true
-        }
-
         if (state.website.isNotBlank() &&
             !state.website.startsWith("http://") &&
             !state.website.startsWith("https://")
@@ -152,12 +132,11 @@ class EditProfileViewModel @Inject constructor(
 
         reduce { state.copy(isSaving = true) }
 
-        // 아바타 업로드
+        // 프로필 사진 업로드
         var avatarUploadFailed = false
         state.selectedAvatarUri?.let { uri ->
             uploadAvatarUseCase(uri)
                 .onSuccess { profile ->
-                    // 즉시 navigate back할 거라 state 정리는 불필요
                     reduce { state.copy(avatarUrl = profile.avatarUrl) }
                 }
                 .onFailure { error ->
@@ -165,14 +144,14 @@ class EditProfileViewModel @Inject constructor(
                     reduce {
                         state.copy(
                             snackbarState = SnackbarState(
-                                message = error.message ?: "아바타 업로드 실패"
+                                error.message ?: "프로필 사진 업로드에 실패했습니다"
                             )
                         )
                     }
                 }
         }
 
-        // 아바타가 실패해도 저장, 빈 칸은 서버에서 지움
+        // 프로필 사진이 실패해도 나머지는 저장
         val request = UpdateProfileRequest(
             displayName = state.displayName,
             bio = state.bio.trim(),
@@ -184,7 +163,7 @@ class EditProfileViewModel @Inject constructor(
             .onSuccess {
                 reduce { state.copy(isSaving = false) }
                 if (avatarUploadFailed) {
-                    postSideEffect(EditProfileSideEffect.ShowToast("프로필이 저장되었습니다 (아바타 업로드 실패)"))
+                    postSideEffect(EditProfileSideEffect.ShowToast("프로필은 저장했지만 프로필 사진 업로드에 실패했습니다"))
                 }
                 postSideEffect(EditProfileSideEffect.NavigateBack)
             }
@@ -193,7 +172,7 @@ class EditProfileViewModel @Inject constructor(
                     state.copy(
                         isSaving = false,
                         snackbarState = SnackbarState(
-                            message = error.message ?: "프로필 저장 실패"
+                            error.message ?: "프로필 저장에 실패했습니다"
                         )
                     )
                 }
@@ -201,6 +180,19 @@ class EditProfileViewModel @Inject constructor(
     }
 
     private fun navigateBack() = intent {
+        if (state.hasChanges) {
+            reduce { state.copy(showExitConfirmDialog = true) }
+        } else {
+            postSideEffect(EditProfileSideEffect.NavigateBack)
+        }
+    }
+
+    private fun confirmExit() = intent {
+        reduce { state.copy(showExitConfirmDialog = false) }
         postSideEffect(EditProfileSideEffect.NavigateBack)
+    }
+
+    private fun dismissExitConfirm() = intent {
+        reduce { state.copy(showExitConfirmDialog = false) }
     }
 }

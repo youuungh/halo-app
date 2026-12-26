@@ -7,7 +7,8 @@ import com.ninezero.halo.core.datastore.ThemeMode
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarState
 import com.ninezero.halo.feature.auth.domain.usecase.LogoutUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import org.orbitmvi.orbit.OrbitContainer
 import org.orbitmvi.orbit.OrbitContainerHost
 import org.orbitmvi.orbit.viewmodel.orbitContainer
@@ -27,11 +28,9 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun observeThemeMode() {
-        viewModelScope.launch {
-            preferencesManager.observeThemeMode().collect { mode ->
-                intent { reduce { state.copy(themeMode = mode) } }
-            }
-        }
+        preferencesManager.observeThemeMode()
+            .onEach { mode -> intent { reduce { state.copy(themeMode = mode) } } }
+            .launchIn(viewModelScope)
     }
 
     fun onIntent(intent: SettingsIntent) {
@@ -119,11 +118,11 @@ class SettingsViewModel @Inject constructor(
             .onSuccess {
                 postSideEffect(SettingsSideEffect.NavigateToLogin)
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(
                         isLoading = false,
-                        snackbarState = SnackbarState(e.message ?: "로그아웃에 실패했습니다")
+                        snackbarState = SnackbarState(error.message ?: "로그아웃에 실패했습니다")
                     )
                 }
             }

@@ -57,8 +57,8 @@ import com.ninezero.halo.feature.store.presentation.components.richTextAlign
 import com.ninezero.halo.feature.store.presentation.components.richTextColorOrNull
 import com.ninezero.halo.feature.store.presentation.components.richTextDecoration
 import com.ninezero.halo.feature.store.presentation.components.richTextStyle
-import com.ninezero.halo.feature.store.presentation.create_product.CharFormat
 import com.ninezero.halo.feature.store.presentation.create_product.EditorBlock
+import com.ninezero.halo.feature.store.presentation.create_product.splitByFormat
 
 @Composable
 fun RichEditorTextField(
@@ -67,10 +67,9 @@ fun RichEditorTextField(
     onTextChange: (String, Int) -> Unit,
     onSelectionChange: (TextRange) -> Unit,
     onFocus: () -> Unit,
-    onFocusStateChange: (Boolean) -> Unit,  // 하단 바를 포커스가 빠지는 즉시 숨기려고
+    onFocusStateChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     selectionOverride: TextRange? = null,
-    showPlaceholder: Boolean = true,
     pendingFocus: Boolean = false,
     onRequestMergeBackward: () -> Unit = {},
     onSplitListItem: (Int) -> Unit = {},
@@ -87,11 +86,10 @@ fun RichEditorTextField(
         ),
         platformStyle = PlatformTextStyle(includeFontPadding = false)
     )
-    // 빈 블록도 한 줄 높이
+    // 비어 있어도 한 줄 높이 유지
     val annotatedString = remember(block.text, block.formats) {
         buildAnnotatedString {
-            block.text.forEachIndexed { index, char ->
-                val charFormat = block.formats.getOrElse(index) { CharFormat() }
+            splitByFormat(block.text, block.formats).forEach { [text, charFormat] ->
                 withStyle(
                     SpanStyle(
                         fontWeight = if (charFormat.bold) FontWeight.Bold else FontWeight.Normal,
@@ -100,14 +98,14 @@ fun RichEditorTextField(
                         color = richTextColorOrNull(charFormat.textColor) ?: Color.Unspecified
                     )
                 ) {
-                    append(char)
+                    append(text)
                 }
             }
         }
     }
 
     var selection by remember(block.id) { mutableStateOf(TextRange(block.text.length)) }
-    // 키보드 글자 조합 범위, 빠지면 한글이 자모로 분리됨
+    // 한글 조합 범위, 없으면 자음과 모음이 분리됨
     var composition by remember(block.id) { mutableStateOf<TextRange?>(null) }
     val currentSelection = selectionOverride ?: selection
 
@@ -126,10 +124,9 @@ fun RichEditorTextField(
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     val focusRequester = remember { FocusRequester() }
     var textLayoutResult by remember(block.id) { mutableStateOf<TextLayoutResult?>(null) }
-    // 예약 높이는 state로만 읽어 effect 재실행 방지
+    // 높이가 바뀌어도 effect가 다시 실행되지 않게
     val reservePxState = rememberUpdatedState(with(density) { (bottomReserve + BringIntoViewGap).toPx() })
     val imeBottom = WindowInsets.ime.getBottom(density)
-    // 분리·병합 뒤 포커스 이동
     LaunchedEffect(pendingFocus) {
         if (pendingFocus) {
             runCatching { focusRequester.requestFocus() }
@@ -139,13 +136,13 @@ fun RichEditorTextField(
 
     LaunchedEffect(isFocused, block.text, safeSelection.start, imeBottom) {
         if (!isFocused) return@LaunchedEffect
-        // 텍스트 변경 직후엔 한 프레임 뒤 커서 사용
+        // 글자가 바뀐 직후라 한 프레임 뒤에 계산
         withFrameNanos {}
         val cursorRect = textLayoutResult?.let { layout ->
             val offset = safeSelection.start.coerceIn(0, layout.layoutInput.text.length)
             runCatching { layout.getCursorRect(offset) }.getOrNull()
         } ?: return@LaunchedEffect
-        // 데코 블록은 top 패딩만큼 커서 보정
+        // 문단 위쪽 여백만큼 커서 위치 보정
         val topPad = with(density) {
             when (block.textStyle) {
                 RichTextBlockStyle.QUOTE -> 6.dp
@@ -172,13 +169,13 @@ fun RichEditorTextField(
                 val isNewlineInsert = newValue.text.length == block.text.length + 1 &&
                     cursor in 1..newValue.text.length &&
                     newValue.text[cursor - 1] == '\n'
-                // 빈 줄 엔터 = 더블 엔터
+                // 빈 줄에서 누른 엔터
                 val isEmptyLineEnter = isNewlineInsert &&
                     (cursor - 1 == 0 || newValue.text.getOrNull(cursor - 2) == '\n')
                 when {
-                    // 리스트: 엔터마다 새 항목 블록
+                    // 목록: 엔터마다 새 항목
                     isListBlock && isNewlineInsert -> onSplitListItem(cursor)
-                    // 인용은 더블 엔터로 빠져나감
+                    // 인용: 엔터 두 번이면 끝내기
                     isQuoteBlock && isEmptyLineEnter -> onExitQuote(cursor)
                     else -> {
                         selection = newValue.selection
@@ -198,7 +195,7 @@ fun RichEditorTextField(
                     onFocusStateChange(it.isFocused)
                 }
                 .onPreviewKeyEvent { event ->
-                    // 맨 앞 백스페이스는 앞 블록과 병합
+                    // 맨 앞에서 지우면 앞 블록과 합침
                     if (event.type == KeyEventType.KeyDown &&
                         event.key == Key.Backspace &&
                         safeSelection.collapsed &&
@@ -217,7 +214,6 @@ fun RichEditorTextField(
             decorationBox = { innerTextField ->
                 RichEditorDecoration(
                     block = block,
-                    showPlaceholder = showPlaceholder,
                     listNumber = listNumber,
                     placeholderStyle = editorTextStyle.copy(
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
@@ -233,14 +229,13 @@ fun RichEditorTextField(
 @Composable
 private fun RichEditorDecoration(
     block: EditorBlock,
-    showPlaceholder: Boolean,
     listNumber: Int?,
     placeholderStyle: TextStyle,
     contentStyle: TextStyle,
     innerTextField: @Composable () -> Unit
 ) {
     val placeholder: @Composable () -> Unit = {
-        if (showPlaceholder && block.text.isEmpty()) {
+        if (block.text.isEmpty()) {
             Text(
                 text = "상세 내용을 입력하세요",
                 style = placeholderStyle
@@ -255,7 +250,7 @@ private fun RichEditorDecoration(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 6.dp, bottom = 6.dp)
-                    // 인용 막대는 전체 높이 drawBehind
+                    // 인용 세로선
                     .drawBehind {
                         drawRect(
                             color = quoteBarColor,
@@ -294,7 +289,7 @@ private fun RichEditorDecoration(
             Box(
                 modifier = Modifier
                     .fillMaxWidth(),
-                // 전체 너비 강제, 정렬 기준 통일
+                // 정렬이 맞도록 전체 너비 사용
                 propagateMinConstraints = true
             ) {
                 placeholder()

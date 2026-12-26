@@ -8,7 +8,7 @@ class TogglePinCommunityPostUseCase @Inject constructor(
     private val repository: ProfileRepository,
     private val postRepository: PostRepository
 ) {
-    // 캐시를 먼저 뒤집고 서버 결과로 맞춤
+    // 먼저 바꾸고 서버 결과로 맞춤
     suspend operator fun invoke(postId: Int): Result<Boolean> {
         val previous = postRepository.getCachedPost(postId)
         if (previous != null) {

@@ -9,13 +9,13 @@ data class MembershipManageState(
     val isRefreshing: Boolean = false,
     val plans: List<SubscriptionPlan> = emptyList(),
     val totalSubscribers: Int = 0,
-    val nextPage: Int = 1,  // 다음에 받을 페이지
+    val nextPage: Int = 1,
     val hasMore: Boolean = true,
     // 옵션 시트
     val optionSheetPlan: SubscriptionPlan? = null,
-    // 시트 관련
+    // 시트
     val showPlanBottomSheet: Boolean = false,
-    val editingPlan: SubscriptionPlan? = null,  // null이면 새로 생성, 있으면 수정
+    val editingPlan: SubscriptionPlan? = null,  // null이면 새 플랜
     val isSaving: Boolean = false,
     val saveError: String? = null,
     // 삭제 다이얼로그

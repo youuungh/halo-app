@@ -27,7 +27,7 @@ class NotificationEventRepositoryImpl @Inject constructor(
         .mapNotNull { frame ->
         try {
             when (frame.type) {
-                // data 없는 NOTIFICATION은 재조회 신호
+                // data가 없으면 목록을 다시 받으라는 신호
                 RealtimeFrameType.NOTIFICATION -> frame.data?.let {
                     NotificationEvent.NewNotification(json.decodeFromJsonElement<NotificationDto>(it).toDomain())
                 } ?: NotificationEvent.RefreshRequired

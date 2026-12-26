@@ -16,12 +16,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
 
-private const val START_FRACTION = 0.5f  // 새 영상 자동재생을 시작할 최소 가시 비율
-private const val KEEP_FRACTION = 0.15f  // 재생 중 영상을 유지할 최소 가시 비율
+private const val START_FRACTION = 0.5f  // 새 동영상 자동재생을 시작할 최소 가시 비율
+private const val KEEP_FRACTION = 0.15f  // 재생 중 동영상을 유지할 최소 가시 비율
 private const val AUTOPLAY_DEBOUNCE_MS = 150L
 private const val START_MAX_VELOCITY_ITEMS_PER_SEC = 2.0f
 
-/** 아이템의 화면 노출 비율 */
 private fun LazyListItemInfo.visibleFraction(layoutInfo: LazyListLayoutInfo): Float {
     if (size <= 0) return 0f
     val visible = (minOf(offset + size, layoutInfo.viewportEndOffset) -
@@ -29,7 +28,6 @@ private fun LazyListItemInfo.visibleFraction(layoutInfo: LazyListLayoutInfo): Fl
     return visible.toFloat() / size
 }
 
-/** 자동재생 대상 선택 */
 private fun <K> selectAutoplayTarget(  // 시작은 중앙 가까운 것, 유지는 이전 대상 우선
     layoutInfo: LazyListLayoutInfo,
     prev: K?,
@@ -52,7 +50,7 @@ private fun <K> selectAutoplayTarget(  // 시작은 중앙 가까운 것, 유지
             }
         }
     }
-    // 빠른 스크롤 중 새 시작 보류, 직전 대상 유지
+    // 빠르게 스크롤 중이면 새로 재생하지 않음
     val isNewStart = startId != null && startId != prev
     val resolved = if (isNewStart && !allowNewStart) null else startId
     return resolved ?: prev?.takeIf { canKeepPrev }
@@ -61,17 +59,16 @@ private fun <K> selectAutoplayTarget(  // 시작은 중앙 가까운 것, 유지
 /** 숨겨진 탭에서 자동재생을 끄는 값 */
 val LocalAutoplayEnabled = compositionLocalOf { true }
 
-/** 자동재생 대상 상태 */
 @Composable
-fun <K : Any> rememberAutoplayTarget(  // 빠른 플링에서는 새 시작 보류
+fun <K : Any> rememberAutoplayTarget(
     listState: LazyListState,
     keyOf: (LazyListItemInfo) -> K?
 ): State<K?> {
     val target = remember { mutableStateOf<K?>(null) }
-    val keyState = rememberUpdatedState(keyOf)  // keyOf는 최신 것을 쓰도록 추적
-    val enabled = LocalAutoplayEnabled.current  // 숨겨진 탭에서는 정지
+    val keyState = rememberUpdatedState(keyOf)
+    val enabled = LocalAutoplayEnabled.current
 
-    // 스크롤 속도, 플링 중 새 시작 차단용, 정착 판정은 isScrollInProgress
+    // 스크롤 속도, 초당 아이템 수
     val scrollVelocity = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(listState) {
         var lastPosition = Float.NaN
@@ -93,17 +90,14 @@ fun <K : Any> rememberAutoplayTarget(  // 빠른 플링에서는 새 시작 보�
 
     LaunchedEffect(listState, enabled) {
         if (!enabled) {
-            // 탭이 숨겨지면 즉시 정지
             target.value = null
             return@LaunchedEffect
         }
         snapshotFlow {
-            // 멈춰 있으면 새 시작 허용, 스크롤 중엔 느릴 때만
             val allowNewStart = !listState.isScrollInProgress ||
                 scrollVelocity.floatValue <= START_MAX_VELOCITY_ITEMS_PER_SEC
             selectAutoplayTarget(listState.layoutInfo, target.value, allowNewStart, keyState.value)
         }.collectLatest { value ->
-            // collectLatest가 직전 delay 취소
             delay(AUTOPLAY_DEBOUNCE_MS)
             target.value = value
         }
@@ -111,7 +105,6 @@ fun <K : Any> rememberAutoplayTarget(  // 빠른 플링에서는 새 시작 보�
     return target
 }
 
-/** 자동재생 포스트 id 상태 */
 @Composable
 fun rememberSettledVideoPostId(
     listState: LazyListState,

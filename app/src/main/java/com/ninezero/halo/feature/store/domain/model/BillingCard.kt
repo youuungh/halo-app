@@ -12,6 +12,6 @@ data class BillingCard(
 fun isBillingAuthCanceled(code: String?): Boolean =
     code == null || code == "PAY_PROCESS_CANCELED" || code == "USER_CANCEL"
 
-/** 토스 실패 사유 */
+/** 카드 등록 실패 안내 문구 */
 fun billingAuthFailMessage(message: String?): String =
     message?.replace(TRAILING_CODE_REGEX, "")?.takeIf { it.isNotBlank() } ?: "카드 등록에 실패했습니다"

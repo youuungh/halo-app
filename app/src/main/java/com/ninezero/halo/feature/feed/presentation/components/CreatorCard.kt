@@ -2,7 +2,6 @@ package com.ninezero.halo.feature.feed.presentation.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,7 +42,7 @@ fun CreatorCard(
         modifier = modifier
             .width(80.dp)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = null,
                 indication = null,
                 onClick = onClick
             )
@@ -60,8 +58,8 @@ fun CreatorCard(
             contentAlignment = Alignment.Center
         ) {
             AsyncImage(
-                model = creator.avatarThumbUrl ?: creator.avatarUrl,
-                contentDescription = "${creator.displayName ?: creator.username} 프로필",
+                model = creator.smallAvatarUrl,
+                contentDescription = "${creator.name} 프로필",
                 modifier = Modifier.size(64.dp),
                 contentScale = ContentScale.Crop,
                 placeholder = painterResource(R.drawable.ic_profile_placeholder),
@@ -78,7 +76,7 @@ fun CreatorCard(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                text = creator.displayName ?: creator.username,
+                text = creator.name,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,

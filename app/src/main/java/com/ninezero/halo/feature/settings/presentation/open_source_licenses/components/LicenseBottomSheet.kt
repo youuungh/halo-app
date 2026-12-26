@@ -18,7 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -43,7 +43,7 @@ fun LicenseBottomSheet(
     library: Library,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden)  // 반만 열고 끌어올리면 전체
     val scope = rememberCoroutineScope()
     val surfaceColor = MaterialTheme.colorScheme.surface
     val hazeState = remember { HazeState() }
@@ -52,7 +52,7 @@ fun LicenseBottomSheet(
 
     val statusBarPx = WindowInsets.statusBars.getTop(density)
     val statusBarDp = with(density) { statusBarPx.toDp() }
-    // 상단이 이 거리 안이면 모프 시작, 0px에서 완성
+    // 이 거리 안으로 올라오면 전체 화면 모양으로 바뀜
     val morphRangePx = statusBarPx + with(density) { 56.dp.toPx() }
     val morphProgress by remember(morphRangePx) {
         derivedStateOf {
@@ -65,7 +65,7 @@ fun LicenseBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = surfaceColor,
-        // 도킹에 가까울수록 코너를 폄
+        // 위로 올라갈수록 모서리가 각짐
         shape = RoundedCornerShape(
             topStart = lerp(28.dp, 0.dp, morphProgress),
             topEnd = lerp(28.dp, 0.dp, morphProgress)
@@ -73,17 +73,15 @@ fun LicenseBottomSheet(
         dragHandle = null,
         contentWindowInsets = { WindowInsets(0) }
     ) {
-        // 펼친 상태는 뒤로가기 시 바로 접음
-        BackHandler(
-            enabled = sheetState.currentValue == SheetValue.Expanded && sheetState.hasPartiallyExpandedState
-        ) {
-            scope.launch { sheetState.partialExpand() }
+        // 반으로 접히지 않고 바로 닫히게
+        BackHandler(enabled = sheetState.currentValue == SheetValue.Expanded) {
+            scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()  // 위로 끌면 최상단까지 확장
+                    .fillMaxSize()
                     .hazeSource(hazeState)
                     .blockSheetFling()
                     .verticalScroll(rememberScrollState(), overscrollEffect = null)

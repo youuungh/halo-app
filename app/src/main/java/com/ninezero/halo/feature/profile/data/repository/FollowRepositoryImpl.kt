@@ -10,7 +10,9 @@ import com.ninezero.halo.feature.profile.domain.model.FollowListResult
 import com.ninezero.halo.feature.profile.domain.model.FollowedCreatorsResult
 import com.ninezero.halo.feature.profile.domain.repository.FollowRepository
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class FollowRepositoryImpl @Inject constructor(
     private val api: FollowApi
 ) : FollowRepository {

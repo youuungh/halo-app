@@ -40,7 +40,6 @@ import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 private val CheckScaleSpec = spring<Float>(dampingRatio = 0.5f, stiffness = 500f)
 private val CheckSizeSpec = spring<IntSize>(dampingRatio = 0.8f, stiffness = 500f)
 
-/** 팔로우 알약 버튼 */
 @Composable
 fun FollowButton(
     isFollowing: Boolean,
@@ -86,7 +85,6 @@ fun FollowButton(
     }
 }
 
-/** 테두리 알약 버튼 */
 @Composable
 fun OutlinedPillButton(
     text: String,

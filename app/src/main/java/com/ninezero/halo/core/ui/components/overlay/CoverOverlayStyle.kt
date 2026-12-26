@@ -8,11 +8,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurStyle
 
-/** 가림 오버레이 모서리 */
 val CoverOverlayShape = RoundedCornerShape(8.dp)
-/** 잠금 오버레이 제목 글자색 */
 val LockedOverlayLabelColor = Color.White
-/** 잠금 오버레이 보조 글자색 */
 val LockedOverlaySubLabelColor = Color.White.copy(alpha = 0.7f)
 
 /** 가림 오버레이 Haze 스타일 */

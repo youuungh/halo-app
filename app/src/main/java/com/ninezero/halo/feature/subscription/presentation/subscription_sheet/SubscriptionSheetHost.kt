@@ -11,11 +11,11 @@ import com.ninezero.halo.core.ui.components.bottomsheet.WebViewAuthBottomSheet
 import com.ninezero.halo.core.ui.components.post.LocalSubscribeRequester
 import com.ninezero.halo.core.util.Constants
 import com.ninezero.halo.core.util.showToast
-import com.ninezero.halo.feature.subscription.presentation.components.MembershipBottomSheet
+import com.ninezero.halo.feature.subscription.presentation.subscription_sheet.components.MembershipBottomSheet
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
 
-/** 전역 구독 시트 호스트 */
+/** 구독 시트, 앱 전체에서 하나만 사용 */
 @Composable
 fun SubscriptionSheetHost(
     onNavigateToMySubscriptions: () -> Unit,
@@ -65,7 +65,7 @@ fun SubscriptionSheetHost(
         )
     }
 
-    // 결제수단 미등록 시 카드 등록 WebView
+    // 카드 등록
     val billingUrl = state.billingWebViewUrl
     if (state.showBillingWebView && billingUrl != null) {
         WebViewAuthBottomSheet(

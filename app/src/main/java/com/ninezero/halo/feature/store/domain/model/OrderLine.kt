@@ -1,10 +1,9 @@
 package com.ninezero.halo.feature.store.domain.model
 
-data class OrderLine(  // 장바구니 주문·바로구매 공용
+data class OrderLine(
     val product: Product,
     val quantity: Int
 ) {
-    /** 판매가 × 수량 */
     val subtotal: Long
         get() = product.price * quantity
 }

@@ -40,7 +40,7 @@ class SocialUsernameViewModel @Inject constructor(
     private fun onUsernameChanged(username: String) = blockingIntent {
         reduce {
             state.copy(
-                username = username.lowercase(),  // 서버처럼 소문자로 표시
+                username = username.lowercase(),  // 서버와 같게 소문자로
                 usernameError = null
             )
         }

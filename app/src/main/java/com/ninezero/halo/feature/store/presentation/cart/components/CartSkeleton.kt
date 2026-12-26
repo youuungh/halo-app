@@ -16,12 +16,13 @@ import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.components.modifiers.shimmer
 
 @Composable
-fun CartSkeleton(topPadding: Dp) {
+fun CartSkeleton(topPadding: Dp, modifier: Modifier = Modifier) {
     LazyColumn(
+        modifier = modifier,
         userScrollEnabled = false,
         contentPadding = PaddingValues(top = topPadding)
     ) {
-        items(listOf(0, 1, 2, 3)) { groupIndex ->
+        items(4) { groupIndex ->
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

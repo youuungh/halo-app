@@ -50,7 +50,7 @@ private fun chatOptionItems(
     onActionClick: () -> Unit,
     onDeleteClick: () -> Unit
 ): List<BottomSheetMenuItemData> {
-    val (iconRes, actionText) = when (mode) {
+    val [iconRes, actionText] = when (mode) {
         ChatOptionMode.ARCHIVE -> R.drawable.ic_archive_plus to "보관"
         ChatOptionMode.UNARCHIVE -> R.drawable.ic_archive_minus to "보관 해제"
     }

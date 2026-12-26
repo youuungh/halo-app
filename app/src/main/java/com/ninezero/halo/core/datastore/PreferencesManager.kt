@@ -23,8 +23,6 @@ private val Context.appPreferencesDataStore: DataStore<Preferences> by preferenc
 class PreferencesManager @Inject constructor(
     @param:ApplicationContext private val context: Context
 ) {
-    private val dataStore = context.appPreferencesDataStore
-
     companion object {
         private val THEME_MODE_KEY = intPreferencesKey("theme_mode")
         private val MY_PRODUCTS_GROUP_COLORS_KEY = stringPreferencesKey("my_products_group_colors")
@@ -33,6 +31,8 @@ class PreferencesManager @Inject constructor(
         private val PAYMENT_PROVIDER_BY_USER_KEY = stringPreferencesKey("payment_provider_by_user")
         private val DISMISSED_UPDATE_VERSION_KEY = stringPreferencesKey("dismissed_update_version")
     }
+
+    private val dataStore = context.appPreferencesDataStore
 
     /** 시작 알림에서 "나중에"를 누른 업데이트 버전 */
     suspend fun getDismissedUpdateVersion(): String? = dataStore.data.first()[DISMISSED_UPDATE_VERSION_KEY]
@@ -44,7 +44,7 @@ class PreferencesManager @Inject constructor(
     }
 
     /** 마지막 선택 결제수단 */
-    suspend fun getPaymentProvider(userId: Int): String? {  // 없으면 null
+    suspend fun getPaymentProvider(userId: Int): String? {
         val preferences = dataStore.data.first()
         return decodeStringMap(preferences[PAYMENT_PROVIDER_BY_USER_KEY])[userId.toString()]
     }
@@ -56,12 +56,6 @@ class PreferencesManager @Inject constructor(
             preferences[PAYMENT_PROVIDER_BY_USER_KEY] = Json.encodeToString(current)
         }
     }
-
-    private fun decodeStringMap(raw: String?): Map<String, String> {
-        if (raw.isNullOrBlank()) return emptyMap()
-        return runCatching { Json.decodeFromString<Map<String, String>>(raw) }.getOrElse { emptyMap() }
-    }
-
 
     fun observeThemeMode(): Flow<ThemeMode> {
         return dataStore.data.map { preferences ->
@@ -122,6 +116,11 @@ class PreferencesManager @Inject constructor(
         }
     }
 
+    private fun decodeStringMap(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching { Json.decodeFromString<Map<String, String>>(raw) }.getOrElse { emptyMap() }
+    }
+
     private fun decodeIntSet(raw: String?): Set<Int> {
         if (raw.isNullOrBlank()) return emptySet()
         return runCatching { Json.decodeFromString<Set<Int>>(raw) }.getOrElse { emptySet() }
@@ -140,6 +139,6 @@ class PreferencesManager @Inject constructor(
     }
 
     private fun encodeIntMap(values: Map<Int, Int>): String {
-        return Json.encodeToString(values.mapKeys { (key, _) -> key.toString() })
+        return Json.encodeToString(values.mapKeys { [key, _] -> key.toString() })
     }
 }

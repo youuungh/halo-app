@@ -17,7 +17,7 @@ import dev.chrisbanes.haze.HazeState
 internal fun CouponFilterChips(
     selectedStatus: UserCouponStatus?,
     onFilterByStatus: (UserCouponStatus?) -> Unit,
-    hazeState: HazeState? = null
+    hazeState: HazeState
 ) {
     Row(
         modifier = Modifier
@@ -40,7 +40,7 @@ internal fun CouponFilterChips(
         )
         HaloFilterChip(
             selected = selectedStatus == UserCouponStatus.USED,
-            label = "사용완료",
+            label = "사용 완료",
             onClick = { onFilterByStatus(UserCouponStatus.USED) },
             hazeState = hazeState
         )

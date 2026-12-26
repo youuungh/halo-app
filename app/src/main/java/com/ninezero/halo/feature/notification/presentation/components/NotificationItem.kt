@@ -80,7 +80,7 @@ fun NotificationItem(
 ) {
     val density = LocalDensity.current
     val actionWidthPx = with(density) { 80.dp.toPx() }
-    // 닫힘 0·열림 -80, 놓으면 가까운 자리로
+    // 0 = 닫힘, -80 = 열림
     val swipeState = remember(actionWidthPx) {
         AnchoredDraggableState(
             initialValue = SwipeValue.Closed,
@@ -95,17 +95,16 @@ fun NotificationItem(
     val currentOnSwipeOpen by rememberUpdatedState(onSwipeOpen)
     val currentOnSwipeClose by rememberUpdatedState(onSwipeClose)
 
-    // 열림 여부는 화면이 정함
     LaunchedEffect(isSwipeOpen) {
         if (!isSwipeOpen && swipeState.targetValue != SwipeValue.Closed) {
             swipeState.animateTo(SwipeValue.Closed, tween(200))
         }
     }
-    // 밀기 시작하면 다른 열린 칸부터 닫음
+    // 밀기 시작하면 다른 항목 닫기
     LaunchedEffect(dragInteraction) {
         dragInteraction.interactions.collect { if (it is DragInteraction.Start) currentOnSwipeStart() }
     }
-    // 손으로 열고 닫은 결과를 화면에 알림
+    // 열림 상태를 화면에 전달
     LaunchedEffect(swipeState) {
         snapshotFlow { swipeState.settledValue }
             .drop(1)
@@ -119,7 +118,7 @@ fun NotificationItem(
     ) {
         val contentWidth = maxWidth
 
-        // 삭제 영역은 화면 밖, 스와이프 시 밀려 들어옴
+        // 삭제 버튼은 화면 밖에 있다가 밀면 나옴
         Row(
             modifier = Modifier
                 .wrapContentWidth(unbounded = true, align = Alignment.Start)
@@ -131,12 +130,6 @@ fun NotificationItem(
                 modifier = Modifier
                     .width(contentWidth)
                     .background(MaterialTheme.colorScheme.background)
-                    .background(
-                        if (!notification.isRead)
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.04f)
-                        else
-                            Color.Transparent
-                    )
                     .anchoredDraggable(
                         state = swipeState,
                         reverseDirection = false,
@@ -152,7 +145,7 @@ fun NotificationItem(
                     .padding(start = 6.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 좌측: 읽지 않음 dot
+                // 읽지 않음 점
                 Box(
                     modifier = Modifier.width(12.dp),
                     contentAlignment = Alignment.CenterStart
@@ -167,7 +160,7 @@ fun NotificationItem(
                     }
                 }
 
-                // 프로필 이미지 또는 카테고리 아이콘
+                // 프로필 사진 또는 카테고리 아이콘
                 if (notification.senderId != null) {
                     Box {
                         AsyncImage(
@@ -178,7 +171,7 @@ fun NotificationItem(
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
                                 .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
+                                    interactionSource = null,
                                     indication = null
                                 ) { onProfileClick() },
                             contentScale = ContentScale.Crop,
@@ -199,7 +192,7 @@ fun NotificationItem(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                // 글은 두 줄에서 줄이고 시간은 아래 고정
+                // 본문은 두 줄까지, 시간은 아래에 고정
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -218,7 +211,7 @@ fun NotificationItem(
                     Text(
                         text = formatRelativeTime(notification.createdAt),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
@@ -244,7 +237,7 @@ fun NotificationItem(
                 }
             }
 
-            // 삭제 영역
+            // 삭제 버튼
             Box(
                 modifier = Modifier
                     .width(80.dp)
@@ -266,15 +259,19 @@ fun NotificationItem(
 
 private enum class SwipeValue { Closed, Open }
 
-/** 프로필 사진 오른쪽 아래 종류 배지 */
+/** 프로필 사진 위 알림 종류 뱃지 */
 @Composable
-private fun NotificationTypeBadge(type: String, modifier: Modifier = Modifier) {
-    val (iconRes, tintColor) = getNotificationIconAndColor(type)
+internal fun NotificationTypeBadge(
+    type: String,
+    modifier: Modifier = Modifier,
+    ringColor: Color = MaterialTheme.colorScheme.background
+) {
+    val [iconRes, tintColor] = getNotificationIconAndColor(type)
     val isLike = type == NotificationType.LIKE_POST || type == NotificationType.LIKE_COMMENT
     Box(
         modifier = modifier
             .size(18.dp)
-            .background(MaterialTheme.colorScheme.background, CircleShape)
+            .background(ringColor, CircleShape)
             .padding(1.5.dp)
             .background(tintColor, CircleShape),
         contentAlignment = Alignment.Center
@@ -290,7 +287,7 @@ private fun NotificationTypeBadge(type: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun NotificationIcon(type: String) {
-    val (iconRes, tintColor) = getNotificationIconAndColor(type)
+    val [iconRes, tintColor] = getNotificationIconAndColor(type)
 
     Box(
         modifier = Modifier
@@ -309,7 +306,7 @@ private fun NotificationIcon(type: String) {
 }
 
 @Composable
-private fun getNotificationIconAndColor(type: String): Pair<Int, Color> {
+internal fun getNotificationIconAndColor(type: String): Pair<Int, Color> {
     val primary = MaterialTheme.colorScheme.primary
     val systemColor = MaterialTheme.colorScheme.onSurfaceVariant
     val like = Like
@@ -341,7 +338,9 @@ private fun getNotificationIconAndColor(type: String): Pair<Int, Color> {
         NotificationType.CREATOR_APPROVED -> R.drawable.ic_check to primary
         NotificationType.CREATOR_REJECTED -> R.drawable.ic_close to primary
         NotificationType.CREATOR_DEMOTED -> R.drawable.ic_warning to primary
-        // 시스템 기본
+        // 구독
+        NotificationType.SUBSCRIPTION_RENEWAL_FAILED -> R.drawable.ic_membership to primary
+        // 그 외
         else -> R.drawable.ic_notification to systemColor
     }
 }
@@ -392,6 +391,7 @@ private fun NotificationItemUnreadPreview() {
                     senderUsername = "username",
                     senderAvatarUrl = "",
                     type = NotificationType.LIKE_POST,
+                    title = "",
                     message = "username님이 회원님의 포스트를 좋아합니다",
                     targetType = "POST",
                     targetId = 1,
@@ -419,6 +419,7 @@ private fun NotificationItemReadPreview() {
                     senderUsername = null,
                     senderAvatarUrl = null,
                     type = NotificationType.ORDER_CREATED,
+                    title = "",
                     message = "주문이 접수되었습니다 (주문번호: 2026031371523376)",
                     targetType = "ORDER",
                     targetId = 10,
@@ -446,6 +447,7 @@ private fun NotificationItemWithThumbnailPreview() {
                     senderUsername = "creator1",
                     senderAvatarUrl = "",
                     type = NotificationType.LIKE_POST,
+                    title = "",
                     message = "creator1님이 회원님의 포스트를 좋아합니다",
                     targetType = "POST",
                     targetId = 1,
@@ -473,6 +475,7 @@ private fun NotificationItemWithoutThumbnailPreview() {
                     senderUsername = "designer_kim",
                     senderAvatarUrl = "",
                     type = NotificationType.FOLLOW,
+                    title = "",
                     message = "designer_kim님이 회원님을 팔로우하기 시작했습니다",
                     targetType = "USER",
                     targetId = 3,

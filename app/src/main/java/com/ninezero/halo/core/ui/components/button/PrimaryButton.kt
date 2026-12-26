@@ -1,38 +1,34 @@
 package com.ninezero.halo.core.ui.components.button
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicator
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicatorSize
-import com.ninezero.halo.core.ui.components.modifiers.bounceClick
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
+import com.ninezero.halo.core.ui.theme.GlassAccentBlue
+import com.ninezero.halo.core.ui.theme.LocalIsDarkTheme
 
 enum class PrimaryButtonStyle {
     Filled,
-    Outlined,
-    Tonal
+    Tonal,
+    Destructive
 }
 
 /** 주 버튼 */
@@ -43,113 +39,69 @@ fun PrimaryButton(
     modifier: Modifier = Modifier,
     style: PrimaryButtonStyle = PrimaryButtonStyle.Filled,
     isLoading: Boolean = false,
-    enabled: Boolean = true,
-    shape: Shape = CircleShape
+    enabled: Boolean = true
 ) {
-    val buttonModifier = modifier
-        .fillMaxWidth()
-        .height(48.dp)
-        .then(if (enabled && !isLoading) Modifier.bounceClick() else Modifier)
-
-    val content: @Composable () -> Unit = {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            // 글자는 labelLarge·SemiBold
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.align(Alignment.Center)
-            )
-
-            if (isLoading) {
-                LoadingIndicator(
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                    size = LoadingIndicatorSize.Small,
-                    color = when (style) {
-                        PrimaryButtonStyle.Filled -> MaterialTheme.colorScheme.onPrimary
-                        PrimaryButtonStyle.Outlined -> MaterialTheme.colorScheme.primary
-                        PrimaryButtonStyle.Tonal -> MaterialTheme.colorScheme.onSurface
-                    }
-                )
-            }
-        }
+    val colorScheme = MaterialTheme.colorScheme
+    val isDark = LocalIsDarkTheme.current
+    val [fill, contentColor] = when {
+        !enabled -> colorScheme.surfaceVariant to colorScheme.onSurfaceVariant
+        style == PrimaryButtonStyle.Filled -> GlassAccentBlue to Color.White
+        style == PrimaryButtonStyle.Destructive -> colorScheme.error to colorScheme.onError
+        else -> colorScheme.onSurface.copy(alpha = if (isDark) 0.11f else 0.065f) to colorScheme.onSurface
     }
-
-    when (style) {
-        PrimaryButtonStyle.Filled -> {
-            Button(
-                onClick = { if (!isLoading) onClick() },
-                modifier = buttonModifier,
-                enabled = enabled,
-                shape = shape,
-                colors = filledColors()
-            ) {
-                content()
-            }
-        }
-        PrimaryButtonStyle.Outlined -> {
-            OutlinedButton(
-                onClick = { if (!isLoading) onClick() },
-                modifier = buttonModifier,
-                enabled = enabled,
-                shape = shape,
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                ),
-                border = BorderStroke(1.dp, if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                content()
-            }
-        }
-        PrimaryButtonStyle.Tonal -> {
-            Button(
-                onClick = { if (!isLoading) onClick() },
-                modifier = buttonModifier,
-                enabled = enabled,
-                shape = shape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                ),
-                elevation = null
-            ) {
-                content()
-            }
-        }
+    val brightens = isDark || style != PrimaryButtonStyle.Tonal
+    PillSurface(
+        onClick = onClick,
+        fill = fill,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(48.dp),
+        enabled = enabled && !isLoading,
+        brightens = brightens
+    ) { press ->
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = if (brightens) contentColor else contentColor.copy(alpha = 1f - PRESSED_TEXT_FADE * press)
+        )
+        ButtonLoadingIndicator(isLoading = isLoading, color = contentColor)
     }
 }
 
-/** 금액 카운터·로딩처럼 글자 대신 다른 내용을 넣는 주 버튼 */
+/** 버튼 오른쪽 끝의 로딩 표시 */
+@Composable
+internal fun BoxScope.ButtonLoadingIndicator(isLoading: Boolean, color: Color) {
+    if (!isLoading) return
+    LoadingIndicator(
+        modifier = Modifier
+            .align(Alignment.CenterEnd)
+            .padding(end = 24.dp),
+        size = LoadingIndicatorSize.Small,
+        color = color
+    )
+}
+
+/** 금액 카운터처럼 글자 대신 다른 내용을 넣는 주 버튼 */
 @Composable
 fun PrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isLoading: Boolean = false,
     enabled: Boolean = true,
-    shape: Shape = CircleShape,
-    content: @Composable RowScope.() -> Unit
+    content: @Composable () -> Unit
 ) {
-    Button(
+    val contentColor = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+    PillSurface(
         onClick = onClick,
-        modifier = modifier
-            .height(48.dp)
-            .then(if (enabled) Modifier.bounceClick() else Modifier),
-        enabled = enabled,
-        shape = shape,
-        colors = filledColors(),
-        contentPadding = PaddingValues(horizontal = 20.dp),
-        content = content
-    )
+        fill = if (enabled) GlassAccentBlue else MaterialTheme.colorScheme.surfaceVariant,
+        modifier = modifier.height(48.dp),
+        enabled = enabled && !isLoading
+    ) {
+        CompositionLocalProvider(LocalContentColor provides contentColor, content = content)
+        ButtonLoadingIndicator(isLoading = isLoading, color = contentColor)
+    }
 }
-
-// 비활성은 앱 전체에서 회색 바탕·회색 글자
-@Composable
-private fun filledColors() = ButtonDefaults.buttonColors(
-    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-)
 
 @HaloLightDarkPreview
 @Composable
@@ -166,7 +118,7 @@ private fun PrimaryButtonPreview() {
                     text = "장바구니",
                     onClick = {},
                     modifier = Modifier.weight(1f),
-                    style = PrimaryButtonStyle.Outlined
+                    style = PrimaryButtonStyle.Tonal
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 PrimaryButton(

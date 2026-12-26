@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.components.modifiers.shimmer
+import com.ninezero.halo.core.ui.components.post.PostLayout
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 
@@ -26,9 +27,6 @@ import com.ninezero.halo.core.ui.theme.HaloTheme
 fun PostContentSkeleton(
     modifier: Modifier = Modifier
 ) {
-    val horizontalPadding = 8.dp
-    val profileSize = 40.dp
-    val profileSpacing = 12.dp
 
     Column(
         modifier = modifier.fillMaxWidth()
@@ -37,18 +35,18 @@ fun PostContentSkeleton(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = horizontalPadding),
+                .padding(horizontal = PostLayout.SidePadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 프로필 이미지
+            // 프로필 사진
             Box(
                 modifier = Modifier
-                    .size(profileSize)
+                    .size(PostLayout.AvatarSize)
                     .clip(CircleShape)
                     .shimmer()
             )
 
-            Spacer(modifier = Modifier.width(profileSpacing))
+            Spacer(modifier = Modifier.width(PostLayout.AvatarSpacing))
 
             // 이름 + 시간
             Column(modifier = Modifier.weight(1f)) {
@@ -73,7 +71,7 @@ fun PostContentSkeleton(
         Spacer(modifier = Modifier.height(12.dp))
 
         // 본문
-        Column(modifier = Modifier.padding(horizontal = horizontalPadding)) {
+        Column(modifier = Modifier.padding(horizontal = PostLayout.SidePadding)) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -103,7 +101,7 @@ fun PostContentSkeleton(
 
         // 액션 버튼
         Row(
-            modifier = Modifier.padding(horizontal = horizontalPadding),
+            modifier = Modifier.padding(horizontal = PostLayout.SidePadding),
             horizontalArrangement = Arrangement.spacedBy(20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

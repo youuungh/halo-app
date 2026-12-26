@@ -1,10 +1,6 @@
-
 package com.ninezero.halo.feature.feed.presentation
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,17 +24,13 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,18 +39,18 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.deeplink.DeepLinks
 import com.ninezero.halo.core.model.ReportTargetType
 import com.ninezero.halo.core.ui.components.bottomsheet.PostOptionBottomSheet
+import com.ninezero.halo.core.ui.components.button.TopBarIconButton
 import com.ninezero.halo.core.ui.components.list.HaloPullToRefreshBox
 import com.ninezero.halo.core.ui.components.list.InfiniteScrollTrigger
 import com.ninezero.halo.core.ui.components.list.ListErrorState
 import com.ninezero.halo.core.ui.components.media.PrefetchUpcomingPostImages
-import com.ninezero.halo.core.ui.components.media.VideoPreloader
+import com.ninezero.halo.core.ui.components.media.PreloadNextVideos
 import com.ninezero.halo.core.ui.components.media.rememberSettledVideoPostId
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
-import com.ninezero.halo.core.ui.components.modifiers.bounceClick
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
 import com.ninezero.halo.core.ui.components.navigation.BottomBarDefaults
 import com.ninezero.halo.core.ui.components.navigation.LocalBottomBarPadding
-import com.ninezero.halo.core.ui.components.overlay.CenterToast
 import com.ninezero.halo.core.ui.components.popup.ProfilePopupData
 import com.ninezero.halo.core.ui.components.popup.ProfilePopupHost
 import com.ninezero.halo.core.ui.components.popup.rememberProfilePopupHostState
@@ -75,7 +67,7 @@ import com.ninezero.halo.core.ui.components.viewer.toViewerItems
 import com.ninezero.halo.core.ui.theme.GodoRounded
 import com.ninezero.halo.feature.feed.domain.model.MediaType
 import com.ninezero.halo.feature.feed.domain.model.PostContextType
-import com.ninezero.halo.feature.feed.domain.model.nextVideoUrlsAfter
+import com.ninezero.halo.feature.feed.domain.model.videoUrlsById
 import com.ninezero.halo.feature.feed.presentation.components.RecommendedCreatorsSection
 import com.ninezero.halo.feature.share.presentation.ShareIntent
 import com.ninezero.halo.feature.share.presentation.ShareSheetHost
@@ -98,7 +90,7 @@ fun FeedScreen(
 ) {
     val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
-    val parentViewerHost = LocalViewerOverlayHostState.current  // 상위 호스트 있으면 위임
+    val parentViewerHost = LocalViewerOverlayHostState.current
     val localViewerHost = rememberViewerOverlayHostState()
     val viewerHostState = parentViewerHost ?: localViewerHost
 
@@ -114,17 +106,16 @@ fun FeedScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         FeedScreenContent(
             state = state,
+            onIntent = viewModel::onIntent,
             snackbarHostState = snackbarHostState,
             onNavigateToNotifications = onNavigateToNotifications,
             hasUnreadNotification = hasUnreadNotification,
             onShowMediaViewer = { items, index ->
                 viewerHostState.showMediaViewer(items, index)
             },
-            tabReselectFlow = tabReselectFlow,
-            onIntent = viewModel::onIntent
+            tabReselectFlow = tabReselectFlow
         )
 
-        // 상위 호스트 없을 때만 자체 렌더
         if (parentViewerHost == null) {
             ViewerOverlayHost(state = viewerHostState)
         }
@@ -154,12 +145,12 @@ fun FeedScreen(
 @Composable
 internal fun FeedScreenContent(
     state: FeedState,
+    onIntent: (FeedIntent) -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onNavigateToNotifications: (() -> Unit)? = null,
     hasUnreadNotification: Boolean = false,
     onShowMediaViewer: (List<ViewerMediaItem>, Int) -> Unit = { _, _ -> },
-    tabReselectFlow: Flow<Unit>? = null,
-    onIntent: (FeedIntent) -> Unit
+    tabReselectFlow: Flow<Unit>? = null
 ) {
     val listState = rememberLazyListState()
 
@@ -175,22 +166,16 @@ internal fun FeedScreenContent(
         }
     }
 
-    // 자동재생 후보는 영상 포스트만
     val videoPostIds = remember(state.posts) {
         state.posts
             .filter { post -> post.mediaAttachments.any { it.type == MediaType.VIDEO } }
             .mapTo(HashSet()) { it.id }
     }
-    // 중앙 영상 1개, 정착 후 확정
+    // 가운데 동영상 하나만, 스크롤이 멈춘 뒤 확정
     val visiblePostId by rememberSettledVideoPostId(listState, videoPostIds) {
         (it as? String)?.removePrefix("post_")?.toIntOrNull()
     }
-    // 다음 영상 포스트 앞부분 미리 캐시
-    val context = LocalContext.current
-    LaunchedEffect(visiblePostId, state.posts) {
-        VideoPreloader.prefetch(context, state.posts.nextVideoUrlsAfter(visiblePostId, count = 2))
-    }
-    // 곧 보일 아래쪽 포스트들의 이미지를 Coil 캐시에 미리 로드
+    PreloadNextVideos(visiblePostId, remember(state.posts) { state.posts.videoUrlsById() })
     PrefetchUpcomingPostImages(listState = listState, posts = state.posts) {
         (it as? String)?.removePrefix("post_")?.toIntOrNull()
     }
@@ -198,7 +183,7 @@ internal fun FeedScreenContent(
     val topBarBlurColor = MaterialTheme.colorScheme.background
 
     val profilePopupState = rememberProfilePopupHostState()
-    // 필요한 필드만 hoist해 PostCard 리컴포즈 방지
+    // 필요한 값만 꺼내 불필요한 재구성 방지
     val currentUserId = state.currentUserId
 
     InfiniteScrollTrigger(
@@ -213,6 +198,7 @@ internal fun FeedScreenContent(
             snackbarHost = {
                 DefaultSnackbarHost(
                     hostState = snackbarHostState,
+                    hazeState = hazeState,
                     modifier = Modifier.padding(bottom = BottomBarDefaults.PillSpace)
                 )
             },
@@ -229,27 +215,17 @@ internal fun FeedScreenContent(
                     )
                 },
                 actions = {
-                    Box(
-                        modifier = Modifier
-                            .padding(end = 8.dp)
-                            .size(40.dp)
-                            .clip(MaterialTheme.shapes.medium)
-                            .bounceClick()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = true)
-                            ) { onNavigateToNotifications?.invoke() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_notification),
+                    Box(modifier = Modifier.padding(end = 8.dp)) {
+                        TopBarIconButton(
+                            onClick = { onNavigateToNotifications?.invoke() },
+                            icon = R.drawable.ic_notification,
                             contentDescription = "알림"
                         )
                         if (hasUnreadNotification) {
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(top = 8.dp, end = 6.dp)
+                                    .padding(top = 9.dp, end = 9.dp)
                                     .size(8.dp)
                                     .background(
                                         color = MaterialTheme.colorScheme.error,
@@ -263,9 +239,7 @@ internal fun FeedScreenContent(
                     containerColor = Color.Transparent
                 ),
                 modifier = Modifier
-                    .pointerInput(Unit) {
-                        detectTapGestures { /* 터치 이벤트 소비 */ }
-                    }
+                    .blockTouches()
                     .haloBlur(hazeState, HaloBlurs.fadeDown(topBarBlurColor))
             )
         }
@@ -275,15 +249,18 @@ internal fun FeedScreenContent(
         HaloPullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = { onIntent(FeedIntent.RefreshFeed) },
+            snackbarHostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.fillMaxSize(),
             indicatorPadding = PaddingValues(top = topPadding)
         ) {
             when {
                 state.isLoading && state.posts.isEmpty() && state.recommendedCreators.isEmpty() -> {
-                    // 확정 후에만 렌더
                     if (topPadding > 0.dp) {
                         LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .hazeSource(hazeState),
                             contentPadding = PaddingValues(top = topPadding, bottom = LocalBottomBarPadding.current)
                         ) {
                             items(10) {
@@ -294,10 +271,11 @@ internal fun FeedScreenContent(
                 }
 
                 state.error != null && state.posts.isEmpty() -> {
-                    // 위 헤더와 아래 바텀바 사이 가운데
+                    // 헤더와 하단 바 사이 가운데
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .hazeSource(hazeState)
                             .padding(top = topPadding, bottom = LocalBottomBarPadding.current),
                         contentAlignment = Alignment.Center
                     ) {
@@ -405,7 +383,7 @@ internal fun FeedScreenContent(
                         }
                     }
 
-                    // 추천 크리에이터 아래가 비면 헤더와 바텀바 사이 가운데
+                    // 글이 없으면 남은 공간 가운데에 안내
                     if (state.posts.isEmpty() && state.pendingPosts.isEmpty() && !state.isLoading) {
                         Column(
                             modifier = Modifier
@@ -437,16 +415,12 @@ internal fun FeedScreenContent(
     ProfilePopupHost(
         state = profilePopupState,
         hazeState = hazeState,
-        resolveAuthor = { authorId -> state.posts.find { it.author.id == authorId }?.author?.let { ProfilePopupData(it.id, it.isFollowing) } },
+        resolveAuthor = { authorId ->
+            state.posts.find { it.author.id == authorId }?.author?.let { ProfilePopupData(it.id, it.isFollowing) }
+        },
         onNavigateToProfile = { onIntent(FeedIntent.NavigateToUserProfile(it)) },
         onFollow = { onIntent(FeedIntent.FollowUser(it)) },
         onUnfollow = { onIntent(FeedIntent.UnfollowUser(it)) }
-    )
-
-    CenterToast(
-        visible = state.centerToastMessage != null,
-        message = state.centerToastMessage ?: "",
-        onDismiss = { onIntent(FeedIntent.DismissCenterToast) }
     )
 
     if (state.showPostOptionsSheet && state.selectedPost != null) {
@@ -463,7 +437,6 @@ internal fun FeedScreenContent(
             onNotInterested = { onIntent(FeedIntent.HidePost(state.selectedPost.id)) },
             onBlock = { onIntent(FeedIntent.BlockUser(state.selectedPost.author.id)) },
             onReport = { reportRequester(ReportTargetType.POST, state.selectedPost.id) },
-            // 피드 고정은 크리에이터 피드의 내 글만
             canPin = isOwnPost && state.isCurrentUserCreator &&
                 state.selectedPost.contextType == PostContextType.CREATOR_FEED,
             isPinned = state.selectedPost.isPinned,

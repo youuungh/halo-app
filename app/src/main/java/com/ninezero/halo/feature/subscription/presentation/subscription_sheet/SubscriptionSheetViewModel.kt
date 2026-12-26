@@ -61,18 +61,18 @@ class SubscriptionSheetViewModel @Inject constructor(
         loadCreatorProfile(creatorId)
     }
 
-    private fun loadCreatorProfile(creatorId: Int) = intent {  // 머리 사진·인증 뱃지, 실패하면 기본 사진
+    private fun loadCreatorProfile(creatorId: Int) = intent {
         val profile = profileRepository.getUserProfile(creatorId).getOrNull() ?: return@intent
         if (state.creatorId != creatorId) return@intent
-        reduce { state.copy(creatorAvatarUrl = profile.avatarThumbUrl ?: profile.avatarUrl, creatorRole = profile.role) }
+        reduce { state.copy(creatorAvatarUrl = profile.smallAvatarUrl, creatorRole = profile.role) }
     }
 
     private fun loadPlans() = intent {
         val creatorId = state.creatorId ?: return@intent
         reduce { state.copy(isLoading = true, error = null) }
 
-        // 업그레이드 판정용 현재 플랜 함께 조회, 상태 실패는 무시
-        val (plansResult, statusResult, tierResult) = coroutineScope {
+        // 상태 조회는 실패해도 플랜 표시
+        val [plansResult, statusResult, tierResult] = coroutineScope {
             val plans = async { subscriptionRepository.getCreatorPlans(creatorId, page = 1, limit = 20) }
             val status = async { subscriptionRepository.getSubscriptionStatus(creatorId) }
             val tier = async { subscriptionRepository.getCreatorTier(creatorId) }
@@ -90,20 +90,20 @@ class SubscriptionSheetViewModel @Inject constructor(
                     )
                 }
             }
-            .onFailure { e -> reduce { state.copy(isLoading = false, error = e.message ?: "플랜을 불러오지 못했습니다") } }
+            .onFailure { error -> reduce { state.copy(isLoading = false, error = error.message ?: "플랜을 불러오지 못했습니다") } }
     }
 
-    private fun subscribe(planId: Int) = intent {  // 결제수단 없으면 카드 등록 WebView
+    private fun subscribe(planId: Int) = intent {
         reduce { state.copy(subscribingPlanId = planId) }
 
-        val card = billingRepository.getMyBillingKey().getOrElse { e ->
+        val card = billingRepository.getMyBillingKey().getOrElse { error ->
             reduce { state.copy(subscribingPlanId = null) }
-            postSideEffect(SubscriptionSheetSideEffect.ShowToast(e.message ?: "결제수단을 확인하지 못했습니다"))
+            postSideEffect(SubscriptionSheetSideEffect.ShowToast(error.message ?: "결제수단을 확인하지 못했습니다"))
             return@intent
         }
 
         if (card.registered) {
-            // 저장카드 있음 → 바로 청구하지 않고 결제 확인 단계로
+            // 저장카드가 있어도 결제 확인 단계부터
             reduce {
                 state.copy(
                     subscribingPlanId = null,
@@ -115,10 +115,10 @@ class SubscriptionSheetViewModel @Inject constructor(
             return@intent
         }
 
-        // 결제수단 없으면 카드 등록 WebView
-        val customerKey = billingRepository.getCustomerKey().getOrElse { e ->
+        // 저장 카드가 없으면 카드 등록부터
+        val customerKey = billingRepository.getCustomerKey().getOrElse { error ->
             reduce { state.copy(subscribingPlanId = null) }
-            postSideEffect(SubscriptionSheetSideEffect.ShowToast(e.message ?: "결제 준비에 실패했습니다"))
+            postSideEffect(SubscriptionSheetSideEffect.ShowToast(error.message ?: "결제 준비에 실패했습니다"))
             return@intent
         }
         reduce {
@@ -131,7 +131,7 @@ class SubscriptionSheetViewModel @Inject constructor(
         }
     }
 
-    private fun onBillingAuthReturned(authKey: String) = intent {  // 빌링키 발급 후 결제 확인 단계
+    private fun onBillingAuthReturned(authKey: String) = intent {
         val planId = state.pendingPlanId
         reduce { state.copy(showBillingWebView = false, subscribingPlanId = planId) }
         if (planId == null) {
@@ -141,7 +141,7 @@ class SubscriptionSheetViewModel @Inject constructor(
 
         billingRepository.issueBillingKey(authKey)
             .onSuccess { card ->
-                // 카드 등록 후 결제 확인 단계
+                // 카드를 등록했으면 결제 확인으로
                 reduce {
                     state.copy(
                         subscribingPlanId = null,
@@ -152,13 +152,13 @@ class SubscriptionSheetViewModel @Inject constructor(
                     )
                 }
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce { state.copy(subscribingPlanId = null, pendingPlanId = null) }
-                postSideEffect(SubscriptionSheetSideEffect.ShowToast(e.message ?: "카드 등록에 실패했습니다"))
+                postSideEffect(SubscriptionSheetSideEffect.ShowToast(error.message ?: "카드 등록에 실패했습니다"))
             }
     }
 
-    private fun SubscriptionSheetState.upgradeDiffTo(planId: Int): Long? {  // 상위 티어가 아니면 null
+    private fun SubscriptionSheetState.upgradeDiffTo(planId: Int): Long? {  // 업그레이드가 아니면 null
         if (currentPlanId == null) return null
         val currentPrice = plans.find { it.id == currentPlanId }?.price ?: currentTier?.planPrice ?: return null
         val target = plans.find { it.id == planId } ?: return null
@@ -176,7 +176,7 @@ class SubscriptionSheetViewModel @Inject constructor(
     }
 
     private fun confirmPayment() = intent {  // 실제 청구
-        // 연타 가드, 이중 청구 방지
+        // 연타로 인한 이중 청구 방지
         if (state.subscribingPlanId != null) return@intent
         val planId = state.confirmingPlanId ?: return@intent
         reduce { state.copy(subscribingPlanId = planId) }
@@ -203,12 +203,12 @@ class SubscriptionSheetViewModel @Inject constructor(
                 subscriptionEventBus.emitSubscribed(subscription.creatorId)
                 postSideEffect(SubscriptionSheetSideEffect.ShowToast("업그레이드가 완료되었습니다"))
             }
-            .onFailure { e ->
-                if (e.isPaymentResultUnknown()) {
+            .onFailure { error ->
+                if (error.isPaymentResultUnknown()) {
                     closeForUnknownResult()
                 } else {
                     reduce { state.copy(subscribingPlanId = null) }
-                    postSideEffect(SubscriptionSheetSideEffect.ShowToast(e.message ?: "업그레이드에 실패했습니다"))
+                    postSideEffect(SubscriptionSheetSideEffect.ShowToast(error.message ?: "업그레이드에 실패했습니다"))
                 }
             }
     }
@@ -227,21 +227,21 @@ class SubscriptionSheetViewModel @Inject constructor(
                         upgradeDiff = null
                     )
                 }
-                // 구독한 크리에이터의 잠금 글들이 언락되도록 broadcast
+                // 구독한 크리에이터의 잠금 글이 풀리게 알림
                 subscriptionEventBus.emitSubscribed(subscription.creatorId)
                 postSideEffect(SubscriptionSheetSideEffect.ShowToast("구독이 완료되었습니다"))
             }
-            .onFailure { e ->
-                if (e.isPaymentResultUnknown()) {
+            .onFailure { error ->
+                if (error.isPaymentResultUnknown()) {
                     closeForUnknownResult()
                 } else {
                     reduce { state.copy(subscribingPlanId = null, pendingPlanId = null) }
-                    postSideEffect(SubscriptionSheetSideEffect.ShowToast(e.message ?: "구독에 실패했습니다"))
+                    postSideEffect(SubscriptionSheetSideEffect.ShowToast(error.message ?: "구독에 실패했습니다"))
                 }
             }
     }
 
-    // 결과 불명이라 재결제를 막고 닫음, 확정은 서버
+    // 결제 여부를 알 수 없어 다시 결제하지 못하게 닫음, 서버가 나중에 확인
     private fun closeForUnknownResult() = intent {
         reduce {
             state.copy(
@@ -256,7 +256,7 @@ class SubscriptionSheetViewModel @Inject constructor(
         postSideEffect(SubscriptionSheetSideEffect.ShowToast("결제 결과를 확인하고 있습니다. 잠시 후 내 구독에서 확인해주세요"))
     }
 
-    // 연결 끊김·타임아웃·5xx는 결제 결과 불명
+    // 연결 끊김·시간 초과·5xx는 결제 여부를 알 수 없음
     private fun Throwable.isPaymentResultUnknown(): Boolean {
         val code = (this as? ApiException)?.code ?: return true
         return code == 0 || code >= 500

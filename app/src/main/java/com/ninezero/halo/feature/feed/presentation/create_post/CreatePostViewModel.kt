@@ -40,6 +40,11 @@ import org.orbitmvi.orbit.viewmodel.orbitContainer
 import java.io.IOException
 import javax.inject.Inject
 
+private const val MAX_POST_MEDIA = 10
+private const val MAX_POST_MEDIA_SIZE = 10 * 1024 * 1024L  // 10MB
+private const val MAX_TAGS = 5
+private const val MAX_SECTION_TAGS = 3
+
 @HiltViewModel
 class CreatePostViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -65,6 +70,10 @@ class CreatePostViewModel @Inject constructor(
     private val communityCreatorId: Int? = savedStateHandle.get<Int>("creatorId")?.takeIf { it > 0 }
     // 섹션 태그는 한 번만 로드
     private var sectionTagsRequested = false
+    private var planTiersRequested = false
+    @Volatile private var draftSaveInFlight = false
+    @Volatile private var exitWhenDraftSaved = false  // 저장이 끝나면 화면 나가기
+    @Volatile private var openDraftsWhenSaved = false
 
     override val container: OrbitContainer<CreatePostState, CreatePostState, CreatePostSideEffect> = orbitContainer(
         CreatePostState(
@@ -90,7 +99,6 @@ class CreatePostViewModel @Inject constructor(
         observeMyProfile()
     }
 
-    // 프로필이 늦게 와도 채움, 크리에이터면 섹션 태그도
     private fun observeMyProfile() {
         observeMyProfileUseCase()
             .filterNotNull()
@@ -117,7 +125,7 @@ class CreatePostViewModel @Inject constructor(
                     originalContent = post.content,
                     selectedMediaUris = originalImageUrls.map { it.toUri() },
                     originalMediaItems = post.mediaAttachments,
-                    // 글 소속 기준, 커뮤니티는 이미지만
+                    // 커뮤니티 글은 이미지만 첨부 가능
                     isCommunityMode = post.contextType == PostContextType.COMMUNITY
                 )
             }
@@ -144,14 +152,14 @@ class CreatePostViewModel @Inject constructor(
             is CreatePostIntent.SubmitPost -> submitPost()
             is CreatePostIntent.NavigateBack -> navigateBack()
             is CreatePostIntent.SnackbarDismissed -> dismissSnackbar()
-            // PostDraft 관련
+            // 임시 저장
             is CreatePostIntent.OpenDraftBottomSheet -> openDraftBottomSheet()
             is CreatePostIntent.CloseDraftBottomSheet -> closeDraftBottomSheet()
             is CreatePostIntent.SaveDraft -> saveDraft(intent.exitAfterSave, intent.openDraftsAfterSave)
             is CreatePostIntent.LoadDraft -> loadDraft(intent.draft)
             is CreatePostIntent.DeleteDraft -> deleteDraft(intent.draft)
             is CreatePostIntent.DismissDraftDeletedSnackbar -> dismissDraftDeletedSnackbar()
-            // 태그 관련
+            // 태그
             is CreatePostIntent.OpenTagBottomSheet -> openTagBottomSheet()
             is CreatePostIntent.CloseTagBottomSheet -> closeTagBottomSheet()
             is CreatePostIntent.ConfirmTagChanges -> confirmTagChanges()
@@ -162,7 +170,7 @@ class CreatePostViewModel @Inject constructor(
             is CreatePostIntent.UpdateSectionTag -> updateSectionTag(intent.tagId, intent.name)
             is CreatePostIntent.DeleteSectionTag -> deleteSectionTag(intent.tagId)
             is CreatePostIntent.DismissTagSnackbar -> dismissTagSnackbar()
-            // 상세설정 관련
+            // 상세설정
             is CreatePostIntent.OpenSettingsBottomSheet -> openSettingsBottomSheet()
             is CreatePostIntent.CloseSettingsBottomSheet -> closeSettingsBottomSheet()
             is CreatePostIntent.SetIsSecret -> setIsSecret(intent.isSecret)
@@ -193,7 +201,7 @@ class CreatePostViewModel @Inject constructor(
 
         if (validUris.isEmpty()) return@intent
 
-        // 검사하는 사이 지운 항목이 되살아나지 않게 최신 목록에 붙임
+        // 검사하는 사이 지운 항목이 다시 생기지 않게
         reduce {
             val newUris = (state.selectedMediaUris + validUris).distinct()
             if (newUris.size > MAX_POST_MEDIA) {
@@ -218,7 +226,7 @@ class CreatePostViewModel @Inject constructor(
     }
 
     private fun submitPost() = intent {
-        if (state.isSubmitting) return@intent  // 연타·중복 제출 가드
+        if (state.isSubmitting) return@intent  // 연타 방지
 
         val content = state.content.trim()
         if (content.isBlank() && state.selectedMediaUris.isEmpty()) return@intent
@@ -270,7 +278,7 @@ class CreatePostViewModel @Inject constructor(
 
         val tagIds = state.selectedSectionTagId?.let { listOf(it) }
 
-        // 대기 글로 저장, 업로드는 워커
+        // 대기 글로 저장하고 업로드는 워커가 처리
         try {
             pendingPostRepository.addPendingPost(
                 content = content,
@@ -279,7 +287,7 @@ class CreatePostViewModel @Inject constructor(
                 authorId = myProfile.userId,
                 authorUsername = myProfile.username,
                 authorDisplayName = myProfile.displayName,
-                authorAvatarUrl = myProfile.avatarUrl,
+                authorAvatarUrl = myProfile.smallAvatarUrl,
                 tagIds = tagIds,
                 sectionTagId = state.selectedSectionTagId,
                 requiredTier = state.requiredTier,
@@ -289,8 +297,7 @@ class CreatePostViewModel @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // 미디어 사본 실패는 화면에 남아 안내
-            val message = if (e is IOException) "첨부한 사진·영상을 저장하지 못했습니다" else "게시 실패"
+            val message = if (e is IOException) "첨부한 사진·동영상을 저장하지 못했습니다" else "게시에 실패했습니다"
             reduce { state.copy(isSubmitting = false, snackbarState = SnackbarState(message)) }
             return@intent
         }
@@ -300,7 +307,6 @@ class CreatePostViewModel @Inject constructor(
     }
 
     private fun updatePost(content: String) = intent {
-        // 조기 종료 시 isSubmitting 해제
         val postId = state.editPostId ?: run {
             reduce { state.copy(isSubmitting = false) }
             return@intent
@@ -309,7 +315,7 @@ class CreatePostViewModel @Inject constructor(
         val currentUris = state.selectedMediaUris
         val originalMediaByUrl = state.originalMediaItems.associateBy { it.url }
 
-        // 선택 순서를 유지한 keepMediaIds/reorder 구성
+        // 고른 순서대로 기존·새 미디어 목록 만들기
         val keepMediaIds = currentUris
             .map { it.toString() }
             .filter { uri -> uri.startsWith("http://") || uri.startsWith("https://") }
@@ -319,7 +325,7 @@ class CreatePostViewModel @Inject constructor(
             val value = uri.toString()
             value.startsWith("http://") || value.startsWith("https://")
         }
-        // 사진은 Repository가 파일로 올림, 새 영상은 먼저 업로드
+        // 새 동영상만 먼저 업로드
         val newItems = mutableListOf<NewMediaItem>()
         for (uri in newMediaUris) {
             if (mediaFileReader.resolveMimeType(uri).startsWith("video/")) {
@@ -327,7 +333,7 @@ class CreatePostViewModel @Inject constructor(
                     reduce {
                         state.copy(
                             isSubmitting = false,
-                            snackbarState = SnackbarState(error.message ?: "수정 실패")
+                            snackbarState = SnackbarState(error.message ?: "수정에 실패했습니다")
                         )
                     }
                     return@intent
@@ -337,7 +343,6 @@ class CreatePostViewModel @Inject constructor(
                 newItems += NewMediaItem.Image(uri)
             }
         }
-        // 커뮤니티 글도 일반 수정 API
         val result = updatePostUseCase(
             postId = postId,
             content = content,
@@ -354,7 +359,7 @@ class CreatePostViewModel @Inject constructor(
             reduce {
                 state.copy(
                     isSubmitting = false,
-                    snackbarState = SnackbarState(error.message ?: "수정 실패")
+                    snackbarState = SnackbarState(error.message ?: "수정에 실패했습니다")
                 )
             }
         }
@@ -368,23 +373,18 @@ class CreatePostViewModel @Inject constructor(
         reduce { state.copy(snackbarState = null) }
     }
 
-    // PostDraft 관련
+    // 임시 저장
     private fun openDraftBottomSheet() = intent {
-        reduce { state.copy(showDraftBottomSheet = true, isDraftLoading = false) }
+        reduce { state.copy(showDraftBottomSheet = true) }
     }
 
     private fun closeDraftBottomSheet() = intent {
         reduce { state.copy(showDraftBottomSheet = false) }
     }
 
-    @Volatile private var draftSaveInFlight = false
-    @Volatile private var exitWhenDraftSaved = false  // 저장 중에 누른 나가며 저장
-    @Volatile private var openDraftsWhenSaved = false
-
-    // 나가며 저장은 저장이 끝난 뒤 나감, 실패면 안내하고 남음
     private fun saveDraft(exitAfterSave: Boolean, openDraftsAfterSave: Boolean) = intent {
-        if (state.isSubmitting) {  // 저장·게시 중 다시 저장하면 초안이 둘
-            // 진행 중인 저장이 끝나면 나감·목록
+        if (state.isSubmitting) {  // 저장이 두 번 되지 않게
+            // 진행 중인 저장이 끝난 뒤 실행
             if (draftSaveInFlight) {
                 if (exitAfterSave) exitWhenDraftSaved = true
                 if (openDraftsAfterSave) openDraftsWhenSaved = true
@@ -394,13 +394,13 @@ class CreatePostViewModel @Inject constructor(
         val content = state.content.trim()
         val mediaUris = state.selectedMediaUris
 
-        if (content.isBlank() && mediaUris.isEmpty()) {  // 내용이 없으면 저장하지 않음
+        if (content.isBlank() && mediaUris.isEmpty()) {
             if (exitAfterSave) postSideEffect(CreatePostSideEffect.NavigateBack)
-            if (openDraftsAfterSave) reduce { state.copy(showDraftBottomSheet = true, isDraftLoading = false) }
+            if (openDraftsAfterSave) reduce { state.copy(showDraftBottomSheet = true) }
             return@intent
         }
 
-        // 미디어 사본 복사까지 기다리는 동안 게시·다시 저장을 막음
+        // 저장이 끝날 때까지 게시와 재저장 막음
         draftSaveInFlight = true
         reduce { state.copy(isSubmitting = true) }
         val myProfile = state.myProfile ?: getMyProfileUseCase().getOrNull() ?: run {
@@ -418,7 +418,7 @@ class CreatePostViewModel @Inject constructor(
                 authorId = myProfile.userId,
                 authorUsername = myProfile.username,
                 authorDisplayName = myProfile.displayName,
-                authorAvatarUrl = myProfile.avatarUrl
+                authorAvatarUrl = myProfile.smallAvatarUrl
             )
         } catch (e: CancellationException) {
             throw e
@@ -426,8 +426,7 @@ class CreatePostViewModel @Inject constructor(
             draftSaveInFlight = false
             exitWhenDraftSaved = false
             openDraftsWhenSaved = false
-            // 미디어 사본 실패는 따로 안내
-            val message = if (e is IOException) "첨부한 사진·영상을 저장하지 못했습니다" else "임시 저장 실패"
+            val message = if (e is IOException) "첨부한 사진·동영상을 저장하지 못했습니다" else "임시 저장에 실패했습니다"
             reduce { state.copy(isSubmitting = false, snackbarState = SnackbarState(message)) }
             return@intent
         }
@@ -446,7 +445,6 @@ class CreatePostViewModel @Inject constructor(
                 selectedSectionTagId = null,
                 isSecret = false,
                 requiredTier = SubscriptionPlanTier.FREE,
-                // 방금 저장한 초안까지 든 목록으로 열기
                 showDraftBottomSheet = if (openDrafts && !exit) true else state.showDraftBottomSheet
             )
         }
@@ -455,7 +453,7 @@ class CreatePostViewModel @Inject constructor(
     }
 
     private fun loadDraft(draft: PostDraft) = intent {
-        if (state.isSubmitting) {  // 저장이 끝나며 입력을 비워 불러온 초안이 날아감
+        if (state.isSubmitting) {  // 저장이 끝나며 입력을 비우면 불러온 글이 사라짐
             postSideEffect(CreatePostSideEffect.ShowToast("저장·게시가 끝난 뒤 불러올 수 있습니다"))
             return@intent
         }
@@ -467,7 +465,7 @@ class CreatePostViewModel @Inject constructor(
             )
         }
 
-        // 기록만 삭제, 사본은 다음 저장 때 이동
+        // 사본 파일은 다시 쓰므로 기록만 삭제
         postDraftRepository.deleteDraftRecordOnly(draft.id)
     }
 
@@ -480,7 +478,7 @@ class CreatePostViewModel @Inject constructor(
         reduce { state.copy(showDraftDeletedSnackbar = false) }
     }
 
-    // 태그 관련
+    // 태그
     private fun openTagBottomSheet() = intent {
         reduce {
             state.copy(
@@ -558,7 +556,7 @@ class CreatePostViewModel @Inject constructor(
 
         val myProfile = state.myProfile ?: return@intent
         if (!myProfile.isCreator) return@intent
-        // 로드·편집 중엔 막음, 늦은 로드가 새 태그를 덮음
+        // 늦게 온 목록이 새 태그를 덮지 않게 로딩 중에는 막음
         if (state.isLoadingSectionTags) return@intent
 
         if (state.sectionTags.size >= MAX_SECTION_TAGS) {
@@ -588,7 +586,7 @@ class CreatePostViewModel @Inject constructor(
             reduce {
                 state.copy(
                     isLoadingSectionTags = false,
-                    tagSnackbarMessage = error.message ?: "섹션 태그 추가 실패"
+                    tagSnackbarMessage = error.message ?: "섹션 태그 추가에 실패했습니다"
                 )
             }
         }
@@ -616,7 +614,7 @@ class CreatePostViewModel @Inject constructor(
             reduce {
                 state.copy(
                     isLoadingSectionTags = false,
-                    tagSnackbarMessage = error.message ?: "섹션 태그 수정 실패"
+                    tagSnackbarMessage = error.message ?: "섹션 태그 수정에 실패했습니다"
                 )
             }
         }
@@ -631,7 +629,7 @@ class CreatePostViewModel @Inject constructor(
                 state.copy(
                     sectionTags = state.sectionTags.filter { it.id != tagId },
                     selectedSectionTagId = if (state.selectedSectionTagId == tagId) null else state.selectedSectionTagId,
-                    // 시트에서 고른 채 지운 태그로 게시되는 것 방지
+                    // 고른 태그를 지웠으면 선택 해제
                     tempSectionTagId = if (state.tempSectionTagId == tagId) null else state.tempSectionTagId,
                     isLoadingSectionTags = false,
                     tagSnackbarMessage = "섹션 태그가 삭제되었습니다"
@@ -641,7 +639,7 @@ class CreatePostViewModel @Inject constructor(
             reduce {
                 state.copy(
                     isLoadingSectionTags = false,
-                    tagSnackbarMessage = error.message ?: "섹션 태그 삭제 실패"
+                    tagSnackbarMessage = error.message ?: "섹션 태그 삭제에 실패했습니다"
                 )
             }
         }
@@ -651,9 +649,15 @@ class CreatePostViewModel @Inject constructor(
         reduce { state.copy(tagSnackbarMessage = null) }
     }
 
-    // 플랜 없는 등급은 서버가 게시를 거절해 선택지에서 뺌
-    private fun loadPlanTiers() = intent {
-        getMyPlanTiersUseCase().onSuccess { tiers -> reduce { state.copy(planTiers = tiers) } }
+    // 플랜이 없는 등급은 게시할 수 없어 선택지에서 제외
+    private fun loadPlanTiers() {
+        if (planTiersRequested) return
+        planTiersRequested = true
+        intent {
+            getMyPlanTiersUseCase()
+                .onSuccess { tiers -> reduce { state.copy(planTiers = tiers) } }
+                .onFailure { planTiersRequested = false }  // 상세설정을 열 때 다시 받음
+        }
     }
 
     private fun loadSectionTags() {
@@ -683,9 +687,10 @@ class CreatePostViewModel @Inject constructor(
         }
     }
 
-    // 상세설정 관련 함수들
+    // 상세설정
     private fun openSettingsBottomSheet() = intent {
         reduce { state.copy(showSettingsBottomSheet = true) }
+        if (state.myProfile?.isCreator == true) loadPlanTiers()
     }
 
     private fun closeSettingsBottomSheet() = intent {
@@ -698,12 +703,5 @@ class CreatePostViewModel @Inject constructor(
 
     private fun setRequiredTier(tier: SubscriptionPlanTier) = intent {
         reduce { state.copy(requiredTier = tier) }
-    }
-
-    companion object {
-        private const val MAX_POST_MEDIA = 10
-        private const val MAX_POST_MEDIA_SIZE = 10 * 1024 * 1024L  // 10MB
-        private const val MAX_TAGS = 5
-        private const val MAX_SECTION_TAGS = 3
     }
 }

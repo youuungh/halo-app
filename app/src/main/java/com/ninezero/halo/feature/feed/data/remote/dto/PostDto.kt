@@ -39,9 +39,9 @@ data class MediaItemDto(
     val sortOrder: Int = 0
 )
 
-/** 새 미디어 순서 항목 */
+/** 새로 첨부한 미디어 */
 @Serializable
-data class MediaItemRefDto(  // 파일 파트 번호와 직접 업로드 ID 중 하나
+data class MediaItemRefDto(  // 파일 번호와 업로드 id 중 하나만 사용
     val fileIndex: Int? = null,
     val uploadId: Int? = null
 )

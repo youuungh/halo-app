@@ -2,7 +2,6 @@ package com.ninezero.halo.core.ui.components.overlay
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -36,7 +35,6 @@ import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 import dev.chrisbanes.haze.HazeState
 
-/** 가림 오버레이 */
 @Composable
 fun BoxScope.CoverOverlay(
     hazeState: HazeState,
@@ -57,7 +55,7 @@ fun BoxScope.CoverOverlay(
             .then(
                 if (onClick != null) {
                     Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = null,
                         indication = null,
                         onClick = onClick
                     )
@@ -71,7 +69,6 @@ fun BoxScope.CoverOverlay(
     }
 }
 
-/** 잠금 오버레이 */
 @Composable
 fun BoxScope.LockedOverlay(
     hazeState: HazeState,
@@ -117,18 +114,18 @@ private fun OverlayLabel(
     }
 }
 
-// 문구 뒤만 배경색으로 옅게 덮는 타원, 가장자리로 갈수록 투명
+// 문구 뒤를 옅게 덮는 타원
 private fun Modifier.ellipseShade(color: Color): Modifier = drawWithCache {
-    if (size.minDimension <= 0f) return@drawWithCache onDrawBehind {}  // 반지름 0 그라데이션은 예외
+    if (size.minDimension <= 0f) return@drawWithCache onDrawBehind {}  // 반지름이 0이면 예외 발생
     val radiusX = size.width * 0.65f
     val radiusY = size.height * 0.8f
     val brush = Brush.radialGradient(
-        colors = listOf(color, color.copy(alpha = 0f)),  // 투명 검정으로 가면 중간이 회색으로 탁해짐
+        colors = listOf(color, color.copy(alpha = 0f)),  // 투명 검정을 쓰면 중간이 회색으로 보임
         center = size.center,
         radius = radiusX
     )
     onDrawBehind {
-        // 원 그라데이션을 세로로 눌러 타원으로
+        // 원을 세로로 눌러 타원으로
         scale(scaleX = 1f, scaleY = radiusY / radiusX, pivot = center) {
             drawRect(
                 brush = brush,

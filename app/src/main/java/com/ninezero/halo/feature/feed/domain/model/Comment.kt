@@ -5,6 +5,7 @@ data class Comment(
     val postId: Int,
     val author: Author,
     val content: String,
+    val mentions: List<Mention> = emptyList(),
     val mediaAttachments: List<MediaItem> = emptyList(),
     val parentCommentId: Int?,
     val replyCount: Int,
@@ -13,17 +14,25 @@ data class Comment(
     val isBookmarked: Boolean = false,
     val isBlocked: Boolean = false,
     val isBlinded: Boolean = false,   // 신고 누적으로 가려짐, 본인에게만
-    val isDeleted: Boolean = false,   // 작성자가 지웠지만 답글이 남아 자리만 표시
+    val isDeleted: Boolean = false,   // 삭제됐지만 답글이 있어 표시만 남음
     val firstReply: Comment? = null,
     val replyPreviewUsers: List<UserPreview> = emptyList(),
     val createdAt: Long,
-    val pendingId: Long? = null  // null이 아니면 업로드 중인 댓글
+    val pendingId: Long? = null  // 업로드 중인 댓글이면 값이 있음
 ) {
     val isUploading: Boolean get() = pendingId != null
 }
+
+data class Mention(
+    val userId: Int,
+    val username: String
+)
 
 data class UserPreview(
     val id: Int,
     val avatarUrl: String?,
     val avatarThumbUrl: String? = null
-)
+) {
+    /** 목록용 작은 프로필 사진 */
+    val smallAvatarUrl: String? get() = avatarThumbUrl ?: avatarUrl
+}

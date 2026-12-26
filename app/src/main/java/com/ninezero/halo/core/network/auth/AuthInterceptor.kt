@@ -13,6 +13,10 @@ class AuthInterceptor @Inject constructor(
     private val tokenRefresher: TokenRefresher
 ) : Interceptor {
 
+    companion object {
+        private const val REFRESH_THRESHOLD_MS = 60_000L
+    }
+
     override fun intercept(chain: Interceptor.Chain): Response {
         val initial = tokenProvider.getAccessTokenBlocking()
 
@@ -36,9 +40,5 @@ class AuthInterceptor @Inject constructor(
     private fun isNearExpiry(): Boolean {
         val expiresAt = tokenProvider.getExpiresAtBlocking() ?: return false
         return System.currentTimeMillis() >= expiresAt - REFRESH_THRESHOLD_MS
-    }
-
-    companion object {
-        private const val REFRESH_THRESHOLD_MS = 60_000L
     }
 }

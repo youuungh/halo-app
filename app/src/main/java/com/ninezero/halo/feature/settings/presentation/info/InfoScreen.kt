@@ -37,6 +37,7 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.layout.HazeScreenHeader
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationPadding
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.core.util.launchCustomTab
@@ -44,16 +45,16 @@ import com.ninezero.halo.feature.settings.presentation.components.SettingsMenuIt
 import com.ninezero.halo.feature.update.presentation.AppUpdateIntent
 import com.ninezero.halo.feature.update.presentation.AppUpdateSheetHost
 import com.ninezero.halo.feature.update.presentation.AppUpdateViewModel
-import org.orbitmvi.orbit.compose.collectAsState
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import org.orbitmvi.orbit.compose.collectAsState
 
 private const val DEVELOPER_GITHUB_URL = "https://github.com/youuungh"
 
 @Composable
 fun InfoScreen(
     onNavigateBack: () -> Unit,
-    onNavigateToOpenSourceLicenses: () -> Unit = {},
+    onNavigateToOpenSourceLicenses: () -> Unit,
     updateViewModel: AppUpdateViewModel = hiltViewModel()
 ) {
     val updateState by updateViewModel.collectAsState()
@@ -99,6 +100,7 @@ private fun InfoContent(
                 .fillMaxSize()
                 .hazeSource(hazeState)
                 .verticalScroll(rememberScrollState())
+                .buttonNavigationPadding()
         ) {
             Spacer(modifier = Modifier.height(headerHeight + 16.dp))
 
@@ -188,7 +190,7 @@ private fun AppVersionItem(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         } else {
-            // 확인 전이나 실패면 지금 버전만
+            // 확인하지 못했으면 현재 버전만 표시
             Text(
                 text = if (isChecked) "$currentVersion · 최신 버전" else currentVersion,
                 style = MaterialTheme.typography.bodyMedium,

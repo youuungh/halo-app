@@ -12,8 +12,6 @@ data class ChatListState(
     val snackbarState: SnackbarState? = null,
     // 보관 시트
     val selectedChat: Chat? = null,
-    val showArchiveToast: Boolean = false,
-    val archiveToastMessage: String = "",
     // 삭제 다이얼로그
     val showDeleteDialog: Boolean = false
 )
@@ -28,7 +26,6 @@ sealed interface ChatListIntent {
     data class SelectChatForArchive(val chat: Chat) : ChatListIntent
     data object DismissArchiveSheet : ChatListIntent
     data object ArchiveSelectedChat : ChatListIntent
-    data object DismissArchiveToast : ChatListIntent
     // 삭제 다이얼로그
     data object OpenDeleteDialog : ChatListIntent
     data object DismissDeleteDialog : ChatListIntent

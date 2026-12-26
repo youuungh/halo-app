@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.ninezero.halo.core.model.UserSummary
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarState
 import com.ninezero.halo.core.util.ListGeneration
+import com.ninezero.halo.core.util.isValidSearchQuery
 import com.ninezero.halo.feature.feed.domain.event.FollowEvent
 import com.ninezero.halo.feature.feed.domain.event.FollowEventBus
 import com.ninezero.halo.feature.feed.domain.usecase.ToggleAuthorFollowUseCase
@@ -53,7 +54,7 @@ class FollowListViewModel @Inject constructor(
     private val followingGeneration = ListGeneration()
     private val subscribersGeneration = ListGeneration()
 
-    // 지우기·검색 버튼은 대기 없이 바로, 자모만이어도 받음
+    // immediate = 지우기·검색 버튼, 기다리지 않고 자모만 있어도 검색
     private data class SearchInput(val query: String, val immediate: Boolean = false)
 
     private fun SearchInput.sendsRequest() = immediate || query.isBlank() || query.isValidSearchQuery()
@@ -93,38 +94,27 @@ class FollowListViewModel @Inject constructor(
     }
 
     private fun setupDebouncedSearch() {
-        // 조합 중 단일 자모 쿼리는 검색 생략
-        // 입력 때 이미 로딩을 켜 두므로 같은 검색어도 걸러내지 않음
+        // 같은 검색어여도 로딩을 꺼야 하므로 거르지 않음
         followersSearchQueryFlow
-            .drop(1)  // 첫 빈 검색어는 초기 로드가 이미 받음
+            .drop(1)  // 첫 빈 검색어는 초기 로드에서 처리
             .debounce { if (it.immediate) 0L else 300L }
             .filter { it.sendsRequest() }
             .onEach { intent { loadFollowers(reset = true) } }
             .launchIn(viewModelScope)
 
         followingSearchQueryFlow
-            .drop(1)  // 첫 빈 검색어는 초기 로드가 이미 받음
+            .drop(1)  // 첫 빈 검색어는 초기 로드에서 처리
             .debounce { if (it.immediate) 0L else 300L }
             .filter { it.sendsRequest() }
             .onEach { intent { loadFollowing(reset = true) } }
             .launchIn(viewModelScope)
 
         subscribersSearchQueryFlow
-            .drop(1)  // 첫 빈 검색어는 초기 로드가 이미 받음
+            .drop(1)  // 첫 빈 검색어는 초기 로드에서 처리
             .debounce { if (it.immediate) 0L else 300L }
             .filter { it.sendsRequest() }
             .onEach { intent { loadSubscribers(reset = true) } }
             .launchIn(viewModelScope)
-    }
-
-    private fun String.isValidSearchQuery(): Boolean {
-        val trimmed = trim()
-        if (trimmed.isBlank()) return false
-        return !trimmed.matches(KOREAN_JAMO_ONLY)
-    }
-
-    companion object {
-        private val KOREAN_JAMO_ONLY = Regex("^[ㄱ-ㅎㅏ-ㅣ]+$")
     }
 
     fun onIntent(intent: FollowListIntent) {
@@ -145,7 +135,6 @@ class FollowListViewModel @Inject constructor(
             is FollowListIntent.ConfirmUnfollow -> confirmUnfollow()
             is FollowListIntent.DismissUnfollowConfirmDialog -> dismissUnfollowConfirmDialog()
             is FollowListIntent.Retry -> retry()
-            is FollowListIntent.DismissToast -> dismissToast()
             is FollowListIntent.SnackbarDismissed -> dismissSnackbar()
         }
     }
@@ -195,16 +184,16 @@ class FollowListViewModel @Inject constructor(
     }
 
     private fun search() = intent {
-        submitSearch { query -> SearchInput(query, immediate = true) }  // 기다리던 검색을 이것으로 대체
+        submitSearch { query -> SearchInput(query, immediate = true) }
     }
 
-    /** 닫으면 검색어를 비우고 전체 목록으로 */
+    /** 검색창을 닫으면 전체 목록으로 */
     private fun closeSearch() = intent {
         reduce { state.copy(isSearchMode = false) }
-        if (state.searchQueryOf(state.selectedTab).isNotEmpty()) submitSearch { SearchInput("", immediate = true) }  // 기다리던 검색을 이것으로 대체
+        if (state.searchQueryOf(state.selectedTab).isNotEmpty()) submitSearch { SearchInput("", immediate = true) }
     }
 
-    /** 요청이 나갈 입력이면 300ms 대기 동안에도 가운데 로딩, 진행 중이던 응답은 버림 */
+    /** 입력이 멈추길 기다리는 동안에도 로딩 표시 */
     private suspend fun Syntax<FollowListState, FollowListSideEffect>.submitSearch(
         inputFor: (currentQuery: String) -> SearchInput
     ) {
@@ -221,7 +210,7 @@ class FollowListViewModel @Inject constructor(
                         isFollowersLoading = sends
                     )
                 }
-                // 같은 값은 흘러가지 않아 직접 받음
+                // 같은 값은 Flow로 전달되지 않아 직접 요청
                 if (followersSearchQueryFlow.value == input) loadFollowers(reset = true) else followersSearchQueryFlow.value = input
             }
 
@@ -237,7 +226,7 @@ class FollowListViewModel @Inject constructor(
                         isFollowingLoading = sends
                     )
                 }
-                // 같은 값은 흘러가지 않아 직접 받음
+                // 같은 값은 Flow로 전달되지 않아 직접 요청
                 if (followingSearchQueryFlow.value == input) loadFollowing(reset = true) else followingSearchQueryFlow.value = input
             }
 
@@ -253,23 +242,23 @@ class FollowListViewModel @Inject constructor(
                         isSubscribersLoading = sends
                     )
                 }
-                // 같은 값은 흘러가지 않아 직접 받음
+                // 같은 값은 Flow로 전달되지 않아 직접 요청
                 if (subscribersSearchQueryFlow.value == input) loadSubscribers(reset = true) else subscribersSearchQueryFlow.value = input
             }
         }
     }
 
     private fun loadFollowers(reset: Boolean) = intent {
-        // 새 검색어는 기다리지 않음, 늦은 응답은 버림
+        // 새 검색은 로딩 중이어도 바로 요청
         if (!reset && state.isFollowersLoading) return@intent
         if (!reset && !state.hasMoreFollowers) return@intent
 
         val cursor = if (reset) null else state.followersNextCursor
-        val generation = if (reset) followersGeneration.next() else followersGeneration.current()  // 처음부터 받으면 진행 중이던 더보기 버림
+        val generation = if (reset) followersGeneration.next() else followersGeneration.current()
         reduce { state.copy(isFollowersLoading = true, followersError = null) }
 
         val query = state.followersSearchQuery.takeIf { it.isNotBlank() }
-        // 검색어가 바뀌면 세대도 올라가므로 세대만 비교, 로딩 표시는 새 쪽이 맡음
+        // 그사이 다시 받기 시작했는지 여부
         fun isStale() = followersGeneration.current() != generation
         val result = if (state.isMyProfile) {
             followRepository.getMyFollowersWithSearch(cursor, PAGE_SIZE, query)
@@ -282,14 +271,14 @@ class FollowListViewModel @Inject constructor(
             if (isStale()) return@intent
             reduce {
                 state.copy(
-                    // 서버 페이징 중복 행 제거, 중복 key는 크래시
+                    // 중복 key로 앱이 종료되지 않게 중복 제거
                     followers = if (reset) listResult.items else (state.followers + listResult.items).distinctBy { it.id },
                     followersNextCursor = listResult.nextCursor,
                     hasMoreFollowers = listResult.nextCursor != null,
                     isFollowersLoading = false,
                     isInitialLoading = if (reset) false else state.isInitialLoading,
                     loadedTabs = state.loadedTabs + FollowTab.FOLLOWERS,
-                    // 검색 중에는 탭 카운트가 검색 결과 개수로 바뀌지 않도록 유지
+                    // 검색 중에는 탭의 전체 수 유지
                     followerCount = if (isSearching) state.followerCount else listResult.totalCount,
                     followersError = null
                 )
@@ -304,7 +293,7 @@ class FollowListViewModel @Inject constructor(
                     followersError = if (state.followers.isEmpty()) error.message
                         ?: "팔로워 목록을 불러올 수 없습니다" else null,
                     snackbarState = if (state.followers.isNotEmpty()) SnackbarState(
-                        error.message ?: "더 불러오기 실패"
+                        error.message ?: "더 불러오지 못했습니다"
                     ) else null
                 )
             }
@@ -312,16 +301,16 @@ class FollowListViewModel @Inject constructor(
     }
 
     private fun loadFollowing(reset: Boolean) = intent {
-        // 새 검색어는 기다리지 않음, 늦은 응답은 버림
+        // 새 검색은 로딩 중이어도 바로 요청
         if (!reset && state.isFollowingLoading) return@intent
         if (!reset && !state.hasMoreFollowing) return@intent
 
         val cursor = if (reset) null else state.followingNextCursor
-        val generation = if (reset) followingGeneration.next() else followingGeneration.current()  // 처음부터 받으면 진행 중이던 더보기 버림
+        val generation = if (reset) followingGeneration.next() else followingGeneration.current()
         reduce { state.copy(isFollowingLoading = true, followingError = null) }
 
         val query = state.followingSearchQuery.takeIf { it.isNotBlank() }
-        // 검색어가 바뀌면 세대도 올라가므로 세대만 비교, 로딩 표시는 새 쪽이 맡음
+        // 그사이 다시 받기 시작했는지 여부
         fun isStale() = followingGeneration.current() != generation
         val result = if (state.isMyProfile) {
             followRepository.getMyFollowingWithSearch(cursor, PAGE_SIZE, query)
@@ -340,7 +329,7 @@ class FollowListViewModel @Inject constructor(
                     isFollowingLoading = false,
                     isInitialLoading = if (reset) false else state.isInitialLoading,
                     loadedTabs = state.loadedTabs + FollowTab.FOLLOWING,
-                    // 검색 중에는 탭 카운트가 검색 결과 개수로 바뀌지 않도록 유지
+                    // 검색 중에는 탭의 전체 수 유지
                     followingCount = if (isSearching) state.followingCount else listResult.totalCount,
                     followingError = null
                 )
@@ -355,7 +344,7 @@ class FollowListViewModel @Inject constructor(
                     followingError = if (state.following.isEmpty()) error.message
                         ?: "팔로잉 목록을 불러올 수 없습니다" else null,
                     snackbarState = if (state.following.isNotEmpty()) SnackbarState(
-                        error.message ?: "더 불러오기 실패"
+                        error.message ?: "더 불러오지 못했습니다"
                     ) else null
                 )
             }
@@ -371,17 +360,17 @@ class FollowListViewModel @Inject constructor(
     }
 
     private fun loadSubscribers(reset: Boolean) = intent {
-        if (!state.showSubscribers) return@intent  // 구독자 탭은 크리에이터 본인만
-        // 새 검색어는 기다리지 않음, 늦은 응답은 버림
+        if (!state.showSubscribers) return@intent  // 구독자 탭은 크리에이터 전용
+        // 새 검색은 로딩 중이어도 바로 요청
         if (!reset && state.isSubscribersLoading) return@intent
         if (!reset && !state.hasMoreSubscribers) return@intent
 
         val page = if (reset) 1 else state.subscribersPage
-        val generation = if (reset) subscribersGeneration.next() else subscribersGeneration.current()  // 처음부터 받으면 진행 중이던 더보기 버림
+        val generation = if (reset) subscribersGeneration.next() else subscribersGeneration.current()
         reduce { state.copy(isSubscribersLoading = true, subscribersError = null) }
 
         val query = state.subscribersSearchQuery.takeIf { it.isNotBlank() }
-        // 검색어가 바뀌면 세대도 올라가므로 세대만 비교, 로딩 표시는 새 쪽이 맡음
+        // 그사이 다시 받기 시작했는지 여부
         fun isStale() = subscribersGeneration.current() != generation
         val result = subscriptionRepository.getMySubscribers(page, PAGE_SIZE, query)
 
@@ -396,7 +385,7 @@ class FollowListViewModel @Inject constructor(
                     isSubscribersLoading = false,
                     isInitialLoading = if (reset) false else state.isInitialLoading,
                     loadedTabs = state.loadedTabs + FollowTab.SUBSCRIBERS,
-                    // 검색 중에는 탭 카운트가 검색 결과 개수로 바뀌지 않도록 유지
+                    // 검색 중에는 탭의 전체 수 유지
                     subscriberCount = if (isSearching) state.subscriberCount else listResult.totalCount,
                     subscribersError = null
                 )
@@ -411,7 +400,7 @@ class FollowListViewModel @Inject constructor(
                     subscribersError = if (state.subscribers.isEmpty()) error.message
                         ?: "구독자 목록을 불러올 수 없습니다" else null,
                     snackbarState = if (state.subscribers.isNotEmpty()) SnackbarState(
-                        error.message ?: "더 불러오기 실패"
+                        error.message ?: "더 불러오지 못했습니다"
                     ) else null
                 )
             }
@@ -434,6 +423,7 @@ class FollowListViewModel @Inject constructor(
         // 버튼은 바로 바꾸고 실패하면 되돌림
         reduce {
             state.withFollowing(targetUserId, shouldFollow)
+                .withMyFollowingCount(shouldFollow)
                 .copy(followInProgressIds = state.followInProgressIds + targetUserId)
         }
 
@@ -443,7 +433,7 @@ class FollowListViewModel @Inject constructor(
             }
             .onFailure { error ->
                 reduce {
-                    state.withFollowing(targetUserId, !shouldFollow).copy(
+                    state.withFollowing(targetUserId, !shouldFollow).withMyFollowingCount(!shouldFollow).copy(
                         followInProgressIds = state.followInProgressIds - targetUserId,
                         snackbarState = SnackbarState(error.message ?: "팔로우 상태를 변경할 수 없습니다")
                     )
@@ -487,7 +477,7 @@ class FollowListViewModel @Inject constructor(
                     state.copy(
                         followingCount = (state.followingCount - 1).coerceAtLeast(0),
                         followInProgressIds = state.followInProgressIds - targetUserId,
-                        toastMessage = "팔로우를 취소했습니다"
+                        snackbarState = SnackbarState("팔로우를 취소했습니다")
                     )
                 }
             }
@@ -513,7 +503,7 @@ class FollowListViewModel @Inject constructor(
                 targetUserId = targetUserId,
                 username = user?.username ?: "",
                 displayName = user?.displayName ?: "",
-                avatarUrl = (user?.avatarThumbUrl ?: user?.avatarUrl) ?: "",
+                avatarUrl = user?.smallAvatarUrl ?: "",
                 role = user?.role ?: "USER"
             )
         )
@@ -525,10 +515,6 @@ class FollowListViewModel @Inject constructor(
             FollowTab.FOLLOWING -> loadFollowing(reset = true)
             FollowTab.SUBSCRIBERS -> loadSubscribers(reset = true)
         }
-    }
-
-    private fun dismissToast() = intent {
-        reduce { state.copy(toastMessage = null) }
     }
 
     private fun dismissSnackbar() = intent {

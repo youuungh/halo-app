@@ -27,8 +27,8 @@ data class SalesManageState(
     val showCancelConfirm: Boolean = false,
     val cancelConfirmOrderId: Int? = null,
     val statusUpdatingOrderId: Int? = null,
-    val isCancellingOrder: Boolean = false,  // 처리 중인 게 판매 취소인지, 로딩 칸 고르기용
-    // 송장 입력 시트
+    val isCancellingOrder: Boolean = false,  // 판매 취소 처리 중
+    // 운송장 입력 시트
     val showShippingSheet: Boolean = false,
     val shippingOrderId: Int? = null,
     val isEditingShipping: Boolean = false,
@@ -36,7 +36,6 @@ data class SalesManageState(
     val trackingNumber: String = "",
     val isSavingShipping: Boolean = false,
     val shippingError: String? = null,
-    val toastMessage: String? = null,
     val snackbarState: SnackbarState? = null
 )
 
@@ -58,15 +57,14 @@ sealed interface SalesManageIntent {
     data class ShowCancelConfirm(val orderId: Int) : SalesManageIntent
     data object DismissCancelConfirm : SalesManageIntent
     data object CancelOrder : SalesManageIntent
-    // 송장 입력
+    // 운송장 입력
     data class ShowShippingSheet(val orderId: Int) : SalesManageIntent
     data object DismissShippingSheet : SalesManageIntent
     data class SelectCarrier(val carrier: String) : SalesManageIntent
     data class UpdateTrackingNumber(val trackingNumber: String) : SalesManageIntent
     data object SaveShippingInfo : SalesManageIntent
     data object DismissShippingError : SalesManageIntent
-    data object DismissToast : SalesManageIntent
-    // Snackbar
+    // 스낵바
     data object SnackbarDismissed : SalesManageIntent
 }
 

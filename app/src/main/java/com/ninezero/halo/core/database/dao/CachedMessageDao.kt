@@ -47,14 +47,14 @@ interface CachedMessageDao {
         SET isRead = 1, readAt = :readAt
         WHERE roomId = :roomId AND id <= :lastReadMessageId AND isFromMe = 1 AND isRead = 0
     """)
-    suspend fun markMyMessagesAsRead(roomId: Int, lastReadMessageId: Int, readAt: Long)  // lastReadMessageId까지 읽음 처리
+    suspend fun markMyMessagesAsRead(roomId: Int, lastReadMessageId: Int, readAt: Long)
 
     @Query("""
         UPDATE cached_messages
         SET isRead = 1, readAt = :readAt
         WHERE roomId = :roomId AND isFromMe = 0 AND isRead = 0
     """)
-    suspend fun markIncomingMessagesAsRead(roomId: Int, readAt: Long)  // 상대 메시지 전체 읽음 처리
+    suspend fun markIncomingMessagesAsRead(roomId: Int, readAt: Long)
 
     @Query("DELETE FROM cached_messages WHERE roomId = :roomId")
     suspend fun deleteByRoomId(roomId: Int)

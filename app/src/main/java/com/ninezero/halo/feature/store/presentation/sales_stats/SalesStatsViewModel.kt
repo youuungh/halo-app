@@ -78,7 +78,7 @@ class SalesStatsViewModel @Inject constructor(
 
         orderRepository.getCreatorMonthlySales(month.toString())
             .onSuccess { monthly ->
-                if (state.selectedMonth != month) {  // 그사이 달이 바뀜, 스피너만 해제
+                if (state.selectedMonth != month) {  // 그사이 달을 바꿨으면 응답 무시
                     reduce { state.copy(isRefreshing = false) }
                     return@intent
                 }
@@ -92,7 +92,7 @@ class SalesStatsViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         isRefreshing = false,
-                        snackbarState = SnackbarState(error.message ?: "새로고침 실패")
+                        snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)
                     )
                 }
             }
@@ -115,29 +115,8 @@ class SalesStatsViewModel @Inject constructor(
     }
 
     private fun changeMonth(month: YearMonth) = intent {
-        reduce {
-            state.copy(
-                selectedMonth = month,
-                isLoading = true,
-                monthly = null,
-                error = null
-            )
-        }
-
-        orderRepository.getCreatorMonthlySales(month.toString())
-            .onSuccess { monthly ->
-                if (state.selectedMonth != month) return@intent
-                reduce { state.copy(isLoading = false, monthly = monthly) }
-            }
-            .onFailure { error ->
-                if (state.selectedMonth != month) return@intent
-                reduce {
-                    state.copy(
-                        isLoading = false,
-                        error = error.message ?: "매출 통계를 불러올 수 없습니다"
-                    )
-                }
-            }
+        reduce { state.copy(selectedMonth = month, isLoading = true, monthly = null) }
+        loadData()
     }
 
     private fun showMonthPicker() = intent {

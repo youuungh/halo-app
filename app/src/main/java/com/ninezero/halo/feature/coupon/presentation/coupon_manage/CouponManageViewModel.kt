@@ -75,11 +75,11 @@ class CouponManageViewModel @Inject constructor(
                     )
                 }
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(
                         isLoading = false,
-                        error = e.message ?: "쿠폰을 불러오는데 실패했습니다"
+                        error = error.message ?: "쿠폰을 불러오는데 실패했습니다"
                     )
                 }
             }
@@ -99,11 +99,11 @@ class CouponManageViewModel @Inject constructor(
                     )
                 }
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(
                         isRefreshing = false,
-                        snackbarState = SnackbarState(e.message ?: "새로고침에 실패했습니다")
+                        snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)
                     )
                 }
             }
@@ -126,11 +126,11 @@ class CouponManageViewModel @Inject constructor(
                     )
                 }
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(
                         isLoading = false,
-                        snackbarState = SnackbarState(e.message ?: "더 불러오는데 실패했습니다")
+                        snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")
                     )
                 }
             }
@@ -261,7 +261,7 @@ class CouponManageViewModel @Inject constructor(
         if (editingCoupon != null) {
             val request = UpdateCouponRequest(
                 name = form.name,
-                // 빈 칸은 ""로 보내 서버에서 지움
+                // 빈 문자열로 보내야 서버에서 지워짐
                 description = form.description.trim(),
                 minOrderAmount = form.minOrderAmount.trim(),
                 maxDiscountAmount = form.maxDiscountAmount.trim(),
@@ -284,11 +284,11 @@ class CouponManageViewModel @Inject constructor(
                         )
                     }
                 }
-                .onFailure { e ->
+                .onFailure { error ->
                     reduce {
                         state.copy(
                             isSaving = false,
-                            saveError = e.message ?: "쿠폰 수정에 실패했습니다"
+                            saveError = error.message ?: "쿠폰 수정에 실패했습니다"
                         )
                     }
                 }
@@ -299,9 +299,9 @@ class CouponManageViewModel @Inject constructor(
                 description = form.description.ifBlank { null },
                 type = form.type,
                 discountTarget = form.discountTarget,
-                discountValue = form.discountValue,
+                discountValue = if (form.type == CouponType.FREE_SHIPPING) "0" else form.discountValue,
                 minOrderAmount = form.minOrderAmount.ifBlank { null },
-                maxDiscountAmount = form.maxDiscountAmount.ifBlank { null },
+                maxDiscountAmount = form.maxDiscountAmount.takeIf { form.type == CouponType.PERCENTAGE && it.isNotBlank() },
                 totalQuantity = form.totalQuantity.toIntOrNull() ?: 100,
                 maxUseCount = form.maxUseCount.toIntOrNull() ?: 1,
                 targetIds = null,
@@ -320,11 +320,11 @@ class CouponManageViewModel @Inject constructor(
                         )
                     }
                 }
-                .onFailure { e ->
+                .onFailure { error ->
                     reduce {
                         state.copy(
                             isSaving = false,
-                            saveError = e.message ?: "쿠폰 생성에 실패했습니다"
+                            saveError = error.message ?: "쿠폰 생성에 실패했습니다"
                         )
                     }
                 }
@@ -353,9 +353,9 @@ class CouponManageViewModel @Inject constructor(
                     )
                 }
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
-                    state.copy(snackbarState = SnackbarState(e.message ?: "쿠폰 상태 변경에 실패했습니다"))
+                    state.copy(snackbarState = SnackbarState(error.message ?: "쿠폰 상태 변경에 실패했습니다"))
                 }
             }
     }
@@ -371,7 +371,7 @@ class CouponManageViewModel @Inject constructor(
     private fun confirmDelete() = intent {
         val coupon = state.deletingCoupon ?: return@intent
 
-        // 요청 전에 닫음, 연타로 삭제 요청이 두 번 가지 않게
+        // 중복 요청을 막으려고 먼저 닫음
         reduce { state.copy(showDeleteDialog = false, deletingCoupon = null) }
         couponRepository.deleteCoupon(coupon.id)
             .onSuccess {
@@ -382,8 +382,8 @@ class CouponManageViewModel @Inject constructor(
                     )
                 }
             }
-            .onFailure { e ->
-                reduce { state.copy(snackbarState = SnackbarState(e.message ?: "쿠폰 삭제에 실패했습니다")) }
+            .onFailure { error ->
+                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "쿠폰 삭제에 실패했습니다")) }
             }
     }
 

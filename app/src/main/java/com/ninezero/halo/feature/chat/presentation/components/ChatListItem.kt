@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -20,18 +22,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ninezero.halo.R
 import com.ninezero.halo.core.model.UserSummary
 import com.ninezero.halo.core.ui.components.badge.VerifiedBadge
 import com.ninezero.halo.core.ui.components.media.Avatar
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
+import com.ninezero.halo.core.ui.theme.LocalIsDarkTheme
 import com.ninezero.halo.core.util.toRelativeTime
 import com.ninezero.halo.feature.chat.domain.model.Chat
 import com.ninezero.halo.feature.chat.domain.model.LastMessageInfo
+
+private val LightMutedBadge = Color(0xFF8E8E93)
+private val DarkMutedBadge = Color(0xFF4D4D4D)
 
 @Composable
 fun ChatListItem(
@@ -56,9 +65,9 @@ fun ChatListItem(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Avatar(
-            model = chat.otherUser.avatarThumbUrl ?: chat.otherUser.avatarUrl,
+            model = chat.otherUser.smallAvatarUrl,
             size = 56.dp,
-            contentDescription = "${chat.otherUser.displayName} 프로필"
+            contentDescription = "${chat.otherUser.name} 프로필"
         )
 
         Spacer(modifier = Modifier.width(12.dp))
@@ -77,14 +86,25 @@ fun ChatListItem(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = chat.otherUser.displayName ?: chat.otherUser.username,
+                        text = chat.otherUser.name,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     VerifiedBadge(role = chat.otherUser.role, size = 14.dp)
+                    if (chat.isMuted) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_bell_slash),
+                            contentDescription = "알림 끔",
+                            modifier = Modifier
+                                .padding(start = 4.dp)
+                                .size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 chat.lastMessage?.let { lastMessage ->
@@ -117,7 +137,7 @@ fun ChatListItem(
                 )
 
                 if (chat.unreadCount > 0) {
-                    UnreadBadge(count = chat.unreadCount)
+                    UnreadBadge(count = chat.unreadCount, isMuted = chat.isMuted)
                 }
             }
         }
@@ -127,6 +147,7 @@ fun ChatListItem(
 @Composable
 private fun UnreadBadge(
     count: Int,
+    isMuted: Boolean,
     modifier: Modifier = Modifier
 ) {
     val displayCount = if (count > 99) "99+" else count.toString()
@@ -134,14 +155,20 @@ private fun UnreadBadge(
     Box(
         modifier = modifier
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary)
+            .background(
+                when {
+                    !isMuted -> MaterialTheme.colorScheme.primary
+                    LocalIsDarkTheme.current -> DarkMutedBadge
+                    else -> LightMutedBadge
+                }
+            )
             .padding(horizontal = 6.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = displayCount,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onPrimary,
+            color = if (isMuted) Color.White else MaterialTheme.colorScheme.onPrimary,
             fontWeight = FontWeight.Bold
         )
     }

@@ -1,9 +1,8 @@
 package com.ninezero.halo.feature.address.presentation.address_detail
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -33,9 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -46,15 +41,15 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.button.GlassActionButton
-import com.ninezero.halo.core.ui.components.button.GlassIconButton
 import com.ninezero.halo.core.ui.components.input.FormSection
 import com.ninezero.halo.core.ui.components.input.FormTextField
 import com.ninezero.halo.core.ui.components.input.inputBorder
+import com.ninezero.halo.core.ui.components.layout.HazeScreenHeader
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
 import com.ninezero.halo.core.ui.components.loading.CenteredLoadingIndicator
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicatorSize
-import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
-import com.ninezero.halo.core.ui.components.modifiers.haloBlur
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.core.ui.components.toggle.HaloCheckbox
@@ -130,7 +125,6 @@ internal fun AddressDetailScreenContent(
 ) {
     val backgroundColor = MaterialTheme.colorScheme.background
     val hazeState = remember { HazeState() }
-    val density = LocalDensity.current
     val listState = rememberLazyListState()
     var headerHeight by rememberSaveableDp()
     val focusManager = LocalFocusManager.current
@@ -145,14 +139,13 @@ internal fun AddressDetailScreenContent(
             modifier = Modifier
                 .fillMaxSize()
                 .hazeSource(hazeState),
-            contentPadding = PaddingValues(top = headerHeight, bottom = 24.dp)
+            contentPadding = PaddingValues(top = headerHeight, bottom = 24.dp + buttonNavigationHeight())
         ) {
             item(key = "address") {
                 Column(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
-                    // 칸마다 위에 작은 이름 + 칸 안 힌트
                     FormSection(title = "주소") {
                         AddressRow(
                             address = state.address,
@@ -199,7 +192,6 @@ internal fun AddressDetailScreenContent(
                                     keyboardType = KeyboardType.Number,
                                     isError = state.recipientPhoneError != null,
                                     errorMessage = state.recipientPhoneError,
-                                    maxLength = 11,
                                     visualTransformation = PhoneVisualTransformation
                                 )
                             }
@@ -218,7 +210,7 @@ internal fun AddressDetailScreenContent(
                         modifier = Modifier
                             .clip(MaterialTheme.shapes.small)
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = null,
                                 indication = null
                             ) { onIntent(AddressDetailIntent.UpdateDefault(!state.isDefault)) }
                             .padding(vertical = 4.dp),
@@ -236,41 +228,13 @@ internal fun AddressDetailScreenContent(
             }
         }
 
-        // 헤더
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .haloBlur(hazeState, HaloBlurs.fadeDown(backgroundColor))
-                .pointerInput(Unit) {
-                    detectTapGestures { /* 터치 이벤트 소비 */ }
-                }
-                .onGloballyPositioned { coordinates ->
-                    headerHeight = with(density) { coordinates.size.height.toDp() }
-                }
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                GlassIconButton(
-                    onClick = { onIntent(AddressDetailIntent.NavigateBack) },
-                    icon = painterResource(R.drawable.ic_chevron_left),
-                    contentDescription = "뒤로가기",
-                    hazeState = hazeState,
-                    backgroundColor = backgroundColor,
-                    modifier = Modifier.align(Alignment.CenterStart)
-                )
-
-                Text(
-                    text = "주소 상세",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-
+        HazeScreenHeader(
+            title = "주소 상세",
+            hazeState = hazeState,
+            backgroundColor = backgroundColor,
+            onNavigateBack = { onIntent(AddressDetailIntent.NavigateBack) },
+            onHeightMeasured = { headerHeight = it },
+            actions = {
                 GlassActionButton(
                     onClick = { if (!state.isSaving) onIntent(AddressDetailIntent.Save) },
                     modifier = Modifier.align(Alignment.CenterEnd),
@@ -292,24 +256,24 @@ internal fun AddressDetailScreenContent(
                     }
                 }
             }
-        }
+        )
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
 
+        // 저장 중에는 뒤로가기 막음
+        BackHandler(enabled = state.isSaving) {}
         if (state.isSaving) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures { /* 터치 이벤트 소비 */ }
-                    }
+                    .blockTouches()
             )
         }
 
-        // 편집 모드 초기 로드 중 폼 가림
         if (state.isLoading) {
             Box(
                 modifier = Modifier
@@ -324,7 +288,7 @@ internal fun AddressDetailScreenContent(
     }
 }
 
-/** 위치 아이콘 + 주소·우편번호, 오른쪽 '변경' */
+/** 주소 줄 */
 @Composable
 private fun AddressRow(
     address: String,

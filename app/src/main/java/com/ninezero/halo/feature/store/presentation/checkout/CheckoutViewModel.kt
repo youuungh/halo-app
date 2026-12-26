@@ -19,6 +19,7 @@ import com.ninezero.halo.feature.point.domain.repository.PointRepository
 import com.ninezero.halo.feature.store.domain.model.CartItem
 import com.ninezero.halo.feature.store.domain.model.CreateDirectOrderRequest
 import com.ninezero.halo.feature.store.domain.model.CreateOrderRequest
+import com.ninezero.halo.feature.store.domain.model.Order
 import com.ninezero.halo.feature.store.domain.model.OrderLine
 import com.ninezero.halo.feature.store.domain.model.PaymentStatus
 import com.ninezero.halo.feature.store.domain.model.billingAuthFailMessage
@@ -45,8 +46,14 @@ import kotlinx.coroutines.coroutineScope
 import org.orbitmvi.orbit.OrbitContainer
 import org.orbitmvi.orbit.OrbitContainerHost
 import org.orbitmvi.orbit.blockingIntent
+import org.orbitmvi.orbit.syntax.Syntax
 import org.orbitmvi.orbit.viewmodel.orbitContainer
 import javax.inject.Inject
+
+private const val MIN_USABLE_POINTS = 100
+private const val KEY_PENDING_TOSS_ORDER_ID = "pendingTossOrderId"
+private const val KEY_PENDING_TOSS_ORDER_NUMBER = "pendingTossOrderNumber"
+private const val KEY_PENDING_TOSS_AMOUNT = "pendingTossAmount"
 
 @HiltViewModel
 class CheckoutViewModel @Inject constructor(
@@ -63,13 +70,6 @@ class CheckoutViewModel @Inject constructor(
     private val getCurrentUserIdUseCase: GetCurrentUserIdUseCase,
     private val savedStateHandle: SavedStateHandle
 ) : ViewModel(), OrbitContainerHost<CheckoutState, CheckoutState, CheckoutSideEffect> {
-
-    private companion object {
-        const val MIN_USABLE_POINTS = 100
-        const val KEY_PENDING_TOSS_ORDER_ID = "pendingTossOrderId"
-        const val KEY_PENDING_TOSS_ORDER_NUMBER = "pendingTossOrderNumber"
-        const val KEY_PENDING_TOSS_AMOUNT = "pendingTossAmount"
-    }
 
     private data class CheckoutLoadResult(
         val orderLines: List<OrderLine>,
@@ -89,13 +89,25 @@ class CheckoutViewModel @Inject constructor(
         val pointValidationMessage: String?
     )
 
+    private data class LatestOrder(
+        val orderLines: List<OrderLine>,
+        val selectedItemIds: List<Int>,
+        val subscribedCreatorIds: Set<Int>,
+        val creatorTiers: Map<Int, SubscriptionPlanTier>,
+        val availableCoupons: List<Coupon>?,  // null이면 불러오기 실패
+        val pointBalance: PointBalance
+    )
+
     private data class PointUsageResult(
         val usedPoints: Int,
         val message: String?
     )
 
-    // 처음 쿠폰을 받았을 때 한 번만 최대 할인 쿠폰을 골라 둠
+    // 할인이 가장 큰 쿠폰은 처음 한 번만 자동 선택
     private var hasAutoAppliedCoupons = false
+
+    // 이미 확인한 화면·서버 금액, 같으면 다시 묻지 않음
+    private var confirmedAmounts: Pair<Long, Long>? = null
 
     private val initialSelectedItemIds: List<Int> =
         savedStateHandle.get<IntArray>("selectedItemIds")?.toList() ?: emptyList()
@@ -108,7 +120,7 @@ class CheckoutViewModel @Inject constructor(
         orbitContainer(
             CheckoutState(
                 selectedItemIds = initialSelectedItemIds,
-                // 토스 결제창 중 프로세스가 죽어도 복귀 후 승인·취소할 주문
+                // 결제창이 떠 있는 동안 앱이 종료돼도 이어서 처리
                 pendingTossOrderId = savedStateHandle[KEY_PENDING_TOSS_ORDER_ID],
                 pendingTossOrderNumber = savedStateHandle[KEY_PENDING_TOSS_ORDER_NUMBER],
                 pendingTossAmount = savedStateHandle[KEY_PENDING_TOSS_AMOUNT]
@@ -123,8 +135,9 @@ class CheckoutViewModel @Inject constructor(
     fun onIntent(intent: CheckoutIntent) {
         when (intent) {
             is CheckoutIntent.LoadCheckout -> loadCheckoutData()
-            is CheckoutIntent.RefreshAddresses -> refreshAddressesOnly()
+            is CheckoutIntent.ScreenResumed -> screenResumed()
             is CheckoutIntent.PlaceOrder -> placeOrder()
+            is CheckoutIntent.DismissAmountChange -> dismissAmountChange()
             is CheckoutIntent.NavigateToAddressManage -> navigateToAddressManage()
             is CheckoutIntent.NavigateBack -> navigateBack()
             is CheckoutIntent.SnackbarDismissed -> dismissSnackbar()
@@ -190,31 +203,18 @@ class CheckoutViewModel @Inject constructor(
             }
             .onFailure { error ->
                 reduce {
-                    state.copy(
-                        isLoading = false,
-                        orderLines = null,
-                        selectedItemIds = initialSelectedItemIds,
-                        shippingName = "",
-                        shippingPhone = "",
-                        shippingAddress = "",
-                        memo = "",
-                        error = error.message ?: "주문 정보를 불러올 수 없습니다",
-                        selectedAddress = null,
-                        selectedAddressId = null,
-                        defaultAddressId = null,
-                        addresses = emptyList(),
-                        availableCoupons = emptyList(),
-                        selectedCoupons = emptyMap(),
-                        draftSelectedCoupons = emptyMap(),
-                        couponDiscount = 0,
-                        isCouponLoading = false,
-                        couponError = null,
-                        subscribedCreatorIds = emptySet(),
-                        creatorTiers = emptyMap(),
-                        pointBalance = null,
-                        usedPoints = 0,
-                        pointValidationMessage = null
-                    )
+                    if (state.orderLines != null) {
+                        state.copy(
+                            isLoading = false,
+                            snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)
+                        )
+                    } else {
+                        state.copy(
+                            isLoading = false,
+                            isCouponLoading = false,
+                            error = error.message ?: "주문 정보를 불러올 수 없습니다"
+                        )
+                    }
                 }
             }
     }
@@ -322,7 +322,7 @@ class CheckoutViewModel @Inject constructor(
                 loadCoupons()
             }
             .onFailure { error ->
-                reduce { state.copy(isClaiming = false, couponClaimError = error.message ?: "쿠폰 등록 실패") }
+                reduce { state.copy(isClaiming = false, couponClaimError = error.message ?: "쿠폰 등록에 실패했습니다") }
             }
     }
 
@@ -339,7 +339,7 @@ class CheckoutViewModel @Inject constructor(
         )
         val removedInvalidCoupon = filteredCoupons.size != state.draftSelectedCoupons.size
         val discount = calcCouponDiscount(filteredCoupons, orderItems)
-        // 쿠폰이 붙으면 결제 금액이 줄어 기존 포인트가 초과될 수 있음
+        // 쿠폰으로 금액이 줄면 포인트가 한도를 넘을 수 있음
         val pointUsage = limitUsedPoints(
             requestedPoints = state.usedPoints,
             orderItems = orderItems,
@@ -374,7 +374,7 @@ class CheckoutViewModel @Inject constructor(
     private fun showCardSheet() = intent {
         val draft = state.selectedPaymentProvider.takeIf { it == "TOSS_BILLING" || it == "TOSS_CARD" }
         reduce { state.copy(showCardSheet = true, cardSheetDraft = draft, cardSheetError = null) }
-        loadSavedCard(openRegisterIfNone = false)
+        loadSavedCard()
     }
 
     private fun dismissCardSheet() = intent {
@@ -385,7 +385,7 @@ class CheckoutViewModel @Inject constructor(
         reduce { state.copy(cardSheetError = null) }
     }
 
-    // 카드 시트가 열려 있으면 시트 안 토스트, 아니면 스낵바
+    // 카드 시트가 열려 있으면 시트 안에서 안내
     private fun CheckoutState.withCardError(message: String) =
         if (showCardSheet) copy(cardSheetError = message) else copy(snackbarState = SnackbarState(message))
 
@@ -403,9 +403,9 @@ class CheckoutViewModel @Inject constructor(
         val userId = getCurrentUserIdUseCase() ?: return@intent
         val saved = preferencesManager.getPaymentProvider(userId) ?: return@intent
         reduce { state.copy(selectedPaymentProvider = saved) }
-        // 저장카드가 마지막 선택이면 카드 상태를 미리 동기화
+        // 마지막 결제수단이 저장 카드면 카드 정보도 받음
         if (saved == "TOSS_BILLING") {
-            loadSavedCard(openRegisterIfNone = false)
+            loadSavedCard()
         }
     }
 
@@ -414,7 +414,7 @@ class CheckoutViewModel @Inject constructor(
         preferencesManager.setPaymentProvider(userId, provider)
     }
 
-    private fun loadSavedCard(openRegisterIfNone: Boolean) = intent {
+    private fun loadSavedCard() = intent {
         reduce { state.copy(isSavedCardLoading = true) }
         billingRepository.getMyBillingKey()
             .onSuccess { card ->
@@ -424,21 +424,18 @@ class CheckoutViewModel @Inject constructor(
                         savedCard = card.takeIf { it.registered }
                     )
                 }
-                if (openRegisterIfNone && !card.registered) {
-                    addSavedCard()
-                }
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(isSavedCardLoading = false)
-                        .withCardError(e.message ?: "결제수단을 불러오지 못했습니다")
+                        .withCardError(error.message ?: "결제수단을 불러오지 못했습니다")
                 }
             }
     }
 
     private fun addSavedCard() = intent {
-        val customerKey = billingRepository.getCustomerKey().getOrElse { e ->
-            reduce { state.withCardError(e.message ?: "결제 준비에 실패했습니다") }
+        val customerKey = billingRepository.getCustomerKey().getOrElse { error ->
+            reduce { state.withCardError(error.message ?: "결제 준비에 실패했습니다") }
             return@intent
         }
         reduce {
@@ -452,10 +449,10 @@ class CheckoutViewModel @Inject constructor(
     private fun savedCardAuthReturned(authKey: String?) = intent {
         reduce { state.copy(showSavedCardRegister = false) }
         if (authKey == null) return@intent
-        reduce { state.copy(isSavedCardLoading = true) }  // 발급 대기 중 시트의 카드 칸에 로딩
+        reduce { state.copy(isSavedCardLoading = true) }
         billingRepository.issueBillingKey(authKey)
             .onSuccess { card ->
-                // 등록 성공 시 시트에서 저장카드를 자동 선택 상태로
+                // 등록한 카드를 자동 선택
                 reduce {
                     state.copy(
                         isSavedCardLoading = false,
@@ -464,15 +461,15 @@ class CheckoutViewModel @Inject constructor(
                     )
                 }
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(isSavedCardLoading = false)
-                        .withCardError(e.message ?: "카드 등록에 실패했습니다")
+                        .withCardError(error.message ?: "카드 등록에 실패했습니다")
                 }
             }
     }
 
-    // 토스 등록 창 실패, 사용자가 닫은 게 아니면 사유 안내
+    // 카드 등록 실패, 직접 닫았으면 안내하지 않음
     private fun savedCardAuthFailed(code: String?, message: String?) = intent {
         reduce { state.copy(showSavedCardRegister = false) }
         if (isBillingAuthCanceled(code)) return@intent
@@ -510,7 +507,7 @@ class CheckoutViewModel @Inject constructor(
             selectedCoupons = state.selectedCoupons
         )
         val balance = state.pointBalance?.totalPoints ?: 0
-        // 전액사용 = 보유와 사용제한 중 작은 값
+        // 보유 포인트와 한도 중 작은 값
         val target = minOf(balance, calcUsablePointsLimit(pricing.subtotal, pricing.totalBeforePoints))
         val pointUsage = limitUsedPoints(
             requestedPoints = target,
@@ -528,7 +525,7 @@ class CheckoutViewModel @Inject constructor(
     }
 
     private fun placeOrder() = intent {
-        // 중복 실행 방지
+        // 연타 방지
         if (state.isProcessing) return@intent
 
         if (state.selectedAddress == null) {
@@ -544,9 +541,10 @@ class CheckoutViewModel @Inject constructor(
             }
             return@intent
         }
+        val shownAmount = state.paymentAmount().coerceAtLeast(0L)
         // 0원이면 결제수단 없이 주문
-        val isFreeOrder = state.paymentAmount() <= 0L
-        // 결제수단 미선택 가드
+        val isFreeOrder = shownAmount == 0L
+        // 배포용 앱에서는 MOCK도 선택 안 한 것으로 처리
         if (!isFreeOrder && (state.selectedPaymentProvider.isBlank() ||
                     (!BuildConfig.DEBUG && state.selectedPaymentProvider == "MOCK"))
         ) {
@@ -556,24 +554,10 @@ class CheckoutViewModel @Inject constructor(
             return@intent
         }
 
-        // 그사이 끝난 딜이 있으면 막고 새로고침
-        val nowMillis = System.currentTimeMillis()
-        val hasExpiredDeal = orderLines.any {
-            it.product.isDealActive && (it.product.dealEndAt ?: 0L) <= nowMillis
-        }
-        if (hasExpiredDeal) {
-            reduce {
-                state.copy(snackbarState = SnackbarState("타임딜이 종료된 상품이 있습니다. 변경된 가격을 확인해주세요"))
-            }
-            loadCheckoutData()
-            return@intent
-        }
-
         reduce { state.copy(isProcessing = true) }
 
         val couponCodes = state.selectedCoupons.values.map { it.code }.takeIf { it.isNotEmpty() }
 
-        // 결제수단 키는 클라이언트 전용
         val methodKey = state.selectedPaymentProvider
         val isBilling = !isFreeOrder && methodKey == "TOSS_BILLING"
         val isTossSdk = !isFreeOrder && methodKey.startsWith("TOSS_") && !isBilling
@@ -584,7 +568,6 @@ class CheckoutViewModel @Inject constructor(
             else -> methodKey
         }
 
-        // 저장카드 결제는 빌링 카드 필수
         if (isBilling && state.savedCard == null) {
             reduce { state.copy(isProcessing = false) }
             addSavedCard()
@@ -594,7 +577,7 @@ class CheckoutViewModel @Inject constructor(
         val memo = state.memo.ifBlank { null }
         val pointsToUse = state.usedPoints.takeIf { it > 0 }?.toString()
 
-        // 이전 토스 시도 주문은 먼저 취소해 포인트·쿠폰 환원
+        // 이전 주문을 취소해 포인트·쿠폰 돌려받기
         state.pendingTossOrderId?.let { staleOrderId ->
             if (orderRepository.cancelOrder(staleOrderId, "결제 취소").isSuccess) {
                 reduce { state.copy(pendingTossOrderId = null, pendingTossOrderNumber = null, pendingTossAmount = null) }
@@ -633,23 +616,26 @@ class CheckoutViewModel @Inject constructor(
 
         orderResult
             .onSuccess { order ->
-                if (isFreeOrder) {
-                    if (order.paymentStatus == PaymentStatus.COMPLETED) {
-                        reduce { state.copy(isProcessing = false) }
-                        postSideEffect(CheckoutSideEffect.NavigateToOrderComplete(order.id, order.orderNumber))
-                    } else {
-                        // 서버 금액이 0원이 아니면 주문 되돌리고 재계산
-                        orderRepository.cancelOrder(order.id, "결제 금액 변경")
-                        reduce {
-                            state.copy(
-                                isProcessing = false,
-                                snackbarState = SnackbarState("결제 금액이 바뀌었습니다. 다시 확인해주세요")
-                            )
-                        }
-                        loadCheckoutData()
+                val isAmountChanged = order.totalPrice != shownAmount &&
+                    confirmedAmounts != shownAmount to order.totalPrice
+                if (order.paymentStatus == PaymentStatus.COMPLETED) {
+                    // 서버 금액이 0원이면 이미 완료된 주문
+                    reduce { state.copy(isProcessing = false) }
+                    postSideEffect(CheckoutSideEffect.NavigateToOrderComplete(order.id, order.orderNumber))
+                } else if (isAmountChanged) {
+                    cancelChangedOrder(order, shownAmount)
+                } else if (isFreeOrder) {
+                    // 서버 금액이 0원이 아니면 주문 되돌리고 재계산
+                    orderRepository.cancelOrder(order.id, "결제 금액 변경")
+                    reduce {
+                        state.copy(
+                            isProcessing = false,
+                            snackbarState = SnackbarState("결제 금액이 바뀌었습니다. 다시 확인해주세요")
+                        )
                     }
+                    loadCheckoutData()
                 } else if (isBilling) {
-                    // 저장카드는 서버 빌링 청구, SDK 없음
+                    // 저장 카드는 결제창 없이 서버에서 결제
                     billingRepository.payByBilling(order.id)
                         .onSuccess {
                             reduce { state.copy(isProcessing = false) }
@@ -657,7 +643,7 @@ class CheckoutViewModel @Inject constructor(
                         }
                         .onFailure { error ->
                             if (error.isPaymentResultUnknown()) {
-                                // 청구 여부 모름, 확정은 서버 정리 작업
+                                // 결제 여부를 알 수 없음, 서버가 나중에 확인
                                 reduce { state.copy(isProcessing = false) }
                                 postSideEffect(CheckoutSideEffect.ShowToast("결제 결과를 확인하고 있습니다. 주문 내역에서 확인해주세요"))
                                 postSideEffect(CheckoutSideEffect.NavigateBack)  // 이중 청구 방지
@@ -666,7 +652,7 @@ class CheckoutViewModel @Inject constructor(
                                 val message = if (cancelled) {
                                     error.message ?: "결제에 실패했습니다"
                                 } else {
-                                    // 주문 취소도 실패하면 서버 정리 작업이 포인트·쿠폰을 돌려줌
+                                    // 취소도 실패하면 서버가 나중에 돌려줌
                                     "결제에 실패했습니다. 사용한 포인트·쿠폰은 잠시 후 돌아옵니다"
                                 }
                                 reduce {
@@ -678,7 +664,7 @@ class CheckoutViewModel @Inject constructor(
                             }
                         }
                 } else if (isTossSdk) {
-                    // 토스는 SDK 결제창, isProcessing 유지
+                    // 토스 결제창이 닫힐 때까지 isProcessing 유지
                     val tossMethod = when (methodKey) {
                         "TOSS_CARD" -> TossPaymentMethodType.CARD
                         "TOSS_TOSSPAY" -> TossPaymentMethodType.TOSSPAY
@@ -706,7 +692,7 @@ class CheckoutViewModel @Inject constructor(
                             )
                         }
                         .onFailure { error ->
-                            // 이미 만든 주문은 취소해 포인트·쿠폰 환원
+                            // 주문을 취소해 포인트·쿠폰 돌려받기
                             val cancelled = orderRepository.cancelOrder(order.id, "결제 준비 실패").isSuccess
                             if (!cancelled) {
                                 // 다음 결제 전에 다시 취소
@@ -735,7 +721,7 @@ class CheckoutViewModel @Inject constructor(
                             reduce {
                                 state.copy(
                                     isProcessing = false,
-                                    snackbarState = SnackbarState(error.message ?: "결제 처리 실패")
+                                    snackbarState = SnackbarState(error.message ?: "결제 처리에 실패했습니다")
                                 )
                             }
                         }
@@ -745,14 +731,45 @@ class CheckoutViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         isProcessing = false,
-                        snackbarState = SnackbarState(error.message ?: "주문 생성 실패")
+                        snackbarState = SnackbarState(error.message ?: "주문 생성에 실패했습니다")
                     )
                 }
             }
     }
 
-    private fun tossPaymentSucceeded(paymentKey: String) = intent {  // 서버 confirm으로 실제 승인
-        reduce { state.copy(isProcessing = true) }  // 프로세스 복원으로 들어와도 승인 중엔 결제 버튼·뒤로 막음
+    /** 금액이 달라진 주문을 취소하고 새 금액 안내 */
+    private suspend fun Syntax<CheckoutState, CheckoutSideEffect>.cancelChangedOrder(order: Order, shownAmount: Long) {
+        if (orderRepository.cancelOrder(order.id, "결제 금액 변경").isFailure) {
+            // 다음 결제 전에 다시 취소
+            reduce { state.copy(pendingTossOrderId = order.id, pendingTossOrderNumber = order.orderNumber) }
+            savePendingToss(order.id, order.orderNumber, null)
+        }
+        loadLatestOrder(state.selectedItemIds)
+            .onSuccess { latest ->
+                reduce {
+                    state.withLatestOrder(latest).copy(
+                        isProcessing = false,
+                        amountChange = AmountChange(before = shownAmount, after = order.totalPrice)
+                    )
+                }
+                confirmedAmounts = state.paymentAmount().coerceAtLeast(0L) to order.totalPrice
+            }
+            .onFailure {
+                reduce {
+                    state.copy(
+                        isProcessing = false,
+                        snackbarState = SnackbarState("결제 금액이 바뀌었습니다. 다시 확인해주세요")
+                    )
+                }
+            }
+    }
+
+    private fun dismissAmountChange() = intent {
+        reduce { state.copy(amountChange = null) }
+    }
+
+    private fun tossPaymentSucceeded(paymentKey: String) = intent {
+        reduce { state.copy(isProcessing = true) }  // 앱이 다시 시작돼 들어온 경우에도 결제 버튼과 뒤로가기 막음
         val orderId = state.pendingTossOrderId
         val orderNumber = state.pendingTossOrderNumber
         val amount = state.pendingTossAmount
@@ -780,7 +797,7 @@ class CheckoutViewModel @Inject constructor(
             }
             .onFailure { error ->
                 if (error.isPaymentResultUnknown()) {
-                    // 승인 여부 모름, 확정은 서버 정리 작업
+                    // 결제 여부를 알 수 없음, 서버가 나중에 확인
                     reduce {
                         state.copy(
                             isProcessing = false,
@@ -793,7 +810,7 @@ class CheckoutViewModel @Inject constructor(
                     postSideEffect(CheckoutSideEffect.ShowToast("결제 결과를 확인하고 있습니다. 주문 내역에서 확인해주세요"))
                     postSideEffect(CheckoutSideEffect.NavigateBack)  // 이중 구매 방지
                 } else {
-                    // 승인 거절 확정, 주문 취소로 복원
+                    // 결제가 거절됐으므로 주문 취소
                     abortPendingTossOrder("결제 실패", error.message ?: "결제 승인에 실패했습니다")
                 }
             }
@@ -803,11 +820,11 @@ class CheckoutViewModel @Inject constructor(
 
     private fun tossPaymentCanceled() = abortPendingTossOrder("결제 취소", "결제를 취소했습니다")
 
-    // 실패·취소 시 주문 취소로 복원
+    // 결제 실패나 취소 시 주문도 취소
     private fun abortPendingTossOrder(cancelReason: String, message: String) = intent {
-        reduce { state.copy(isProcessing = true) }  // 취소 중 결제 버튼으로 새 주문이 겹치지 않게
+        reduce { state.copy(isProcessing = true) }  // 취소 중에는 새 주문 막음
         val orderId = state.pendingTossOrderId
-        // 취소 성공 시에만 pending 해제
+        // 취소에 실패하면 주문 id를 남겨 다음에 다시 취소
         val cancelled = orderId == null ||
             orderRepository.cancelOrder(orderId, cancelReason).isSuccess
         reduce {
@@ -828,7 +845,7 @@ class CheckoutViewModel @Inject constructor(
         savedStateHandle[KEY_PENDING_TOSS_AMOUNT] = amount
     }
 
-    // 화면의 결제 금액과 같은 계산
+    // 화면에 표시하는 금액과 같은 계산
     private fun CheckoutState.paymentAmount(): Long =
         calcStorePricing(
             items = orderLines.orEmpty(),
@@ -836,7 +853,7 @@ class CheckoutViewModel @Inject constructor(
             selectedCoupons = selectedCoupons
         ).totalBeforePoints - usedPoints
 
-    // 연결 끊김·타임아웃·5xx는 결제 결과 불명
+    // 연결 끊김·시간 초과·5xx는 결제 여부를 알 수 없음
     private fun Throwable.isPaymentResultUnknown(): Boolean {
         val code = (this as? ApiException)?.code ?: return true
         return code == 0 || code >= 500
@@ -854,8 +871,8 @@ class CheckoutViewModel @Inject constructor(
         reduce { state.copy(snackbarState = null) }
     }
 
-    /** 주문 줄과 정리된 장바구니 선택 id */
-    private suspend fun loadOrderLines(currentState: CheckoutState): Result<Pair<List<OrderLine>, List<Int>>> {  // 바로구매는 상품 하나
+    /** 주문할 상품과 장바구니에 남아 있는 항목 id */
+    private suspend fun loadOrderLines(requestedItemIds: List<Int>): Result<Pair<List<OrderLine>, List<Int>>> {  // 바로구매는 상품 하나
         if (directProductId != null) {
             return productRepository.getProduct(directProductId)
                 .map { product -> listOf(OrderLine(product, directQuantity)) to emptyList<Int>() }
@@ -869,7 +886,7 @@ class CheckoutViewModel @Inject constructor(
         }
         return normalizeSelectedItemIds(
             cartItems = cart.items,
-            requestedSelectedItemIds = currentState.selectedItemIds.ifEmpty { initialSelectedItemIds }
+            requestedSelectedItemIds = requestedItemIds.ifEmpty { initialSelectedItemIds }
         ).map { selectedIds ->
             val selectedItems = if (selectedIds.isEmpty()) cart.items else cart.items.filter { it.id in selectedIds }
             selectedItems.map { it.toOrderLine() } to selectedIds
@@ -883,7 +900,7 @@ class CheckoutViewModel @Inject constructor(
     ): Map<Int, Coupon> =
         coupons.filterValues { coupon -> isCouponApplicable(coupon, orderItems, subscribedCreatorIds) }
 
-    /** 고른 쿠폰과 그에 맞춘 할인·포인트 상한 */
+    /** 쿠폰을 고른 뒤 할인과 포인트 한도 다시 계산 */
     private fun CheckoutState.withSelectedCoupons(coupons: Map<Int, Coupon>): CheckoutState {
         val orderItems = orderLines.orEmpty()
         val pointUsage = limitUsedPoints(
@@ -901,8 +918,8 @@ class CheckoutViewModel @Inject constructor(
         )
     }
 
-    /** 크리에이터 상품 소계 */
-    private fun creatorOrderAmount(orderItems: List<OrderLine>, creatorId: Int): Long =  // 쿠폰 최소 주문 금액 기준
+    /** 크리에이터별 상품 금액 */
+    private fun creatorOrderAmount(orderItems: List<OrderLine>, creatorId: Int): Long =
         orderItems
             .filter { it.product.creator.id == creatorId }
             .sumOf { it.subtotal }
@@ -920,7 +937,72 @@ class CheckoutViewModel @Inject constructor(
         return isFreeShippingReached(creatorOrderAmount(orderItems, coupon.creatorId))
     }
 
-    private fun refreshAddressesOnly() = intent {  // 쿠폰·선택 상품 유지
+    private fun screenResumed() {
+        refreshAddressesOnly()
+        refreshOrder()
+    }
+
+    private fun refreshOrder() = intent {  // 실패해도 결제할 때 다시 확인
+        if (!state.canRefreshOrder()) return@intent
+        val latest = loadLatestOrder(state.selectedItemIds).getOrElse { return@intent }
+        reduce {
+            // 그사이 결제를 시작했으면 무시
+            if (!state.canRefreshOrder()) return@reduce state
+            val updated = state.withLatestOrder(latest)
+            val before = state.paymentAmount().coerceAtLeast(0L)
+            val after = updated.paymentAmount().coerceAtLeast(0L)
+            if (before == after) updated else updated.copy(amountChange = AmountChange(before, after))
+        }
+    }
+
+    private fun CheckoutState.canRefreshOrder(): Boolean =
+        !isLoading && orderLines != null && !isProcessing && pendingTossOrderId == null
+
+    private suspend fun loadLatestOrder(selectedItemIds: List<Int>): Result<LatestOrder> = coroutineScope {
+        val couponsDeferred = async { loadAvailableCoupons() }
+        val pointBalanceDeferred = async { loadPointBalance() }
+        val [orderLines, normalizedItemIds] = loadOrderLines(selectedItemIds).getOrElse { error ->
+            return@coroutineScope Result.failure(error)
+        }
+        val creatorIds = orderLines.mapTo(mutableSetOf()) { it.product.creator.id }
+        val [subscribedCreatorIds, creatorTiers] = loadSubscribedCreatorIds(creatorIds).getOrElse { error ->
+            return@coroutineScope Result.failure(error)
+        }
+        val pointBalance = pointBalanceDeferred.await().getOrElse { error ->
+            return@coroutineScope Result.failure(error)
+        }
+        Result.success(
+            LatestOrder(
+                orderLines = orderLines,
+                selectedItemIds = normalizedItemIds,
+                subscribedCreatorIds = subscribedCreatorIds,
+                creatorTiers = creatorTiers,
+                // 처음에 쿠폰을 못 받았으면 시트에서 다시 불러옴
+                availableCoupons = couponsDeferred.await().getOrNull().takeIf { hasAutoAppliedCoupons },
+                pointBalance = pointBalance
+            )
+        )
+    }
+
+    /** 고른 쿠폰과 포인트는 유지, 쓸 수 없게 된 것만 제외 */
+    private fun CheckoutState.withLatestOrder(latest: LatestOrder): CheckoutState {
+        val coupons = latest.availableCoupons ?: availableCoupons
+        val stillSelected = selectedCoupons.mapNotNull { [creatorId, selected] ->
+            coupons.firstOrNull { it.id == selected.id }?.let { creatorId to it }
+        }.toMap()
+        return copy(
+            orderLines = latest.orderLines,
+            selectedItemIds = latest.selectedItemIds,
+            subscribedCreatorIds = latest.subscribedCreatorIds,
+            creatorTiers = latest.creatorTiers,
+            availableCoupons = coupons,
+            pointBalance = latest.pointBalance
+        ).withSelectedCoupons(
+            filterCouponsForCurrentOrder(stillSelected, latest.orderLines, latest.subscribedCreatorIds)
+        )
+    }
+
+    private fun refreshAddressesOnly() = intent {  // 쿠폰과 주문 상품은 유지
         val currentState = state
         addressRepository.getAddresses()
             .onSuccess { addresses ->
@@ -964,7 +1046,7 @@ class CheckoutViewModel @Inject constructor(
         }
     }
 
-    private fun limitUsedPoints(  // 쿠폰·배송비 반영 금액까지 상한
+    private fun limitUsedPoints(
         requestedPoints: Int,
         orderItems: List<OrderLine>,
         pointBalance: Int?,
@@ -997,7 +1079,7 @@ class CheckoutViewModel @Inject constructor(
                     message = "포인트는 최소 ${MIN_USABLE_POINTS}P부터 사용할 수 있습니다"
                 )
             }
-            // 보유·상한으로 깎은 값이 최소 미만이면 서버가 거절
+            // 최소 사용 포인트보다 적으면 서버가 거절
             clampedPoints < MIN_USABLE_POINTS -> {
                 PointUsageResult(
                     usedPoints = 0,
@@ -1023,18 +1105,18 @@ class CheckoutViewModel @Inject constructor(
     private suspend fun loadRequiredCheckoutData(
         currentState: CheckoutState
     ): Result<CheckoutLoadResult> = coroutineScope {
-        val orderLinesDeferred = async { loadOrderLines(currentState) }
+        val orderLinesDeferred = async { loadOrderLines(currentState.selectedItemIds) }
         val addressesDeferred = async { addressRepository.getAddresses() }
         val couponsDeferred = async { loadAvailableCoupons() }
         val pointBalanceDeferred = async { loadPointBalance() }
 
-        val (orderItems, normalizedSelectedItemIds) = orderLinesDeferred.await().getOrElse { error ->
+        val [orderItems, normalizedSelectedItemIds] = orderLinesDeferred.await().getOrElse { error ->
             return@coroutineScope Result.failure(error)
         }
 
-        // 멤버십 배송비·적립률은 주문에 든 크리에이터만
+        // 주문에 있는 크리에이터만 조회
         val orderCreatorIds = orderItems.mapTo(mutableSetOf()) { it.product.creator.id }
-        val (subscribedCreatorIds, creatorTiers) = loadSubscribedCreatorIds(orderCreatorIds).getOrElse { error ->
+        val [subscribedCreatorIds, creatorTiers] = loadSubscribedCreatorIds(orderCreatorIds).getOrElse { error ->
             return@coroutineScope Result.failure(error)
         }
         val addresses = addressesDeferred.await().getOrElse { error ->
@@ -1042,7 +1124,7 @@ class CheckoutViewModel @Inject constructor(
                 IllegalStateException(error.message ?: "배송지 정보를 불러올 수 없습니다", error)
             )
         }
-        // 쿠폰만 실패하면 결제는 열고 쿠폰 시트에서 다시 불러오기
+        // 쿠폰만 실패하면 결제는 가능, 시트에서 다시 불러옴
         val couponsResult = couponsDeferred.await()
         val availableCoupons = couponsResult.getOrElse { emptyList() }
         val couponError = couponsResult.exceptionOrNull()?.let { it.message ?: "쿠폰을 불러올 수 없습니다" }
@@ -1066,7 +1148,7 @@ class CheckoutViewModel @Inject constructor(
         } else {
             emptyMap()
         }
-        // 처음 받은 쿠폰 목록이면 최대 할인 쿠폰으로 시작
+        // 처음에는 할인이 가장 큰 쿠폰 선택
         val selectedCoupons = if (!hasAutoAppliedCoupons && couponsResult.isSuccess) {
             hasAutoAppliedCoupons = true
             pickBestCoupons(availableCoupons, orderItems, subscribedCreatorIds)
@@ -1132,7 +1214,7 @@ class CheckoutViewModel @Inject constructor(
                 .map { it.first }
                 .toSet()
 
-            val tierMap = results.associate { (creatorId, tierInfo) ->
+            val tierMap = results.associate { [creatorId, tierInfo] ->
                 creatorId to tierInfo.tier
             }
 

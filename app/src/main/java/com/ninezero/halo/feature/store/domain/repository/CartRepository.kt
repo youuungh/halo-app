@@ -20,10 +20,10 @@ interface CartRepository {
     /** 장바구니 담기 */
     suspend fun addToCart(productId: Int, quantity: Int): Result<CartItem>
 
-    /** 장바구니 수량 변경 */
-    suspend fun updateCartItem(cartItemId: Int, quantity: Int): Result<CartItem>
+    /** 장바구니 수량 변경, 바뀐 장바구니 전체 */
+    suspend fun updateCartItem(cartItemId: Int, quantity: Int): Result<Cart>
 
-    /** 장바구니 항목 삭제 */
+    /** 장바구니 항목 삭제, 개수는 다음 조회 때 반영 */
     suspend fun removeFromCart(cartItemId: Int): Result<Unit>
 
     /** 장바구니 비우기 */

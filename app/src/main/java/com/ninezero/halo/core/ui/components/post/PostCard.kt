@@ -2,7 +2,6 @@ package com.ninezero.halo.core.ui.components.post
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,34 +23,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.badge.SecretPostBadge
 import com.ninezero.halo.core.ui.components.badge.VerifiedBadge
-import com.ninezero.halo.core.ui.components.modifiers.bounceClick
+import com.ninezero.halo.core.ui.components.button.LikeButton
+import com.ninezero.halo.core.ui.components.button.ReactionButton
+import com.ninezero.halo.core.ui.components.popup.windowRect
 import com.ninezero.halo.core.ui.components.snackbar.LocalSnackbarRelay
 import com.ninezero.halo.core.ui.components.snackbar.showOrToast
-import com.ninezero.halo.core.ui.components.text.AnimatedCounter
 import com.ninezero.halo.core.ui.components.text.buildHashtagAnnotatedString
 import com.ninezero.halo.core.ui.components.viewer.LocalViewerOverlayHostState
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
-import com.ninezero.halo.core.ui.theme.Like
-import com.ninezero.halo.core.ui.theme.OutlineVariant
 import com.ninezero.halo.core.util.toRelativeTime
 import com.ninezero.halo.feature.feed.domain.model.Author
 import com.ninezero.halo.feature.feed.domain.model.MediaItem
 import com.ninezero.halo.feature.feed.domain.model.MediaType
 import com.ninezero.halo.feature.feed.domain.model.Post
 
-/** 포스트 카드 */
 @Composable
 fun PostCard(
     post: Post,
@@ -59,26 +55,21 @@ fun PostCard(
     isUploading: Boolean = post.isUploading,
     isVideoPlaying: Boolean = false,
     onPostClick: () -> Unit = {},
-    onProfileClick: (IntOffset) -> Unit = {},
+    onProfileClick: (IntRect) -> Unit = {},
     onLikeClick: () -> Unit = {},
     onCommentClick: () -> Unit = {},
     onShareClick: () -> Unit = {},
     onMoreClick: () -> Unit = {},
     onMediaClick: (index: Int) -> Unit = {}
 ) {
-    val horizontalPadding = 8.dp
-    val profileSize = 40.dp
-    val profileSpacing = 12.dp
-    val contentStartPadding = horizontalPadding + profileSize + profileSpacing  // 8 + 40 + 12 = 60dp
 
-    // 위치는 클릭 때만 필요해 일반 홀더에 보관
-    val profilePosition = remember { object { var value = IntOffset.Zero } }
+    // 클릭할 때만 쓰는 값이라 state로 두지 않음
+    val profilePosition = remember { object { var value = IntRect.Zero } }
 
-    // 영상 뷰어가 열려 있으면 인라인 영상 정지
+    // 동영상 뷰어가 열려 있으면 인라인 재생 정지
     val overlayOpen = LocalViewerOverlayHostState.current?.pauseInlineVideo ?: false
     val shouldPlayVideo = isVideoPlaying && !overlayOpen
 
-    // 잠금 글은 공용 잠금 카드
     if (post.isRestricted) {
         val context = LocalContext.current
         val snackbarRelay = LocalSnackbarRelay.current
@@ -89,8 +80,7 @@ fun PostCard(
                 if (post.isSecret) {
                     snackbarRelay.showOrToast(context, "크리에이터만 볼 수 있습니다")
                 } else {
-                    // 티어 잠금 - 전역 구독 시트 요청
-                    subscribeRequester(post.author.id, post.author.displayName ?: post.author.username)
+                    subscribeRequester(post.author.id, post.author.name)
                 }
             },
             modifier = modifier
@@ -106,41 +96,36 @@ fun PostCard(
                     Modifier  // 업로드 중에는 클릭 불가
                 } else {
                     Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = null,
                         indication = null,
                         onClick = onPostClick
                     )
                 }
             )
     ) {
-        // 블라인드는 작성자 본인만 도달
+        // 블라인드 글은 작성자에게만 보임
         if (post.isBlinded) {
             BlindedPostNotice()
         }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = horizontalPadding)
+                .padding(horizontal = PostLayout.SidePadding)
                 .padding(top = 8.dp),
             verticalAlignment = Alignment.Top
         ) {
-            // 프로필 이미지
             AsyncImage(
-                model = post.author.avatarThumbUrl ?: post.author.avatarUrl,
+                model = post.author.smallAvatarUrl,
                 contentDescription = "프로필 이미지",
                 modifier = Modifier
-                    .size(profileSize)
+                    .size(PostLayout.AvatarSize)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .onGloballyPositioned { coordinates ->
-                        val position = coordinates.positionInWindow()
-                        profilePosition.value = IntOffset(
-                            position.x.toInt(),
-                            position.y.toInt() + coordinates.size.height
-                        )
+                        profilePosition.value = coordinates.windowRect()
                     }
                     .then(
-                        if (isUploading || post.author.isDeleted) Modifier else Modifier.clickable {  // 탈퇴자는 프로필로 이동 안 함
+                        if (isUploading || post.author.isDeleted) Modifier else Modifier.clickable {
                             onProfileClick(profilePosition.value)
                         }
                     ),
@@ -150,17 +135,18 @@ fun PostCard(
                 fallback = painterResource(R.drawable.ic_profile_placeholder)
             )
 
-            Spacer(modifier = Modifier.width(profileSpacing))
+            Spacer(modifier = Modifier.width(PostLayout.AvatarSpacing))
 
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = post.author.displayName ?: post.author.username,
+                        text = post.author.name,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     VerifiedBadge(role = post.author.role, size = 14.dp)
                     Text(
@@ -171,7 +157,6 @@ fun PostCard(
                     if (post.isSecret) SecretPostBadge()
                 }
 
-                // 미디어만 있는 글은 본문 줄 없음
                 if (post.content.isNotBlank() || post.mediaAttachments.isEmpty()) {
                     val tagColor = MaterialTheme.colorScheme.onSurfaceVariant
                     val annotatedContent = remember(post.content, tagColor) {
@@ -186,7 +171,6 @@ fun PostCard(
                 }
             }
 
-            // 더보기 버튼 또는 업로드 중 표시
             if (isUploading) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(16.dp),
@@ -197,11 +181,11 @@ fun PostCard(
                 Icon(
                     painter = painterResource(R.drawable.ic_ellipsis_horizontal),
                     contentDescription = "더보기",
-                    tint = OutlineVariant,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .size(24.dp)
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = null,
                             indication = null,
                             onClick = onMoreClick
                         )
@@ -209,12 +193,11 @@ fun PostCard(
             }
         }
 
-        // 미디어 첨부가 있으면 표시
         if (post.mediaAttachments.isNotEmpty()) {
             Spacer(modifier = Modifier.height(8.dp))
             PostMediaAttachments(
                 attachments = post.mediaAttachments,
-                startPadding = contentStartPadding,
+                startPadding = PostLayout.ContentStart,
                 isUploading = isUploading,
                 isVideoPlaying = shouldPlayVideo,
                 onMediaClick = onMediaClick
@@ -223,101 +206,38 @@ fun PostCard(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // 액션 버튼, 업로드 중 비활성
         if (!isUploading) {
             val actionsEnabled = !post.isBlinded
-            val actionColor = if (actionsEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-            val likeColor = if (post.isLiked && actionsEnabled) Like else actionColor
 
             Row(
-                modifier = Modifier.padding(start = contentStartPadding, end = horizontalPadding),
+                modifier = Modifier.padding(start = PostLayout.ContentStart, end = PostLayout.SidePadding),
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 좋아요
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        enabled = actionsEnabled,
-                        onClick = onLikeClick
-                    )
-                ) {
-                    Icon(
-                        painter = painterResource(
-                            if (post.isLiked) R.drawable.ic_post_heart_filled else R.drawable.ic_post_heart
-                        ),
-                        contentDescription = "좋아요",
-                        tint = likeColor,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .bounceClick(enabled = actionsEnabled)
-                    )
-                    if (post.likeCount > 0) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        AnimatedCounter(
-                            count = post.likeCount,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = likeColor
-                        )
-                    }
-                }
+                LikeButton(
+                    isLiked = post.isLiked,
+                    count = post.likeCount,
+                    onClick = onLikeClick,
+                    enabled = actionsEnabled
+                )
 
-                // 댓글
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        enabled = actionsEnabled,
-                        onClick = onCommentClick
-                    )
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_post_comment),
-                        contentDescription = "댓글",
-                        tint = actionColor,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .bounceClick(enabled = actionsEnabled)
-                    )
-                    if (post.commentCount > 0) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        AnimatedCounter(
-                            count = post.commentCount,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = actionColor
-                        )
-                    }
-                }
+                ReactionButton(
+                    icon = R.drawable.ic_post_comment,
+                    contentDescription = "댓글",
+                    count = post.commentCount,
+                    onClick = onCommentClick,
+                    enabled = actionsEnabled
+                )
 
                 // 공유
-                if (!post.isSecret) Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        enabled = actionsEnabled,
-                        onClick = onShareClick
-                    )
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_post_send),
+                if (!post.isSecret) {
+                    ReactionButton(
+                        icon = R.drawable.ic_post_send,
                         contentDescription = "공유",
-                        tint = actionColor,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .bounceClick(enabled = actionsEnabled)
+                        count = post.shareCount,
+                        onClick = onShareClick,
+                        enabled = actionsEnabled
                     )
-                    if (post.shareCount > 0) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        AnimatedCounter(
-                            count = post.shareCount,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = actionColor
-                        )
-                    }
                 }
             }
         }
@@ -539,7 +459,7 @@ private fun PostCardWithVerticalVideoAndImagesPreview() {
         PostCard(
             post = Post(
                 id = 6,
-                content = "세로형 비디오가 포함된 다중 미디어 포스트입니다",
+                content = "세로형 동영상이 포함된 다중 미디어 포스트입니다",
                 author = Author(
                     id = 6,
                     username = "shortscreator",

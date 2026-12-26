@@ -94,7 +94,8 @@ private fun CheckoutScreenWithAddressPreview() {
                     1 to SubscriptionPlanTier.TIER1,
                     2 to SubscriptionPlanTier.FREE
                 )
-            )
+            ),
+            onIntent = {}
         )
     }
 }
@@ -119,7 +120,8 @@ private fun CheckoutScreenWithDiscountPreview() {
                 couponDiscount = 5000,
                 pointBalance = PointBalance(totalPoints = 5000),
                 usedPoints = 2000
-            )
+            ),
+            onIntent = {}
         )
     }
 }
@@ -133,7 +135,8 @@ private fun CheckoutScreenNoAddressPreview() {
                 isLoading = false,
                 orderLines = previewOrderLines,
                 pointBalance = PointBalance(totalPoints = 0)
-            )
+            ),
+            onIntent = {}
         )
     }
 }
@@ -147,7 +150,8 @@ private fun CheckoutScreenLoadingPreview() {
             state = CheckoutState(
                 isLoading = true,
                 orderLines = null
-            )
+            ),
+            onIntent = {}
         )
     }
 }
@@ -161,7 +165,8 @@ private fun CheckoutScreenErrorPreview() {
                 isLoading = false,
                 orderLines = null,
                 error = "네트워크 연결을 확인해주세요"
-            )
+            ),
+            onIntent = {}
         )
     }
 }

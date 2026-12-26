@@ -13,8 +13,6 @@ data class ArchivedChatsState(
     val snackbarState: SnackbarState? = null,
     // 보관 해제 시트
     val selectedChat: Chat? = null,
-    val showUnarchiveToast: Boolean = false,
-    val unarchiveToastMessage: String = "",
     // 삭제 다이얼로그
     val showDeleteDialog: Boolean = false
 )
@@ -29,7 +27,6 @@ sealed interface ArchivedChatsIntent {
     data class SelectChatForUnarchive(val chat: Chat) : ArchivedChatsIntent
     data object DismissUnarchiveSheet : ArchivedChatsIntent
     data object UnarchiveSelectedChat : ArchivedChatsIntent
-    data object DismissUnarchiveToast : ArchivedChatsIntent
     // 삭제 다이얼로그
     data object OpenDeleteDialog : ArchivedChatsIntent
     data object DismissDeleteDialog : ArchivedChatsIntent

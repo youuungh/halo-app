@@ -5,6 +5,7 @@ import com.ninezero.halo.core.network.dto.UserSummaryDto
 import com.ninezero.halo.core.util.parseTimestamp
 import com.ninezero.halo.core.util.toEnumOrDefault
 import com.ninezero.halo.feature.feed.data.remote.dto.MediaItemDto
+import com.ninezero.halo.feature.feed.data.remote.dto.MentionDto
 import com.ninezero.halo.feature.feed.data.remote.dto.toDomain
 import com.ninezero.halo.feature.profile.domain.model.CommentThread
 import com.ninezero.halo.feature.profile.domain.model.ThreadComment
@@ -27,6 +28,8 @@ data class ThreadCommentDto(
     val id: Int,
 
     val content: String,
+
+    val mentions: List<MentionDto> = emptyList(),
 
     val mediaItems: List<MediaItemDto> = emptyList(),
 
@@ -107,6 +110,7 @@ fun ThreadCommentDto.toThreadComment(): ThreadComment {
     return ThreadComment(
         id = id,
         content = content,
+        mentions = mentions.map { it.toDomain() },
         mediaAttachments = mappedMediaAttachments,
         author = author.toThreadUser(),
         replyTo = replyTo?.toThreadUser(),

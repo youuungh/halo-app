@@ -5,9 +5,9 @@ import java.time.YearMonth
 data class CreatorSalesSummary(
     val thisMonthRevenue: Long,      // 환불 전
     val thisMonthNetRevenue: Long,   // 매출 - 환불
-    val lastMonthRevenue: Long,      // 전월 대비용
+    val lastMonthRevenue: Long,
     val cumulativeRevenue: Long,
-    val pendingCount: Int,           // 결제완료·미확정
+    val pendingCount: Int,           // 결제 완료, 확인 전
     val confirmedCount: Int,         // 확인·배송준비
     val shippingCount: Int,
     val deliveredCount: Int,

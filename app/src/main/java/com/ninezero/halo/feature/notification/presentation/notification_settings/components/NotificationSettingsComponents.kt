@@ -1,9 +1,7 @@
 package com.ninezero.halo.feature.notification.presentation.notification_settings.components
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,17 +9,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.ninezero.halo.core.ui.components.modifiers.cardBorder
 import com.ninezero.halo.core.ui.components.toggle.HaloSwitch
 
 @Composable
@@ -40,7 +34,7 @@ internal fun NotificationSettingsToggleItem(
             .then(
                 if (enabled) {
                     Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = null,
                         indication = null
                     ) { onCheckedChange(!checked) }
                 } else Modifier
@@ -76,30 +70,7 @@ internal fun NotificationSettingsToggleItem(
     }
 }
 
-/** 묶음 카드 */
-@Composable
-internal fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
-    val shape = MaterialTheme.shapes.large
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .cardBorder(shape),
-        content = content
-    )
-}
-
-/** 묶음 카드 안 줄 사이 선 */
-@Composable
-internal fun SettingsDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(start = 16.dp),
-        thickness = 0.5.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-    )
-}
-
-/** 묶음 카드 위 작은 이름 */
+/** 설정 묶음 제목 */
 @Composable
 internal fun SettingsGroupLabel(text: String) {
     Text(

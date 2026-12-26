@@ -6,7 +6,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -33,7 +31,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,19 +39,20 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.button.GlassIconButton
+import com.ninezero.halo.core.ui.components.button.PillButtonTone
 import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
 import com.ninezero.halo.core.ui.components.layout.HazeScreenHeader
+import com.ninezero.halo.core.ui.components.layout.OnReturnEffect
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
 import com.ninezero.halo.core.ui.components.list.HaloPullToRefreshBox
 import com.ninezero.halo.core.ui.components.list.InfiniteScrollTrigger
 import com.ninezero.halo.core.ui.components.list.ListEmptyState
 import com.ninezero.halo.core.ui.components.list.ListErrorState
 import com.ninezero.halo.core.ui.components.loading.ListLoadMoreIndicator
-import com.ninezero.halo.core.ui.components.overlay.CenterToast
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.feature.store.domain.model.ProductStatus
@@ -73,24 +71,16 @@ import org.orbitmvi.orbit.compose.collectSideEffect
 @Composable
 fun MyProductsScreen(
     onNavigateBack: () -> Unit,
-    onNavigateToCreateProduct: () -> Unit = {},
-    onNavigateToEditProduct: (Int) -> Unit = {},
-    onNavigateToProductDetail: (Int) -> Unit = {},
+    onNavigateToCreateProduct: () -> Unit,
+    onNavigateToEditProduct: (Int) -> Unit,
+    onNavigateToProductDetail: (Int) -> Unit,
     viewModel: MyProductsViewModel = hiltViewModel()
 ) {
-    val state = viewModel.collectAsState().value
+    val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    var hasInitialResumeHandled by rememberSaveable { mutableStateOf(false) }
-
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (hasInitialResumeHandled) {
-            viewModel.onIntent(MyProductsIntent.ScreenResumed)
-        } else {
-            hasInitialResumeHandled = true
-        }
-    }
+    OnReturnEffect { viewModel.onIntent(MyProductsIntent.ScreenResumed) }
 
     viewModel.collectSideEffect { sideEffect ->
         when (sideEffect) {
@@ -110,13 +100,13 @@ fun MyProductsScreen(
 
     MyProductsScreenContent(
         state = state,
+        onIntent = viewModel::onIntent,
         snackbarHostState = snackbarHostState,
-        listState = listState,
-        onIntent = viewModel::onIntent
+        listState = listState
     )
 }
 
-/** 그룹 안 상품 묶음, 높이가 줄고 늘어남 */
+/** 접고 펼치는 상품 묶음 */
 @Composable
 private fun CollapsibleGroupBody(
     visible: Boolean,
@@ -136,9 +126,9 @@ private fun CollapsibleGroupBody(
 @Composable
 internal fun MyProductsScreenContent(
     state: MyProductsState,
+    onIntent: (MyProductsIntent) -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    listState: LazyListState = rememberLazyListState(),
-    onIntent: (MyProductsIntent) -> Unit = {}
+    listState: LazyListState = rememberLazyListState()
 ) {
     val backgroundColor = MaterialTheme.colorScheme.background
     val hazeState = remember { HazeState() }
@@ -159,6 +149,8 @@ internal fun MyProductsScreenContent(
         HaloPullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = { onIntent(MyProductsIntent.Refresh) },
+            snackbarHostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.fillMaxSize(),
             indicatorPadding = PaddingValues(top = headerHeight)
         ) {
@@ -169,7 +161,7 @@ internal fun MyProductsScreenContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .hazeSource(hazeState),
-                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp)
+                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp + buttonNavigationHeight())
                     ) {
                         myProductsSkeleton()
                     }
@@ -178,7 +170,8 @@ internal fun MyProductsScreenContent(
                 state.error != null && state.products.isEmpty() -> {
                     Box(
                         modifier = Modifier
-                            .fillMaxSize(),
+                            .fillMaxSize()
+                            .hazeSource(hazeState),
                         contentAlignment = Alignment.Center
                     ) {
                         ListErrorState(
@@ -192,7 +185,8 @@ internal fun MyProductsScreenContent(
                 state.products.isEmpty() -> {
                     Box(
                         modifier = Modifier
-                            .fillMaxSize(),
+                            .fillMaxSize()
+                            .hazeSource(hazeState),
                         contentAlignment = Alignment.Center
                     ) {
                         ListEmptyState(
@@ -203,9 +197,9 @@ internal fun MyProductsScreenContent(
                 }
 
                 else -> {
-                    // 그룹핑: 타임딜 → sectionTag → 미분류
+                    // 타임딜, 섹션 태그, 미분류 순으로 묶음
                     val grouped = remember(state.products) {
-                        val (dealProducts, rest) = state.products.partition { it.hasLiveDeal() }
+                        val [dealProducts, rest] = state.products.partition { it.hasLiveDeal() }
                         val withoutSection = rest.filter { it.sectionTag == null }
                         val sectionGroups = rest
                             .mapNotNull { product -> product.sectionTag?.let { it to product } }
@@ -213,7 +207,7 @@ internal fun MyProductsScreenContent(
                             .toSortedMap(compareBy { it.name })
                         Triple(dealProducts, sectionGroups, withoutSection)
                     }
-                    val (dealProducts, sectionGroups, ungroupedProducts) = grouped
+                    val [dealProducts, sectionGroups, ungroupedProducts] = grouped
                     var colorPickerTagId by remember { mutableStateOf<Int?>(null) }
 
                     LazyColumn(
@@ -221,9 +215,9 @@ internal fun MyProductsScreenContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .hazeSource(hazeState),
-                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp)
+                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp + buttonNavigationHeight())
                     ) {
-                        // 타임딜: 항상 최상단 고정 섹션
+                        // 타임딜
                         if (dealProducts.isNotEmpty()) {
                             item(key = "header_timedeal") {
                                 val chevronRotation by animateFloatAsState(
@@ -235,7 +229,7 @@ internal fun MyProductsScreenContent(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
+                                                interactionSource = null,
                                                 indication = null
                                             ) { onIntent(MyProductsIntent.ToggleTimeDealCollapse) }
                                             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -270,10 +264,7 @@ internal fun MyProductsScreenContent(
                                             tint = MaterialTheme.colorScheme.primary
                                         )
                                     }
-                                    HorizontalDivider(
-                                        thickness = 0.5.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                    )
+                                    HaloDivider()
                                 }
                             }
                             item(key = "body_timedeal") {
@@ -288,18 +279,15 @@ internal fun MyProductsScreenContent(
                                                 onClick = { onIntent(MyProductsIntent.NavigateToProductDetail(product.id)) },
                                                 onMoreOptions = { onIntent(MyProductsIntent.ShowOptions(product)) }
                                             )
-                                            HorizontalDivider(
-                                                thickness = 0.5.dp,
-                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                            )
+                                            HaloDivider()
                                         }
                                     }
                                 }
                             }
                         }
 
-                        // 섹션 그룹별 렌더링
-                        sectionGroups.forEach { (tag, products) ->
+                        // 섹션 태그별 묶음
+                        sectionGroups.forEach { [tag, products] ->
                             val isCollapsed = tag.id in state.collapsedGroups
                             val groupColor = state.groupColors[tag.id]
 
@@ -322,10 +310,7 @@ internal fun MyProductsScreenContent(
                                         },
                                         onDismissColorPicker = { colorPickerTagId = null }
                                     )
-                                    HorizontalDivider(
-                                        thickness = 0.5.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                    )
+                                    HaloDivider()
                                 }
                             }
 
@@ -342,17 +327,14 @@ internal fun MyProductsScreenContent(
                                                 onClick = { onIntent(MyProductsIntent.NavigateToProductDetail(product.id)) },
                                                 onMoreOptions = { onIntent(MyProductsIntent.ShowOptions(product)) }
                                             )
-                                            HorizontalDivider(
-                                                thickness = 0.5.dp,
-                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                            )
+                                            HaloDivider()
                                         }
                                     }
                                 }
                             }
                         }
 
-                        // 미분류 상품
+                        // 미분류
                         if (ungroupedProducts.isNotEmpty()) {
                             if (sectionGroups.isNotEmpty()) {
                                 item(key = "header_ungrouped") {
@@ -383,10 +365,7 @@ internal fun MyProductsScreenContent(
                                                     .padding(horizontal = 8.dp, vertical = 2.dp)
                                             )
                                         }
-                                        HorizontalDivider(
-                                            thickness = 0.5.dp,
-                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                        )
+                                        HaloDivider()
                                     }
                                 }
                             }
@@ -401,15 +380,12 @@ internal fun MyProductsScreenContent(
                                         onClick = { onIntent(MyProductsIntent.NavigateToProductDetail(product.id)) },
                                         onMoreOptions = { onIntent(MyProductsIntent.ShowOptions(product)) }
                                     )
-                                    HorizontalDivider(
-                                        thickness = 0.5.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                    )
+                                    HaloDivider()
                                 }
                             }
                         }
 
-                        if (state.isLoading && state.products.isNotEmpty()) {
+                        if (state.isLoading) {
                             item {
                                 ListLoadMoreIndicator()
                             }
@@ -428,10 +404,9 @@ internal fun MyProductsScreenContent(
             actions = {
                 GlassIconButton(
                     onClick = { onIntent(MyProductsIntent.NavigateToCreateProduct) },
-                    icon = painterResource(R.drawable.ic_plus),
+                    icon = R.drawable.ic_plus,
                     contentDescription = "상품 등록",
                     hazeState = hazeState,
-                    backgroundColor = backgroundColor,
                     modifier = Modifier.align(Alignment.CenterEnd)
                 )
             }
@@ -439,18 +414,13 @@ internal fun MyProductsScreenContent(
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
-        )
-
-        CenterToast(
-            visible = state.toastMessage != null,
-            message = state.toastMessage ?: "",
-            onDismiss = { onIntent(MyProductsIntent.DismissToast) }
         )
     }
 
     state.optionSheetProduct?.let { product ->
-        // 만료 전 딜이 설정돼 있으면 해제 가능
+        // 예약된 타임딜도 해제 가능
         val hasDeal = product.hasLiveDeal()
         ProductOptionBottomSheet(
             isDiscontinued = product.status == ProductStatus.DISCONTINUED,
@@ -481,7 +451,7 @@ internal fun MyProductsScreenContent(
             title = "상품을 삭제하시겠어요?",
             confirmText = "삭제",
             dismissText = "취소",
-            confirmColor = MaterialTheme.colorScheme.error,
+            confirmTone = PillButtonTone.Destructive,
             onConfirm = { onIntent(MyProductsIntent.ConfirmDelete) },
             onDismiss = { onIntent(MyProductsIntent.DismissDeleteDialog) }
         )

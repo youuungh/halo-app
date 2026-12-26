@@ -6,7 +6,6 @@ import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -49,7 +48,6 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.util.toVideoDuration
 import kotlinx.coroutines.delay
 
-/** 인라인 비디오 플레이어 */
 @OptIn(UnstableApi::class)
 @Composable
 fun VideoPlayer(
@@ -68,7 +66,6 @@ fun VideoPlayer(
 ) {
     val isPreview = LocalInspectionMode.current
 
-    // 프리뷰 모드에서는 썸네일만 표시
     if (isPreview) {
         VideoPlayerPreviewContent(
             thumbnailUrl = thumbnailUrl,
@@ -84,15 +81,13 @@ fun VideoPlayer(
 
     var aspectRatio by remember(preferredAspectRatio) { mutableFloatStateOf(preferredAspectRatio ?: 1f) }
 
-    // 비율에 따른 너비, 최소·최대 적용
     val clampedRatio = aspectRatio.coerceIn(
         minimumValue = minOf(minAspectRatio, maxAspectRatio),
         maximumValue = maxOf(minAspectRatio, maxAspectRatio)
     )
     val calculatedWidth = fixedHeight * clampedRatio
 
-    // maxWidth 초과 시 비율 유지하며 축소
-    val (targetWidth, targetHeight) = if (maxWidth != null && calculatedWidth > maxWidth) {
+    val [targetWidth, targetHeight] = if (maxWidth != null && calculatedWidth > maxWidth) {
         val scaledHeight = maxWidth / clampedRatio
         maxWidth to scaledHeight
     } else {
@@ -103,15 +98,13 @@ fun VideoPlayer(
         modifier = modifier
             .width(targetWidth)
             .height(targetHeight)
-            // 정지·로딩 자리는 검정 배경
             .background(Color.Black)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = null,
                 indication = null,
                 onClick = onClick
             )
     ) {
-        // 재생 중일 때만 ExoPlayer, 아니면 썸네일
         if (isPlaying) {
             VideoSurface(
                 videoUrl = videoUrl,
@@ -159,7 +152,7 @@ private fun VideoDurationBadge(
         }
         val player = VideoPlayerHolder.obtain(context)
         while (true) {
-            // 전환 중엔 전체 길이, READY 후 카운트다운
+            // 재생 준비가 끝나면 남은 시간, 그 전에는 전체 길이
             text = if (VideoPlayerHolder.isCurrent(videoUrl) && player.playbackState == Player.STATE_READY) {
                 val total = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: durationMs
                 (total - player.currentPosition).coerceAtLeast(0L).toVideoDuration()
@@ -185,19 +178,19 @@ private fun VideoDurationPill(text: String, modifier: Modifier = Modifier) {
         Text(
             text = text,
             color = Color.White,
-            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")  // 줄어드는 시간에 폭이 흔들리지 않게
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")  // 숫자가 바뀌어도 폭이 그대로
         )
     }
 }
 
-/** 음소거 토글, 누르는 자리만 40으로 넓힘 */
+/** 음소거 버튼, 누르는 영역만 40dp */
 @Composable
 private fun VideoMuteButton(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .size(40.dp)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = null,
                 indication = null,
                 onClick = { VideoMuteController.toggle() }
             ),
@@ -223,17 +216,16 @@ private fun VideoMuteButton(modifier: Modifier = Modifier) {
     }
 }
 
-/** 렌더 표면 */
+/** 동영상이 그려지는 표면 */
 @OptIn(UnstableApi::class)
 @Composable
-private fun VideoSurface(  // isPlaying일 때만 그림
+private fun VideoSurface(
     videoUrl: String,
     thumbnailUrl: String?,
     onAspectRatioChange: (Float) -> Unit
 ) {
     val context = LocalContext.current
     val owner = remember { Any() }
-    // 공유 ExoPlayer 재사용
     val player = remember { VideoPlayerHolder.obtain(context) }
     var showVideo by remember(videoUrl) {
         mutableStateOf(VideoPlayerHolder.isCurrent(videoUrl) && player.playbackState == Player.STATE_READY)
@@ -243,8 +235,7 @@ private fun VideoSurface(  // isPlaying일 때만 그림
         (LayoutInflater.from(context).inflate(R.layout.view_texture_player, null) as PlayerView).apply {
             useController = false
             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-            setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)  // 준비 전 검은 셔터 → 투명
-            // 렌더 전용, 터치 미소비
+            setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)  // 준비 전 검은 화면 방지
             isClickable = false
             isFocusable = false
             isFocusableInTouchMode = false
@@ -255,7 +246,6 @@ private fun VideoSurface(  // isPlaying일 때만 그림
         }
     }
 
-    // 공유 플레이어로 재생, 같은 url이면 이어서
     LaunchedEffect(videoUrl) {
         VideoPlayerHolder.play(context, owner, videoUrl, VideoMuteController.muted)
     }
@@ -265,7 +255,7 @@ private fun VideoSurface(  // isPlaying일 때만 그림
 
     DisposableEffect(Unit) {
         val listener = object : Player.Listener {
-            // 이 영상으로 READY일 때만 노출
+            // 이 동영상이 준비됐을 때만 표시
             private fun revealIfReady() {
                 if (VideoPlayerHolder.isCurrent(videoUrl) && player.playbackState == Player.STATE_READY) {
                     showVideo = true
@@ -278,7 +268,6 @@ private fun VideoSurface(  // isPlaying일 때만 그림
                 if (playbackState == Player.STATE_READY) revealIfReady()
             }
 
-            // 비율 반영 READY일 때만
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (VideoPlayerHolder.isCurrent(videoUrl) &&
                     player.playbackState == Player.STATE_READY &&
@@ -294,13 +283,11 @@ private fun VideoSurface(  // isPlaying일 때만 그림
         onDispose {
             player.removeListener(listener)
             VideoPlayerHolder.detach(playerView)
-            // 다른 주체 없으면 일시정지
             VideoPlayerHolder.release(owner)
         }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // 썸네일을 항상 뒤에 깔아둠
         if (thumbnailUrl != null) {
             AsyncImage(
                 model = thumbnailUrl,
@@ -329,15 +316,12 @@ private fun VideoPlayerPreviewContent(
     maxWidth: Dp? = null,
     durationMs: Long? = null
 ) {
-    val placeholderColor = MaterialTheme.colorScheme.surfaceVariant  // 사진 자리와 같은 색
-    // 프리뷰는 16:9, 화면 폭을 넘지 않게
+    val placeholderColor = MaterialTheme.colorScheme.surfaceVariant
     val previewRatio = 16f / 9f
     val calculatedWidth = fixedHeight * previewRatio
-    // maxWidth 없으면 fixedHeight 기준
     val actualMaxWidth = maxWidth ?: (fixedHeight * 1.5f)
 
-    // maxWidth 초과 시 비율 유지하며 축소
-    val (previewWidth, previewHeight) = if (calculatedWidth > actualMaxWidth) {
+    val [previewWidth, previewHeight] = if (calculatedWidth > actualMaxWidth) {
         val scaledHeight = actualMaxWidth / previewRatio
         actualMaxWidth to scaledHeight
     } else {
@@ -349,7 +333,7 @@ private fun VideoPlayerPreviewContent(
             .width(previewWidth)
             .height(previewHeight)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = null,
                 indication = null,
                 onClick = onClick
             )

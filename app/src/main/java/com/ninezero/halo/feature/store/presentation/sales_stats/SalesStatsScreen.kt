@@ -1,7 +1,6 @@
 package com.ninezero.halo.feature.store.presentation.sales_stats
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,10 +27,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -44,6 +41,8 @@ import com.ninezero.halo.core.ui.components.list.HaloPullToRefreshBox
 import com.ninezero.halo.core.ui.components.list.ListEmptyState
 import com.ninezero.halo.core.ui.components.list.ListErrorState
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
 import com.ninezero.halo.core.ui.components.picker.MonthNavigationBar
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
@@ -51,9 +50,9 @@ import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.core.ui.theme.Error
 import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.store.domain.model.CreatorMonthlySales
-import com.ninezero.halo.feature.store.presentation.components.SalesDeltaPill
-import com.ninezero.halo.feature.store.presentation.components.SalesInfoTooltip
 import com.ninezero.halo.feature.store.presentation.sales_stats.components.BestSellerRow
+import com.ninezero.halo.feature.store.presentation.sales_stats.components.SalesDeltaPill
+import com.ninezero.halo.feature.store.presentation.sales_stats.components.SalesInfoTooltip
 import com.ninezero.halo.feature.store.presentation.sales_stats.components.SalesKpiData
 import com.ninezero.halo.feature.store.presentation.sales_stats.components.SalesKpiList
 import com.ninezero.halo.feature.store.presentation.sales_stats.components.SalesTrendBars
@@ -122,6 +121,8 @@ internal fun SalesStatsScreenContent(
         HaloPullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = { onIntent(SalesStatsIntent.RefreshData) },
+            snackbarHostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.fillMaxSize(),
             indicatorPadding = PaddingValues(top = headerHeight)
         ) {
@@ -131,13 +132,13 @@ internal fun SalesStatsScreenContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .hazeSource(hazeState),
-                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp)
+                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp + buttonNavigationHeight())
                     ) {
                         salesStatsSkeleton()
                     }
                 }
 
-                // 빈 상태보다 먼저 판정, 순서 변경 금지
+                // 반드시 빈 상태보다 먼저 확인
                 state.error != null && state.monthly == null -> {
                     Box(
                         modifier = Modifier
@@ -173,7 +174,7 @@ internal fun SalesStatsScreenContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .hazeSource(hazeState),
-                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp)
+                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp + buttonNavigationHeight())
                     ) {
                         salesStatsContent(
                             monthly = state.monthly,
@@ -189,9 +190,7 @@ internal fun SalesStatsScreenContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .haloBlur(hazeState, HaloBlurs.fadeDown(backgroundColor))
-                .pointerInput(Unit) {
-                    detectTapGestures { /* 터치 이벤트 소비 */ }
-                }
+                .blockTouches()
                 .onGloballyPositioned { coordinates ->
                     headerHeight = with(density) { coordinates.size.height.toDp() }
                 }
@@ -204,10 +203,9 @@ internal fun SalesStatsScreenContent(
             ) {
                 GlassIconButton(
                     onClick = { onIntent(SalesStatsIntent.NavigateBack) },
-                    icon = painterResource(R.drawable.ic_chevron_left),
+                    icon = R.drawable.ic_chevron_left,
                     contentDescription = "뒤로가기",
                     hazeState = hazeState,
-                    backgroundColor = backgroundColor,
                     modifier = Modifier.align(Alignment.CenterStart)
                 )
 
@@ -220,7 +218,6 @@ internal fun SalesStatsScreenContent(
                 )
             }
 
-            // 월 선택
             MonthNavigationBar(
                 monthDisplay = state.selectedMonthDisplay,
                 dateRange = state.selectedMonthDateRange,
@@ -235,6 +232,7 @@ internal fun SalesStatsScreenContent(
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
@@ -253,7 +251,6 @@ private fun LazyListScope.salesStatsContent(
     monthly: CreatorMonthlySales,
     onBestSellerClick: (productId: Int) -> Unit
 ) {
-    // ① Hero
     item {
         val prevRevenue =
             monthly.monthlyTrend.getOrNull(monthly.monthlyTrend.size - 2)?.revenue ?: 0L
@@ -277,12 +274,7 @@ private fun LazyListScope.salesStatsContent(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                SalesDeltaPill(
-                    thisMonth = monthly.grossRevenue,
-                    lastMonth = prevRevenue,
-                    prefix = "지난달보다",
-                    verb = true
-                )
+                SalesDeltaPill(thisMonth = monthly.grossRevenue, lastMonth = prevRevenue)
             }
 
             Spacer(modifier = Modifier.height(20.dp))

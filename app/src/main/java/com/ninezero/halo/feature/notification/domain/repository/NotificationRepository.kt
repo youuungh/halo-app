@@ -17,6 +17,8 @@ interface NotificationRepository {
     suspend fun deleteNotification(notificationId: Int): Result<Unit>
     /** 알림 설정 조회 */
     suspend fun getPreferences(): Result<NotificationPreference>
+    /** 채팅 알림을 켰는지, 받아 둔 설정이 없으면 조회 */
+    suspend fun isChatEnabled(): Boolean
     /** 알림 설정 수정 */
     suspend fun updatePreferences(request: UpdateNotificationPreference): Result<NotificationPreference>
 }

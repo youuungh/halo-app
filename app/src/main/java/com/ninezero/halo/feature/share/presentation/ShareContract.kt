@@ -11,12 +11,12 @@ data class ShareState(
     val message: String = "",
     val isLoading: Boolean = false,
     val isSending: Boolean = false,
-    // 재전송돼도 서버가 같은 공유로 인식하도록 유지
+    // 중복 공유 방지용 id
     val shareTempId: String? = null,
-    val shareTempTarget: String? = null,  // shareTempId로 보낸 대상, 바뀌면 새 공유
-    // 한 마디는 따로 식별, 같은 한 마디로 재시도면 같은 id
+    val shareTempTarget: String? = null,  // 받는 대상이 바뀌면 새 id 사용
+    // 함께 보내는 메시지의 중복 방지용 id
     val messageTempId: String? = null,
-    val shareTempMessage: String? = null  // messageTempId로 보낸 한 마디
+    val shareTempMessage: String? = null  // 메시지가 바뀌면 새 id 사용
 )
 
 sealed interface ShareIntent {

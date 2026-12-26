@@ -1,6 +1,8 @@
 package com.ninezero.halo.core.util
 
+import android.os.SystemClock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -16,6 +18,10 @@ private object DateFormatters {
 
 fun Long.toLocalDateTime(): LocalDateTime =
     Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDateTime()
+
+/** elapsedRealtime 기준 남은 초, 올림 */
+fun secondsUntil(endAtMillis: Long): Int =
+    ((endAtMillis - SystemClock.elapsedRealtime() + 999) / 1_000).coerceAtLeast(0).toInt()
 
 /** ISO 8601 문자열을 epoch millis로 */
 fun String.parseTimestamp(): Long {
@@ -40,7 +46,7 @@ fun Long.toFormattedDate(pattern: String = "yyyy-MM-dd HH:mm:ss"): String {
     return this.toLocalDateTime().format(formatter)
 }
 
-fun Long.toRelativeTime(): String {  // 6일까지 상대, 그 뒤 같은 해면 MM/dd, 다른 해면 yy/MM/dd
+fun Long.toRelativeTime(): String {  // 6일까지는 상대 시간, 이후는 날짜
     val now = System.currentTimeMillis()
     val diff = now - this
 
@@ -58,6 +64,19 @@ fun Long.toRelativeTime(): String {  // 6일까지 상대, 그 뒤 같은 해면
 /** 채팅 메시지 시각 표시 */
 fun Long.toMessageTime(): String {
     return this.toLocalDateTime().format(DateFormatters.MESSAGE_TIME)
+}
+
+/** 짧은 날짜와 시각, 오늘은 시각만·다른 해는 날짜만 */
+fun Long.toShortDateTime(): String {
+    val dateTime = toLocalDateTime()
+    val date = dateTime.toLocalDate()
+    val today = LocalDate.now()
+    return when {
+        date == today -> toMessageTime()
+        date == today.minusDays(1) -> "어제 ${toMessageTime()}"
+        date.year == today.year -> "${dateTime.format(DateFormatters.MONTH_DAY)} ${toMessageTime()}"
+        else -> dateTime.format(DateFormatters.SHORT_DATE)
+    }
 }
 
 /** 채팅 날짜 구분선 표시 */

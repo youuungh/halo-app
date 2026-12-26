@@ -6,7 +6,7 @@ interface TokenProvider {
     fun getAccessTokenBlocking(): String?  // OkHttp 계약이 동기라 blocking
 
     /** access token 만료 시각 */
-    fun getExpiresAtBlocking(): Long?  // 선제 refresh 판정용
+    fun getExpiresAtBlocking(): Long?  // 미리 갱신할지 판단용
 
     suspend fun getRefreshToken(): String?
 
@@ -17,5 +17,5 @@ interface TokenProvider {
     /** 로그인 사용자 id */
     suspend fun getUserId(): Int?
 
-    suspend fun clearUserId()  // 남으면 로그아웃 상태를 로그인으로 오판
+    suspend fun clearUserId()  // 남아 있으면 로그인 상태로 오판
 }

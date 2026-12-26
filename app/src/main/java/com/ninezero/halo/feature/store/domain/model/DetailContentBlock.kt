@@ -28,12 +28,12 @@ enum class RichTextAlignment(val wireValue: String) {
 }
 
 /** 상품 상세 콘텐츠 블록 */
-data class DetailContentBlock(  // text는 content+스타일, image는 url+크기
+data class DetailContentBlock(  // 글은 content와 서식, 이미지는 url과 크기 사용
     val type: String,
     val blockId: String? = null,
     val content: String? = null,
     val url: String? = null,
-    val draftId: Int? = null,  // 새 이미지는 저장 요청에서만 초안 ID
+    val draftId: Int? = null,  // 새 이미지를 저장할 때만 사용
     val width: Int? = null,
     val height: Int? = null,
     val textStyle: RichTextBlockStyle = RichTextBlockStyle.PARAGRAPH,

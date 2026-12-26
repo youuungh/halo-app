@@ -32,7 +32,6 @@ class MyCouponsViewModel @Inject constructor(
             is MyCouponsIntent.FilterByStatus -> filterByStatus(intent.status)
             is MyCouponsIntent.UpdateCouponCode -> updateCouponCode(intent.code)
             is MyCouponsIntent.ClaimCoupon -> claimCoupon()
-            is MyCouponsIntent.DismissToast -> dismissToast()
             is MyCouponsIntent.SnackbarDismissed -> dismissSnackbar()
         }
     }
@@ -89,7 +88,7 @@ class MyCouponsViewModel @Inject constructor(
                 )
             }
         }.onFailure { error ->
-            reduce { state.copy(isRefreshing = false, snackbarState = SnackbarState(error.message ?: "새로고침 실패")) }
+            reduce { state.copy(isRefreshing = false, snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)) }
         }
     }
 
@@ -116,7 +115,8 @@ class MyCouponsViewModel @Inject constructor(
                 )
             }
         }.onFailure { error ->
-            reduce { state.copy(isLoading = false, snackbarState = SnackbarState(error.message ?: "더 불러오기 실패")) }
+            if (state.selectedStatus != status) return@intent
+            reduce { state.copy(isLoading = false, snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")) }
         }
     }
 
@@ -132,25 +132,7 @@ class MyCouponsViewModel @Inject constructor(
                 hasMore = true
             )
         }
-
-        couponRepository.getClaimedCoupons(
-            status = status,
-            page = 1,
-            limit = 20
-        ).onSuccess { result ->
-            if (state.selectedStatus != status) return@intent
-            reduce {
-                state.copy(
-                    isLoading = false,
-                    coupons = result.coupons,
-                    page = result.page,
-                    hasMore = result.hasMore
-                )
-            }
-        }.onFailure { error ->
-            if (state.selectedStatus != status) return@intent
-            reduce { state.copy(isLoading = false, snackbarState = SnackbarState(error.message ?: "필터 적용 실패")) }
-        }
+        loadCoupons()
     }
 
     private fun updateCouponCode(code: String) = blockingIntent {
@@ -169,13 +151,13 @@ class MyCouponsViewModel @Inject constructor(
                     state.copy(
                         isClaiming = false,
                         couponCode = "",
-                        // 새 쿠폰은 사용 가능 상태라 전체·사용 가능 필터에만 추가
+                        // 전체·사용 가능 필터일 때만 목록에 추가
                         coupons = if (state.selectedStatus == null || state.selectedStatus == UserCouponStatus.AVAILABLE) {
                             listOf(coupon) + state.coupons
                         } else {
                             state.coupons
                         },
-                        toastMessage = "쿠폰이 등록되었습니다"
+                        snackbarState = SnackbarState("쿠폰이 등록되었습니다")
                     )
                 }
             }
@@ -183,14 +165,10 @@ class MyCouponsViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         isClaiming = false,
-                        snackbarState = SnackbarState(error.message ?: "쿠폰 등록 실패")
+                        snackbarState = SnackbarState(error.message ?: "쿠폰 등록에 실패했습니다")
                     )
                 }
             }
-    }
-
-    private fun dismissToast() = intent {
-        reduce { state.copy(toastMessage = null) }
     }
 
     private fun dismissSnackbar() = intent {

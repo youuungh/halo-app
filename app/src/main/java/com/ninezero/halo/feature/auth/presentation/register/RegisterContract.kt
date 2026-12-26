@@ -11,7 +11,7 @@ data class RegisterState(
     val isConfirmPasswordVisible: Boolean = false,
     val isLoading: Boolean = false,
     val snackbarState: SnackbarState? = null,
-    // 입력값 검증 에러
+    // 입력값 검증 오류
     val emailError: String? = null,
     val usernameError: String? = null,
     val passwordError: String? = null,

@@ -2,7 +2,6 @@ package com.ninezero.halo.feature.store.presentation.cart.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,7 +32,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.badge.MembershipBadge
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
 import com.ninezero.halo.core.ui.components.toggle.HaloCheckbox
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.previewUserSummary
@@ -44,24 +41,23 @@ import com.ninezero.halo.core.ui.theme.SoldOutBgDark
 import com.ninezero.halo.core.ui.theme.SoldOutBgLight
 import com.ninezero.halo.core.ui.theme.SoldOutTextDark
 import com.ninezero.halo.core.ui.theme.SoldOutTextLight
+import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.store.domain.model.CartItem
 import com.ninezero.halo.feature.store.domain.model.Product
 import com.ninezero.halo.feature.store.domain.model.ProductStatus
 import com.ninezero.halo.feature.store.presentation.components.ProductStatusImage
 import com.ninezero.halo.feature.store.presentation.components.QuantitySelector
 import com.ninezero.halo.feature.subscription.domain.model.SubscriptionPlanTier
-import java.text.NumberFormat
 
 private val ItemImageSize = 64.dp
 private val StepperButtonSize = 30.dp
 private val StepperFieldWidth = 32.dp
-private val StepperWidth = StepperButtonSize * 2 + StepperFieldWidth + 4.dp  // 안쪽 여백 2씩
+private val StepperWidth = StepperButtonSize * 2 + StepperFieldWidth
 private val PriceStepperGap = 14.dp
 
 @Composable
 fun CartItemRow(
     cartItem: CartItem,
-    numberFormat: NumberFormat,
     isSelected: Boolean,
     onClick: () -> Unit,
     onToggleSelection: () -> Unit,
@@ -91,7 +87,7 @@ fun CartItemRow(
             .padding(end = 16.dp),
         verticalAlignment = Alignment.Top
     ) {
-        // 48 터치 영역의 체크 표시를 사진 윗줄에 맞춤
+        // 체크박스를 사진 위쪽에 맞춤
         if (isUnavailable) {
             DisabledCheckbox(modifier = Modifier.offset(y = (-14).dp))
         } else {
@@ -116,7 +112,7 @@ fun CartItemRow(
 
         Spacer(modifier = Modifier.width(12.dp))
 
-        // 이름은 위, 금액은 사진 아랫선에
+        // 이름은 위, 금액은 아래
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -138,25 +134,29 @@ fun CartItemRow(
                         modifier = Modifier
                             .weight(1f)
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = null,
                                 indication = null,
                                 onClick = onClick
                             )
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close),
-                        contentDescription = "삭제",
+                    Box(
                         modifier = Modifier
                             .size(18.dp)
-                            .offset(y = (-1).dp)  // 상품명 첫 줄 가운데에 맞춤
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = null,
                                 indication = null,
                                 onClick = onRemove
                             ),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close_tight),
+                            contentDescription = "삭제",
+                            modifier = Modifier.size(10.5.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 if (statusTag == null && product.stock in 1..10) {
@@ -176,35 +176,35 @@ fun CartItemRow(
                 )
             } else {
                 PriceStepperLayout(
-                    price = {
-                        Column {
-                            if (originalPrice != null) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "${discountRate}%",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = "${numberFormat.format(originalPrice * cartItem.quantity)}원",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textDecoration = TextDecoration.LineThrough
-                                    )
-                                }
+                    discount = {
+                        if (originalPrice != null) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${discountRate}%",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = (originalPrice * cartItem.quantity).toFormattedPrice(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textDecoration = TextDecoration.LineThrough
+                                )
                             }
-                            Text(
-                                text = "${numberFormat.format(price * cartItem.quantity)}원",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1
-                            )
                         }
+                    },
+                    price = {
+                        Text(
+                            text = (price * cartItem.quantity).toFormattedPrice(),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
                     },
                     stepper = {
                         QuantitySelector(
@@ -218,7 +218,7 @@ fun CartItemRow(
                             buttonShape = CircleShape,
                             buttonSize = StepperButtonSize,
                             fieldWidth = StepperFieldWidth,
-                            // 멤버십 카드 배경 위에선 회색 버튼이 탁해 흰색으로 띄움
+                            // 멤버십 카드에서는 흰 버튼 사용
                             buttonColor = when {
                                 !isMembershipCard -> MaterialTheme.colorScheme.surfaceVariant
                                 isDark -> Color.White.copy(alpha = 0.2f)
@@ -233,36 +233,48 @@ fun CartItemRow(
     }
 }
 
-/** 금액·수량 한 줄, 모자라면 수량을 다음 줄로 */
+/** 금액과 수량, 좁으면 두 줄로 표시 */
 @Composable
 private fun PriceStepperLayout(
+    discount: @Composable () -> Unit,
     price: @Composable () -> Unit,
     stepper: @Composable () -> Unit
 ) {
     Layout(
-        contents = listOf(price, stepper),
-        modifier = Modifier.fillMaxWidth()
-    ) { (priceMeasurables, stepperMeasurables), constraints ->
+        contents = listOf(discount, price, stepper),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+    ) { [discountMeasurables, priceMeasurables, stepperMeasurables], constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val discountPlaceable = discountMeasurables.firstOrNull()?.measure(loose)
+        val discountHeight = discountPlaceable?.height ?: 0
         val pricePlaceable = priceMeasurables.first().measure(loose)
         val stepperPlaceable = stepperMeasurables.first().measure(loose)
         val gap = PriceStepperGap.roundToPx()
         val rowGap = 6.dp.roundToPx()
         val width = constraints.maxWidth
-        val fitsOneLine = pricePlaceable.width + gap + stepperPlaceable.width <= width
+        val priceWidth = maxOf(pricePlaceable.width, discountPlaceable?.width ?: 0)
+        val fitsOneLine = priceWidth + gap + stepperPlaceable.width <= width
 
         if (fitsOneLine) {
-            val height = maxOf(pricePlaceable.height, stepperPlaceable.height)
-            layout(width, height) {
-                // 아랫선 맞춤
-                pricePlaceable.place(0, height - pricePlaceable.height)
-                stepperPlaceable.place(width - stepperPlaceable.width, height - stepperPlaceable.height)
+            val line = maxOf(pricePlaceable.height, stepperPlaceable.height)
+            val priceTop = Alignment.CenterVertically.align(pricePlaceable.height, line)
+            val lineTop = maxOf(0, discountHeight - priceTop)
+            layout(width, lineTop + line) {
+                discountPlaceable?.place(0, lineTop + priceTop - discountHeight)
+                pricePlaceable.place(0, lineTop + priceTop)
+                stepperPlaceable.place(
+                    width - stepperPlaceable.width,
+                    lineTop + Alignment.CenterVertically.align(stepperPlaceable.height, line)
+                )
             }
         } else {
-            val height = pricePlaceable.height + rowGap + stepperPlaceable.height
-            layout(width, height) {
-                pricePlaceable.place(0, 0)
-                stepperPlaceable.place(width - stepperPlaceable.width, pricePlaceable.height + rowGap)
+            val priceBottom = discountHeight + pricePlaceable.height
+            layout(width, priceBottom + rowGap + stepperPlaceable.height) {
+                discountPlaceable?.place(0, 0)
+                pricePlaceable.place(0, discountHeight)
+                stepperPlaceable.place(width - stepperPlaceable.width, priceBottom + rowGap)
             }
         }
     }
@@ -280,7 +292,7 @@ private fun StatusTagLabel(tag: StatusTag, isDark: Boolean, modifier: Modifier =
         MembershipBadge(modifier = modifier, text = tag.label)
         return
     }
-    val (textColor, backgroundColor) = if (isDark) SoldOutTextDark to SoldOutBgDark else SoldOutTextLight to SoldOutBgLight
+    val [textColor, backgroundColor] = if (isDark) SoldOutTextDark to SoldOutBgDark else SoldOutTextLight to SoldOutBgLight
     Text(
         text = tag.label,
         style = MaterialTheme.typography.labelSmall,
@@ -292,7 +304,7 @@ private fun StatusTagLabel(tag: StatusTag, isDark: Boolean, modifier: Modifier =
     )
 }
 
-/** 구매할 수 없는 상품의 선택 불가 체크 칸 */
+/** 구매할 수 없는 상품의 체크박스 */
 @Composable
 private fun DisabledCheckbox(modifier: Modifier = Modifier) {
     Box(modifier = modifier.size(48.dp), contentAlignment = Alignment.Center) {
@@ -346,7 +358,6 @@ private fun CartItemRowPreview() {
             Column(modifier = Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 CartItemRow(
                     cartItem = previewCartItem(1, "프리미엄 무선 이어폰 Pro Max", 1, 129000L, 31),
-                    numberFormat = rememberKoreanNumberFormat(),
                     isSelected = true,
                     onClick = {},
                     onToggleSelection = {},
@@ -356,7 +367,6 @@ private fun CartItemRowPreview() {
                 )
                 CartItemRow(
                     cartItem = previewCartItem(2, "재고 3개 남은 상품", 3, stock = 3),
-                    numberFormat = rememberKoreanNumberFormat(),
                     isSelected = false,
                     onClick = {},
                     onToggleSelection = {},
@@ -366,7 +376,6 @@ private fun CartItemRowPreview() {
                 )
                 CartItemRow(
                     cartItem = previewCartItem(3, "멤버십 전용 상품", 1, canAccess = false),
-                    numberFormat = rememberKoreanNumberFormat(),
                     isSelected = false,
                     onClick = {},
                     onToggleSelection = {},
@@ -376,7 +385,6 @@ private fun CartItemRowPreview() {
                 )
                 CartItemRow(
                     cartItem = previewCartItem(4, "품절된 상품", 1, stock = 0, status = ProductStatus.SOLD_OUT),
-                    numberFormat = rememberKoreanNumberFormat(),
                     isSelected = false,
                     onClick = {},
                     onToggleSelection = {},

@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.theme.MembershipColors
 import com.ninezero.halo.core.util.Constants
+import com.ninezero.halo.core.util.toFormattedNumber
 import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.store.domain.model.OrderLine
 import com.ninezero.halo.feature.store.domain.model.StorePricingSummary
@@ -35,11 +36,10 @@ import com.ninezero.halo.feature.store.domain.model.calcEarnPoints
 import com.ninezero.halo.feature.store.domain.model.earnRatePercent
 import com.ninezero.halo.feature.store.domain.model.isFreeShippingReached
 import com.ninezero.halo.feature.subscription.domain.model.SubscriptionPlanTier
-import java.text.NumberFormat
 
 enum class FreeShippingReason { MEMBERSHIP, AMOUNT, COUPON }
 
-/** 크리에이터 묶음 하나의 실제 배송비와 적립 */
+/** 크리에이터별 배송비와 적립 */
 @Immutable
 data class CreatorPriceLine(
     val creatorName: String,
@@ -57,13 +57,13 @@ fun calcCreatorPriceLines(
     subscribedCreatorIds: Set<Int>,
     tierOf: (creatorId: Int) -> SubscriptionPlanTier?
 ): List<CreatorPriceLine> =
-    items.groupBy { it.product.creator.id }.map { (creatorId, creatorItems) ->
+    items.groupBy { it.product.creator.id }.map { [creatorId, creatorItems] ->
         val creator = creatorItems.first().product.creator
         val subtotal = creatorItems.sumOf { it.subtotal }
         val shippingFee = pricing.shipping.finalShippingFeeByCreator[creatorId] ?: 0L
         val rate = earnRatePercent(tierOf(creatorId))
         CreatorPriceLine(
-            creatorName = creator.displayName ?: creator.username,
+            creatorName = creator.name,
             shippingFee = shippingFee,
             freeShippingReason = when {
                 shippingFee > 0L -> null
@@ -77,11 +77,10 @@ fun calcCreatorPriceLines(
         )
     }
 
-/** 배송비 아래 크리에이터별 실제 금액 */
+/** 크리에이터별 배송비 */
 @Composable
 fun CreatorShippingLines(
-    lines: List<CreatorPriceLine>,
-    numberFormat: NumberFormat
+    lines: List<CreatorPriceLine>
 ) {
     if (lines.isEmpty()) return
     val membershipColor = MembershipColors.label
@@ -108,7 +107,7 @@ fun CreatorShippingLines(
                 )
                 null -> PriceSubLine(
                     label = line.creatorName,
-                    value = "${numberFormat.format(line.shippingFee)}원",
+                    value = line.shippingFee.toFormattedPrice(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -116,11 +115,10 @@ fun CreatorShippingLines(
     }
 }
 
-/** 적립 아래 크리에이터별 적립률과 포인트 */
+/** 크리에이터별 적립률과 포인트 */
 @Composable
 fun CreatorEarnLines(
-    lines: List<CreatorPriceLine>,
-    numberFormat: NumberFormat
+    lines: List<CreatorPriceLine>
 ) {
     if (lines.isEmpty()) return
     val membershipColor = MembershipColors.label
@@ -129,14 +127,14 @@ fun CreatorEarnLines(
             if (line.isMember) {
                 PriceSubLine(
                     label = "${line.creatorName} 멤버십 적립 ${line.earnRatePercent}%",
-                    value = "${numberFormat.format(line.earnPoints)}P",
+                    value = "${line.earnPoints.toFormattedNumber()}P",
                     color = membershipColor,
                     showSparkle = true
                 )
             } else {
                 PriceSubLine(
                     label = "${line.creatorName} 기본 적립 ${line.earnRatePercent}%",
-                    value = "${numberFormat.format(line.earnPoints)}P",
+                    value = "${line.earnPoints.toFormattedNumber()}P",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -144,7 +142,6 @@ fun CreatorEarnLines(
     }
 }
 
-/** 결제 금액 내역 한 줄 */
 @Composable
 fun PriceBreakdownRow(
     label: String,
@@ -164,7 +161,7 @@ fun PriceBreakdownRow(
     }
 }
 
-/** 왼쪽 세로선으로 묶은 하위 줄 */
+/** 왼쪽 세로선으로 묶은 세부 내역 */
 @Composable
 fun PriceSubLines(content: @Composable () -> Unit) {
     Row(
@@ -218,7 +215,6 @@ fun PriceSubLine(
     }
 }
 
-/** 크리에이터 카드 아래 금액 정보 한 줄 */
 @Composable
 fun CardInfoRow(
     label: String,

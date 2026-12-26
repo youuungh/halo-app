@@ -20,6 +20,12 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class HaloFirebaseMessagingService : FirebaseMessagingService() {
 
+    private companion object {
+        const val PREFETCH_TIMEOUT_MS = 3_000L
+        const val PREFETCH_LIMIT = 10   // 미리 받아 둘 메시지 수
+        const val LINE_LIMIT = 6        // 알림에 보여 줄 메시지 수
+    }
+
     @Inject
     lateinit var tokenProvider: TokenProvider
 
@@ -68,13 +74,12 @@ class HaloFirebaseMessagingService : FirebaseMessagingService() {
         val data = message.data
         val title = message.notification?.title ?: data["title"] ?: return
         val body = message.notification?.body ?: data["message"] ?: ""
-        val notificationType = data["type"]
+        val notificationType = data[FcmNotificationHelper.KEY_TYPE]
         val senderAvatarUrl = data["senderAvatarUrl"]
         val imageUrl = data["imageUrl"]
 
-        // 채팅은 방당 알림 하나로 쌓는 별도 경로
         if (notificationType == NotificationType.CHAT_MESSAGE) {
-            val roomId = data["targetId"]?.toIntOrNull()
+            val roomId = data[FcmNotificationHelper.KEY_TARGET_ID]?.toIntOrNull()
             if (roomId != null) {
                 showChatNotification(roomId, data)
                 return
@@ -92,7 +97,7 @@ class HaloFirebaseMessagingService : FirebaseMessagingService() {
         )
     }
 
-    private fun showChatNotification(roomId: Int, data: Map<String, String>) {  // 메시지 미리 받은 뒤 발행, DB 예외는 삼킴
+    private fun showChatNotification(roomId: Int, data: Map<String, String>) {  // 메시지를 먼저 받은 뒤 알림 표시, DB 오류는 무시
         runBlocking {
             runCatching {
                 val prefetched = withTimeoutOrNull(PREFETCH_TIMEOUT_MS) {
@@ -100,7 +105,7 @@ class HaloFirebaseMessagingService : FirebaseMessagingService() {
                 } ?: false
                 if (!prefetched) Timber.w("FCM: 방 $roomId 프리페치 실패/초과 — 캐시+폴백으로 발행")
 
-                // 지금 이 방을 보고 있으면 트레이 알림 생략
+                // 보고 있는 방이면 알림 생략
                 if (ActiveChatRoomTracker.activeRoomId == roomId) {
                     Timber.d("FCM: 방 $roomId 을 보고 있어 트레이 알림 생략(프리페치는 수행)")
                     return@runCatching
@@ -113,7 +118,7 @@ class HaloFirebaseMessagingService : FirebaseMessagingService() {
                     context = this@HaloFirebaseMessagingService,
                     roomId = roomId,
                     messages = messages,
-                    appendLatest = !prefetched || messages.isEmpty(),  // 미리 받기 실패·빈 캐시면 이번 메시지를 덧붙임
+                    appendLatest = !prefetched || messages.isEmpty(),  // 미리 받지 못했으면 이번 메시지만 추가
                     latestSenderName = data["senderUsername"],
                     latestText = data["messagePreview"]?.takeIf { it.isNotBlank() } ?: data["message"] ?: "새 메시지",
                     latestTimestamp = System.currentTimeMillis(),
@@ -122,11 +127,5 @@ class HaloFirebaseMessagingService : FirebaseMessagingService() {
                 )
             }.onFailure { Timber.w(it, "FCM: 방 $roomId 채팅 알림 발행 중 예외") }
         }
-    }
-
-    private companion object {
-        const val PREFETCH_TIMEOUT_MS = 3_000L
-        const val PREFETCH_LIMIT = 10   // 프리페치로 받아올 메시지 수
-        const val LINE_LIMIT = 6        // MessagingStyle에 쌓을 대화 라인 수
     }
 }

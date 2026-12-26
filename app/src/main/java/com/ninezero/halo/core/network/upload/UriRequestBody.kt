@@ -7,7 +7,7 @@ import okhttp3.RequestBody
 import okio.BufferedSink
 import java.io.IOException
 
-/** URI 내용을 메모리에 모으지 않고 흘려보내는 RequestBody */
+/** URI 내용을 조금씩 흘려보내는 RequestBody */
 class UriRequestBody(
     private val contentResolver: ContentResolver,
     private val uri: Uri,
@@ -18,7 +18,7 @@ class UriRequestBody(
     override fun contentType() = mediaType
     override fun contentLength() = length
 
-    override fun writeTo(sink: BufferedSink) {  // IOException으로만 던짐, 그 외는 앱이 죽음
+    override fun writeTo(sink: BufferedSink) {  // IOException이 아니면 앱이 종료됨
         val input = try {
             contentResolver.openInputStream(uri)
         } catch (e: Exception) {
@@ -35,5 +35,5 @@ class UriRequestBody(
     }
 }
 
-/** 기기 파일 읽기 실패(통신 오류와 구분) */
+/** 기기 파일 읽기 실패, 통신 오류와 구분 */
 class LocalFileReadException(message: String, cause: Throwable? = null) : IOException(message, cause)

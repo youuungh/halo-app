@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,6 +15,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
 import com.ninezero.halo.core.ui.components.list.PagedListScreenShell
 import com.ninezero.halo.core.ui.components.loading.ListLoadMoreIndicator
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.feature.feed.presentation.blocked_profiles.components.BlockedUserItem
 import org.orbitmvi.orbit.compose.collectAsState
@@ -25,7 +25,7 @@ import org.orbitmvi.orbit.compose.collectSideEffect
 @Composable
 fun BlockedProfilesScreen(
     onNavigateBack: () -> Unit,
-    onNavigateToUserProfile: (Int) -> Unit = {},
+    onNavigateToUserProfile: (Int) -> Unit,
     viewModel: BlockedProfilesViewModel = hiltViewModel()
 ) {
     val state by viewModel.collectAsState()
@@ -77,7 +77,7 @@ internal fun BlockedProfilesScreenContent(
         LazyColumn(
             state = listState,
             modifier = Modifier.Companion,
-            contentPadding = PaddingValues(top = headerHeight + 16.dp, bottom = 16.dp)
+            contentPadding = PaddingValues(top = headerHeight + 16.dp, bottom = 16.dp + buttonNavigationHeight())
         ) {
             itemsIndexed(
                 items = state.blockedUsers,
@@ -91,11 +91,7 @@ internal fun BlockedProfilesScreenContent(
                     )
 
                     if (index < state.blockedUsers.lastIndex) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 64.dp),
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
+                        HaloDivider(modifier = Modifier.padding(start = 64.dp))
                     }
                 }
             }
@@ -110,8 +106,8 @@ internal fun BlockedProfilesScreenContent(
 
     if (state.showUnblockDialog && state.selectedUser != null) {
         ConfirmDialog(
-            profileImageUrl = state.selectedUser.avatarUrl,
-            title = "${state.selectedUser.displayName ?: state.selectedUser.username}님의 차단을 해제하시겠어요?",
+            profileImageUrl = state.selectedUser.smallAvatarUrl,
+            title = "${state.selectedUser.name}님의 차단을 해제하시겠어요?",
             message = "차단을 해제하면 서로의 포스트와 프로필을 다시 볼 수 있습니다.",
             confirmText = "차단 해제",
             dismissText = "취소",

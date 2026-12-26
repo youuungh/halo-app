@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.ninezero.halo.core.ui.theme.HaloTheme
 
-/** 프리뷰 테마 래퍼 */
 @Composable
 fun HaloPreview(
     content: @Composable () -> Unit
@@ -17,7 +16,6 @@ fun HaloPreview(
     }
 }
 
-/** Surface 프리뷰 래퍼 */
 @Composable
 fun HaloSurfacePreview(
     content: @Composable () -> Unit
@@ -31,7 +29,6 @@ fun HaloSurfacePreview(
     }
 }
 
-/** 화면 프리뷰 래퍼 */
 @Composable
 fun HaloScreenPreview(
     content: @Composable () -> Unit

@@ -11,4 +11,10 @@ data class UserSummary(
     val followingCount: Int = 0,
     val postCount: Int = 0,
     val isFollowing: Boolean = false
-)
+) {
+    /** 표시 이름, 없으면 아이디 */
+    val name: String get() = displayName ?: username
+
+    /** 목록용 작은 프로필 사진 */
+    val smallAvatarUrl: String? get() = avatarThumbUrl ?: avatarUrl
+}

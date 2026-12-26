@@ -6,11 +6,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -35,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
@@ -43,12 +45,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -59,6 +65,7 @@ import com.ninezero.halo.core.fcm.ActiveChatRoomTracker
 import com.ninezero.halo.core.media.MediaUtils
 import com.ninezero.halo.core.model.ReportTargetType
 import com.ninezero.halo.core.ui.components.bottomsheet.ProfileOptionBottomSheet
+import com.ninezero.halo.core.ui.components.button.PillButtonTone
 import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
 import com.ninezero.halo.core.ui.components.dialog.LoadingDialog
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
@@ -67,14 +74,13 @@ import com.ninezero.halo.core.ui.components.list.ListErrorState
 import com.ninezero.halo.core.ui.components.loading.CenteredLoadingIndicator
 import com.ninezero.halo.core.ui.components.loading.ListLoadMoreIndicator
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicatorSize
-import com.ninezero.halo.core.ui.components.overlay.CenterToast
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
 import com.ninezero.halo.core.ui.components.post.LocalReportRequester
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.core.ui.components.viewer.MediaViewerOverlay
 import com.ninezero.halo.core.ui.components.viewer.MediaViewerState
 import com.ninezero.halo.core.ui.components.viewer.ViewerMediaItem
-import com.ninezero.halo.core.ui.components.viewer.ViewerMediaType
 import com.ninezero.halo.core.util.isSameDay
 import com.ninezero.halo.core.util.isSameMinute
 import com.ninezero.halo.feature.chat.domain.model.ChatMessageType
@@ -100,9 +106,9 @@ import org.orbitmvi.orbit.compose.collectSideEffect
 @Composable
 fun ChatRoomScreen(
     onNavigateBack: () -> Unit,
-    onNavigateToUserProfile: (Int) -> Unit = {},
-    onNavigateToPostDetail: (Int) -> Unit = {},
-    onNavigateToProductDetail: (Int) -> Unit = {},
+    onNavigateToUserProfile: (Int) -> Unit,
+    onNavigateToPostDetail: (Int) -> Unit,
+    onNavigateToProductDetail: (Int) -> Unit,
     viewModel: ChatRoomViewModel = hiltViewModel()
 ) {
     val state by viewModel.collectAsState()
@@ -114,12 +120,11 @@ fun ChatRoomScreen(
     val searchFocusRequester = remember { FocusRequester() }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // 이 방 트레이 알림 제거, 보는 방으로 등록
-    // roomId가 key라 draft 승격 시 재등록
+    // 이 방의 알림을 지우고 보는 중인 방으로 등록
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, state.roomId) {
         val roomId = state.roomId
-        // RESUMED 중 승격이면 바로 등록
+        // 화면이 열린 채로 방이 만들어지면 바로 등록
         if (roomId > 0 && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
             ActiveChatRoomTracker.enter(roomId)
         }
@@ -141,8 +146,6 @@ fun ChatRoomScreen(
     }
 
     var mediaViewerState by remember { mutableStateOf(MediaViewerState()) }
-    var centerToastVisible by remember { mutableStateOf(false) }
-    var centerToastMessage by remember { mutableStateOf("") }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(MediaUtils.MAX_IMAGES_PER_MESSAGE)
@@ -164,7 +167,7 @@ fun ChatRoomScreen(
         uri?.let { viewModel.onIntent(ChatRoomIntent.SetFile(it)) }
     }
 
-    // 검색 중에만 가로챔, 평소엔 예측형 뒤로 가기
+    // 검색 중에만 뒤로가기를 직접 처리
     BackHandler(enabled = state.isSearchMode) {
         viewModel.onIntent(ChatRoomIntent.ToggleSearchMode)
     }
@@ -189,7 +192,6 @@ fun ChatRoomScreen(
                 if (index >= 0) {
                     coroutineScope.launch {
                         listState.animateScrollToItem(index)
-                        // 멈춘 뒤 그 줄을 잠깐 강조
                         searchHighlightId = sideEffect.messageId
                         searchHighlight.snapTo(1f)
                         delay(400)
@@ -198,7 +200,7 @@ fun ChatRoomScreen(
                 }
             }
             is ChatRoomSideEffect.ScrollToUnread -> {
-                // 첫 안 읽은 메시지를 위쪽에, 다 들어가면 맨 아래
+                // 첫 안 읽은 메시지를 화면 위쪽에 맞춤
                 val index = state.messages.indexOfFirst { it.id == sideEffect.lastReadMessageId } - 1
                 if (index >= 0) {
                     coroutineScope.launch {
@@ -218,10 +220,6 @@ fun ChatRoomScreen(
             is ChatRoomSideEffect.NavigateToProductDetail -> {
                 focusManager.clearFocus()
                 onNavigateToProductDetail(sideEffect.productId)
-            }
-            is ChatRoomSideEffect.ShowCenterToast -> {
-                centerToastMessage = sideEffect.message
-                centerToastVisible = true
             }
             is ChatRoomSideEffect.ShowToast -> {
                 Toast.makeText(context, sideEffect.message, Toast.LENGTH_SHORT).show()
@@ -245,11 +243,10 @@ fun ChatRoomScreen(
             ?.takeIf { it.chatMessageType == ChatMessageType.IMAGE }
             ?.mediaAttachments?.size ?: 0
         ConfirmDialog(
-            title = "메시지 삭제",
-            message = if (photoCount > 1) "사진 ${photoCount}장을 모두 삭제하시겠습니까?" else "이 메시지를 삭제하시겠습니까?",
+            title = if (photoCount > 1) "사진 ${photoCount}장을 모두 삭제하시겠어요?" else "메시지를 삭제하시겠어요?",
             confirmText = "삭제",
             dismissText = "취소",
-            confirmColor = MaterialTheme.colorScheme.error,
+            confirmTone = PillButtonTone.Destructive,
             onConfirm = { viewModel.onIntent(ChatRoomIntent.ConfirmDeleteMessage) },
             onDismiss = { viewModel.onIntent(ChatRoomIntent.DismissDeleteDialog) }
         )
@@ -259,6 +256,8 @@ fun ChatRoomScreen(
         val reportRequester = LocalReportRequester.current
         ProfileOptionBottomSheet(
             isBlocked = state.isBlocked,
+            isMuted = state.isMuted,
+            onMute = if (state.roomId > 0) ({ viewModel.onIntent(ChatRoomIntent.ToggleMute) }) else null,
             onDismiss = { viewModel.onIntent(ChatRoomIntent.DismissProfileOptions) },
             onReport = {
                 state.otherUser?.let { reportRequester(ReportTargetType.USER, it.id) }
@@ -276,12 +275,12 @@ fun ChatRoomScreen(
     state.otherUser?.let { otherUser ->
         if (state.showBlockConfirmDialog) {
             ConfirmDialog(
-                profileImageUrl = otherUser.avatarUrl,
-                title = "${otherUser.displayName ?: otherUser.username}님을 차단하시겠어요?",
+                profileImageUrl = otherUser.smallAvatarUrl,
+                title = "${otherUser.name}님을 차단하시겠어요?",
                 message = "차단하면 서로의 포스트와 프로필을 볼 수 없습니다.",
                 confirmText = "차단",
                 dismissText = "취소",
-                confirmColor = MaterialTheme.colorScheme.error,
+                confirmTone = PillButtonTone.Destructive,
                 onConfirm = { viewModel.onIntent(ChatRoomIntent.ConfirmBlockUser) },
                 onDismiss = { viewModel.onIntent(ChatRoomIntent.DismissBlockConfirmDialog) }
             )
@@ -289,8 +288,8 @@ fun ChatRoomScreen(
 
         if (state.showUnblockConfirmDialog) {
             ConfirmDialog(
-                profileImageUrl = otherUser.avatarUrl,
-                title = "${otherUser.displayName ?: otherUser.username}님의 차단을 해제하시겠어요?",
+                profileImageUrl = otherUser.smallAvatarUrl,
+                title = "${otherUser.name}님의 차단을 해제하시겠어요?",
                 message = "차단 해제하면 서로의 포스트와 프로필을 다시 볼 수 있습니다.",
                 confirmText = "차단 해제",
                 dismissText = "취소",
@@ -334,19 +333,19 @@ fun ChatRoomScreen(
         onPostClick = { postId, canAccess ->
             viewModel.onIntent(ChatRoomIntent.PostLinkClicked(postId, canAccess))
         },
-        onImageClick = { imageUrls, index ->
+        onImageClick = { items, index ->
             focusManager.clearFocus()
             mediaViewerState = MediaViewerState(
                 isVisible = true,
-                items = imageUrls.map { ViewerMediaItem(url = it) },
+                items = items,
                 initialIndex = index
             )
         },
-        onVideoClick = { videoUrl, thumbnailUrl ->
+        onVideoClick = { item ->
             focusManager.clearFocus()
             mediaViewerState = MediaViewerState(
                 isVisible = true,
-                items = listOf(ViewerMediaItem(url = videoUrl, thumbnailUrl = thumbnailUrl, type = ViewerMediaType.VIDEO))
+                items = listOf(item)
             )
         },
         onFileDownload = { url, fileName ->
@@ -358,12 +357,6 @@ fun ChatRoomScreen(
         state = mediaViewerState,
         onDismiss = { mediaViewerState = mediaViewerState.copy(isVisible = false) },
         showVideoMoreButton = true
-    )
-
-    CenterToast(
-        visible = centerToastVisible,
-        message = centerToastMessage,
-        onDismiss = { centerToastVisible = false }
     )
 }
 
@@ -382,10 +375,9 @@ internal fun ChatRoomScreenContent(
     onUserClick: () -> Unit = {},
     onProductClick: (Int, Boolean) -> Unit = { _, _ -> },
     onPostClick: (Int, Boolean) -> Unit = { _, _ -> },
-    onImageClick: (List<String>, Int) -> Unit = { _, _ -> },
-    onVideoClick: (String, String?) -> Unit = { _, _ -> },
-    onFileDownload: (String, String) -> Unit = { _, _ -> },
-    previewNewMessageBar: Message? = null
+    onImageClick: (List<ViewerMediaItem>, Int) -> Unit = { _, _ -> },
+    onVideoClick: (ViewerMediaItem) -> Unit = {},
+    onFileDownload: (String, String) -> Unit = { _, _ -> }
 ) {
     val hazeState = remember { HazeState() }
     val backgroundColor = MaterialTheme.colorScheme.surface
@@ -395,11 +387,11 @@ internal fun ChatRoomScreenContent(
     var topBarHeight by rememberSaveableDp()
     var bottomBarHeight by rememberSaveableDp()
 
-    // 맨 아래에서 올라온 거리로 판단, 깜빡임 방지
-    // reverseLayout이라 index > 0이면 맨 아래가 화면 밖
+    // 맨 아래에서 200dp 넘게 올라왔을 때만 표시
     val scrollToBottomThresholdPx = with(density) { 200.dp.roundToPx() }
     val showScrollToBottom by remember {
         derivedStateOf {
+            // reverseLayout이라 0번이 맨 아래 메시지
             listState.firstVisibleItemIndex > 0 ||
                 listState.firstVisibleItemScrollOffset > scrollToBottomThresholdPx
         }
@@ -407,34 +399,39 @@ internal fun ChatRoomScreenContent(
 
     // 위로 올려 보던 중 도착한 새 메시지
     var newMessageBarData by remember { mutableStateOf<Message?>(null) }
-    // 맨 밑 메시지 키
     val latestKey = state.messages.firstOrNull()?.listKey
     val previousLatestKey = remember { mutableStateOf(latestKey) }
-    // 새 메시지가 그려지기 전 위치, 그려지면 보던 메시지에 붙어 한 칸 밀림
-    // 스크롤마다 다시 그리지 않게 읽기만 함
+    // 새 메시지가 추가되기 전 위치로 판단
     val wasScrolledUp = remember(latestKey) { Snapshot.withoutReadObservation { showScrollToBottom } }
+    // 새로 온 메시지에만 등장 효과
+    val appearKey = remember(latestKey) {
+        val previousKey = Snapshot.withoutReadObservation { previousLatestKey.value }
+        val latestMessage = state.messages.firstOrNull()
+        latestKey.takeIf {
+            previousKey != null && latestKey != previousKey && latestMessage != null &&
+                (latestMessage.isFromMe || !wasScrolledUp)
+        }
+    }
 
-    // 맨 밑 메시지가 바뀔 때만 실행
     LaunchedEffect(latestKey) {
         if (latestKey != null && latestKey != previousLatestKey.value) {
             val latestMessage = state.messages.firstOrNull()
-            // 스크롤 전에 기록, 효과가 재시작돼도 남음
+            // 스크롤이 중단돼도 남도록 먼저 기록
             val hadPrevious = previousLatestKey.value != null
             previousLatestKey.value = latestKey
             when {
-                // 내가 보내거나 다시 보낸 메시지는 맨 밑으로
+                // 내가 보낸 메시지는 맨 아래로 스크롤
                 latestMessage?.isFromMe == true -> listState.animateScrollToBottom()
-                // 위로 올려 둔 상태면 새 메시지 바만 띄움
+                // 위로 올려 보는 중이면 새 메시지 바 표시
                 latestMessage != null && wasScrolledUp -> newMessageBarData = latestMessage
-                // 맨 밑에서 보던 중이면 따라 내려감
-                // 첫 로드는 안 읽은 위치를 지키려고 제외
+                // 맨 아래를 보고 있었으면 따라 스크롤
                 latestMessage != null && hadPrevious -> listState.animateScrollToBottom()
             }
         }
         previousLatestKey.value = latestKey
     }
 
-    // 맨 밑으로 스크롤하면 새 메시지 바 숨기기
+    // 맨 아래로 내려오면 새 메시지 바 숨김
     LaunchedEffect(showScrollToBottom) {
         if (!showScrollToBottom) {
             newMessageBarData = null
@@ -442,8 +439,7 @@ internal fun ChatRoomScreenContent(
     }
 
     val showNewMessageBar = newMessageBarData != null
-    // 새 메시지 바가 뜬 동안만 블러를 바 위까지 늘림
-    val newMessageBarVisible = (previewNewMessageBar ?: newMessageBarData) != null && !state.isBlocked && !state.isBlockedByOther
+    val newMessageBarVisible = showNewMessageBar && !state.isBlocked && !state.isBlockedByOther
     val inputBlurExtension by animateDpAsState(
         targetValue = if (newMessageBarVisible) 52.dp else 0.dp,
         label = "input_blur_extension"
@@ -460,7 +456,6 @@ internal fun ChatRoomScreenContent(
         )
     }
 
-    // 첫 페이지 전엔 이전 페이지 로드 보류
     InfiniteScrollTrigger(
         listState = listState,
         isLoading = state.isLoadingMore || state.isEntryLoading,
@@ -480,7 +475,7 @@ internal fun ChatRoomScreenContent(
                 .hazeSource(hazeState)
         ) {
             when {
-                // 캐시 확정 전엔 아무것도 안 그림
+                // 캐시 확인 전에는 빈 화면
                 state.entryPhase == EntryPhase.CACHE_CHECKING && state.messages.isEmpty() -> {}
 
                 // 첫 로드 실패
@@ -500,7 +495,7 @@ internal fun ChatRoomScreenContent(
                 }
 
                 (state.entryPhase == EntryPhase.LOADING || state.otherUser == null) && state.messages.isEmpty() -> {
-                    // 캐시 없음 확정 후 콜드 로딩만
+                    // 캐시도 없는 첫 진입만 로딩 표시
                     CenteredLoadingIndicator(
                         modifier = Modifier
                             .fillMaxSize()
@@ -535,7 +530,7 @@ internal fun ChatRoomScreenContent(
 
                 // 메시지 목록
                 else -> {
-                    // 다 보이면 남는 높이, 넘치면 0
+                    // 메시지가 적을 때 위쪽에 남는 높이
                     val spacerHeightPx by remember {
                         derivedStateOf {
                             val info = listState.layoutInfo
@@ -552,8 +547,7 @@ internal fun ChatRoomScreenContent(
                     }
                     val spacerHeight = with(density) { spacerHeightPx.toDp() }
 
-                    // 짧은 채팅은 스페이서 측정까지 가림
-                    // 긴 채팅은 처음부터 노출
+                    // 메시지가 적으면 위치가 정해질 때까지 숨김
                     var listRevealed by remember { mutableStateOf(state.hasMore) }
                     LaunchedEffect(state.hasMore) {
                         if (state.hasMore) {
@@ -596,7 +590,11 @@ internal fun ChatRoomScreenContent(
                                     onVideoClick = onVideoClick,
                                     onProductClick = onProductClick,
                                     onPostClick = onPostClick,
-                                    onFileDownload = onFileDownload
+                                    onFileDownload = onFileDownload,
+                                    modifier = Modifier.newMessageAppear(
+                                        enabled = message.listKey == appearKey,
+                                        fromMe = message.isFromMe
+                                    )
                                 )
                             }
 
@@ -629,9 +627,7 @@ internal fun ChatRoomScreenContent(
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .pointerInput(Unit) {
-                    detectTapGestures { /* 터치 이벤트 소비 */ }
-                }
+                .blockTouches()
                 .onGloballyPositioned { coordinates ->
                     topBarHeight = with(density) { coordinates.size.height.toDp() }
                 }
@@ -664,10 +660,10 @@ internal fun ChatRoomScreenContent(
             )
         }
 
-        // 맨 아래로 버튼, 새 메시지 바 표시 중엔 숨김
+        // 맨 아래로 버튼
         ScrollToBottomFAB(
-            visible = showScrollToBottom && !state.isBlocked && !state.isBlockedByOther && !showNewMessageBar && previewNewMessageBar == null &&
-                !state.isSearchMode,  // 검색 결과 이동과 헷갈려 숨김
+            visible = showScrollToBottom && !state.isBlocked && !state.isBlockedByOther && !showNewMessageBar &&
+                !state.isSearchMode,
             onClick = {
                 coroutineScope.launch {
                     listState.animateScrollToBottom()
@@ -680,12 +676,10 @@ internal fun ChatRoomScreenContent(
                 .padding(bottom = bottomBarHeight)
         )
 
-        // 새 메시지 바
-        val activeNewMessageBar = previewNewMessageBar ?: newMessageBarData
         NewMessageBar(
             visible = newMessageBarVisible,
-            messageType = activeNewMessageBar?.chatMessageType ?: ChatMessageType.TEXT,
-            messageContent = activeNewMessageBar?.content,
+            messageType = newMessageBarData?.chatMessageType ?: ChatMessageType.TEXT,
+            messageContent = newMessageBarData?.content,
             onClick = {
                 newMessageBarData = null
                 coroutineScope.launch {
@@ -697,23 +691,23 @@ internal fun ChatRoomScreenContent(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = bottomBarHeight)
-                .zIndex(1f)  // 입력 바 블러가 바 위까지 늘어나도 그 위에 그려짐
+                .zIndex(1f)  // 입력 바 블러보다 위에 표시
         )
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             applyWindowInsets = false,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = bottomBarHeight)
+                .offset { IntOffset(0, -inputBlurExtension.roundToPx()) }  // 새 메시지 바가 뜨면 그 위로
         )
 
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .pointerInput(Unit) {
-                    detectTapGestures { /* 터치 이벤트 소비 */ }
-                }
+                .blockTouches()
         ) {
             Box(
                 modifier = Modifier
@@ -724,7 +718,7 @@ internal fun ChatRoomScreenContent(
                 if (state.isBlocked) {
                     // 내가 차단한 상태
                     BlockedUserOverlay(
-                        userName = state.otherUser?.displayName ?: state.otherUser?.username ?: "",
+                        userName = state.otherUser?.name ?: "",
                         onUnblockClick = { onIntent(ChatRoomIntent.ShowUnblockConfirmDialog) }
                     )
                 } else if (state.isBlockedByOther) {
@@ -735,15 +729,14 @@ internal fun ChatRoomScreenContent(
                         value = state.messageInput,
                         onValueChange = { onIntent(ChatRoomIntent.MessageInputChanged(it)) },
                         onSendClick = { onIntent(ChatRoomIntent.SendMessage) },
-                        isSending = state.isSending,
                         hazeState = hazeState,
                         backgroundColor = backgroundColor,
                         blurTopExtension = { inputBlurExtension },
                         isSearchMode = state.isSearchMode,
-                        // 시간순 위치
                         searchResultIndex = state.searchTotalCount -
                             state.searchResults.size + state.currentSearchIndex,
                         searchResultCount = state.searchTotalCount,
+                        searchResultDate = state.searchResults.getOrNull(state.currentSearchIndex)?.createdAt,
                         onPreviousResult = { onIntent(ChatRoomIntent.NavigateToPreviousResult) },
                         onNextResult = { onIntent(ChatRoomIntent.NavigateToNextResult) },
                         isAttachmentExpanded = state.isAttachmentExpanded,
@@ -772,17 +765,19 @@ private fun MessageListItem(
     message: Message,
     state: ChatRoomState,
     unreadSeparatorIndex: Int?,
-    highlightProgress: (() -> Float)?,  // 검색으로 이동한 메시지만
+    highlightProgress: (() -> Float)?,
     onIntent: (ChatRoomIntent) -> Unit,
-    onImageClick: (List<String>, Int) -> Unit,
-    onVideoClick: (String, String?) -> Unit,
+    onImageClick: (List<ViewerMediaItem>, Int) -> Unit,
+    onVideoClick: (ViewerMediaItem) -> Unit,
     onProductClick: (Int, Boolean) -> Unit,
     onPostClick: (Int, Boolean) -> Unit,
-    onFileDownload: (String, String) -> Unit
+    onFileDownload: (String, String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val messages = state.messages
+    val hapticFeedback = LocalHapticFeedback.current
 
-    // 마지막이거나 다음 메시지와 발신자·분이 다르면 시간 표시
+    // 같은 사람이 같은 분에 보낸 마지막 메시지에만 시간 표시
     val showTime = if (message.status != MessageStatus.SENT) {
         false
     } else {
@@ -794,18 +789,17 @@ private fun MessageListItem(
             !message.createdAt.isSameMinute(nextSent.createdAt)
     }
 
-    // 가장 오래된 메시지거나 이전과 날짜 다르면 구분선
+    // 날짜가 바뀌면 구분선 표시
     val showDateSeparator = index == messages.lastIndex ||
         !message.createdAt.isSameDay(messages[index + 1].createdAt)
 
-    // 검색 결과인 메시지만 검색어 강조
     val searchHighlightColor = MaterialTheme.colorScheme.primary
     val searchQueryForHighlight = if (state.isSearchMode &&
         state.searchResults.any { it.id == message.id }) {
         state.searchQuery
     } else ""
 
-    Column {
+    Column(modifier = modifier) {
         if (showDateSeparator) {
             DateSeparator(timestamp = message.createdAt)
         }
@@ -835,8 +829,8 @@ private fun MessageListItem(
             isDownloading = isDownloading,
             downloadProgress = downloadProgress ?: 0f,
             onLongClick = {
-                // 보낸 메시지만 삭제, 실패·전송 중은 말풍선에서 취소
                 if (message.isFromMe && message.status == MessageStatus.SENT) {
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                     onIntent(ChatRoomIntent.ShowDeleteDialog(message))
                 }
             },
@@ -861,27 +855,49 @@ private fun MessageListItem(
     }
 }
 
-/** 전송 전후로 같은 말풍선 키 */
+/** 새 말풍선 등장 효과 */
+@Composable
+private fun Modifier.newMessageAppear(enabled: Boolean, fromMe: Boolean): Modifier {
+    // 스크롤로 돌아와도 한 번만
+    var played by rememberSaveable { mutableStateOf(!enabled) }
+    val needsLayer = remember { !played }
+    if (!needsLayer) return this
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        if (!played) {
+            played = true
+            progress.animateTo(1f, tween(durationMillis = 300, easing = FastOutSlowInEasing))
+        }
+    }
+    return graphicsLayer {
+        val value = progress.value
+        alpha = value
+        scaleX = 0.8f + 0.2f * value
+        scaleY = 0.8f + 0.2f * value
+        transformOrigin = TransformOrigin(if (fromMe) 1f else 0f, 1f)
+    }
+}
+
+/** 전송 전후로 같은 key */
 private val Message.listKey: String
     get() = clientTempId ?: "id_$id"
 
 // animateScrollToItem은 평균 높이로 추정해 중간에 멈춤
-// 맨 밑으로 옮겨 실제 거리를 잰 뒤 그만큼만 내려감
 private suspend fun LazyListState.animateScrollToBottom() {
     val info = layoutInfo
-    val start = info.visibleItemsInfo.firstOrNull()  // reverseLayout이라 화면 맨 아래 메시지
+    val start = info.visibleItemsInfo.firstOrNull()
     if (start == null || info.visibleItemsInfo.any { it.index == 0 }) {
         animateScrollToItem(0)
         return
     }
     val viewport = info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding
     scrollToItem(0)
-    // 가까우면 그 자리에서, 멀면 한 화면 위에서 출발
+    // 가까우면 그대로, 멀면 한 화면 위에서부터 스크롤
     val startAtBottom = layoutInfo.visibleItemsInfo.firstOrNull { it.key == start.key }
     val distance = startAtBottom?.let { it.offset - start.offset } ?: viewport
     val moved = scrollBy(distance.toFloat())  // reverseLayout이라 양수 = 위로
     animateScrollBy(-moved)
-    scrollToItem(0)  // 내려가는 동안 높이가 바뀐 메시지가 있으면 남은 만큼 맞춤
+    scrollToItem(0)  // 스크롤 중 높이가 바뀐 만큼 다시 맞춤
 }
 
 private fun findUnreadSeparatorIndex(

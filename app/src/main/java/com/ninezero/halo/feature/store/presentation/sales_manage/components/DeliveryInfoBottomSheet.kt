@@ -1,6 +1,5 @@
 package com.ninezero.halo.feature.store.presentation.sales_manage.components
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,25 +10,28 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.deeplink.copyTextToClipboard
 import com.ninezero.halo.core.ui.components.bottomsheet.FloatingBottomSheet
+import com.ninezero.halo.core.ui.components.bottomsheet.rememberHaloSheetState
+import com.ninezero.halo.core.ui.components.button.CopyIcon
 import com.ninezero.halo.core.ui.components.button.GlassIconButton
+import com.ninezero.halo.core.ui.components.button.rememberCopiedState
+import com.ninezero.halo.core.ui.components.modifiers.cardBorder
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.GroupShape
 import com.ninezero.halo.core.ui.theme.HaloTheme
@@ -42,13 +44,13 @@ import dev.chrisbanes.haze.hazeSource
 
 private val CopyButtonSize = 36.dp
 
-/** 배송 정보 묶음 시트 */
+/** 배송 정보 시트 */
 @Composable
 fun DeliveryInfoBottomSheet(
     order: Order,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberHaloSheetState()
 
     FloatingBottomSheet(
         onDismissRequest = onDismiss,
@@ -78,10 +80,9 @@ private fun DeliveryInfoContent(
         ) {
             GlassIconButton(
                 onClick = onDismiss,
-                icon = painterResource(R.drawable.ic_close),
+                icon = R.drawable.ic_close,
                 contentDescription = "닫기",
                 hazeState = hazeState,
-                backgroundColor = MaterialTheme.colorScheme.surface,
                 size = 36.dp,
                 iconSize = 20.dp,
                 modifier = Modifier.align(Alignment.CenterStart)
@@ -97,14 +98,12 @@ private fun DeliveryInfoContent(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // 이름 위·값 아래 줄을 테두리 한 묶음으로
-        val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
         Column(
             modifier = Modifier
                 .hazeSource(hazeState)
                 .fillMaxWidth()
                 .clip(GroupShape)
-                .border(0.5.dp, lineColor, GroupShape)
+                .cardBorder(GroupShape)
         ) {
             val rows = listOfNotNull(
                 Triple("받는 분", order.shippingName, null),
@@ -113,8 +112,8 @@ private fun DeliveryInfoContent(
                 order.memo?.takeIf { it.isNotBlank() }?.let { Triple("배송 메모", it, null) },
                 Triple("주문번호", order.orderNumber, "주문번호를 복사했습니다")
             )
-            rows.forEachIndexed { index, (label, value, copyMessage) ->
-                if (index > 0) HorizontalDivider(thickness = 0.5.dp, color = lineColor)
+            rows.forEachIndexed { index, [label, value, copyMessage] ->
+                if (index > 0) HaloDivider()
                 DeliveryInfoRow(label = label, value = value, copyMessage = copyMessage)
             }
         }
@@ -128,6 +127,7 @@ private fun DeliveryInfoRow(
     copyMessage: String?
 ) {
     val context = LocalContext.current
+    var isCopied by rememberCopiedState()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -148,19 +148,20 @@ private fun DeliveryInfoRow(
             )
         }
         if (copyMessage != null) {
-            // 바탕 원 없이 누르면 리플만
             Box(
                 modifier = Modifier
                     .size(CopyButtonSize)
                     .clip(CircleShape)
-                    .clickable { context.copyTextToClipboard(value, copyMessage) },
+                    .clickable {
+                        context.copyTextToClipboard(value, copyMessage)
+                        isCopied = true
+                    },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_copy),
+                CopyIcon(
+                    isCopied = isCopied,
                     contentDescription = "$label 복사",
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }

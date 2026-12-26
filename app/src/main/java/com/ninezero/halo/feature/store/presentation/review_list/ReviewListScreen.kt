@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -29,21 +28,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import com.ninezero.halo.core.ui.components.bottomsheet.EditDeleteOptionBottomSheet
+import com.ninezero.halo.core.ui.components.button.PillButtonTone
 import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
 import com.ninezero.halo.core.ui.components.layout.HazeScreenHeader
+import com.ninezero.halo.core.ui.components.layout.OnReturnEffect
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
 import com.ninezero.halo.core.ui.components.list.HaloPullToRefreshBox
 import com.ninezero.halo.core.ui.components.list.InfiniteScrollTrigger
 import com.ninezero.halo.core.ui.components.list.ListErrorState
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
 import com.ninezero.halo.core.ui.components.popup.SortPopupMenu
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.core.ui.components.viewer.ViewerOverlayHost
 import com.ninezero.halo.core.ui.components.viewer.rememberViewerOverlayHostState
-import com.ninezero.halo.feature.store.domain.model.Review
 import com.ninezero.halo.feature.store.presentation.review_list.components.ReviewItem
 import com.ninezero.halo.feature.store.presentation.review_list.components.ReviewItemSkeleton
 import com.ninezero.halo.feature.store.presentation.review_list.components.ReviewSummaryCard
@@ -57,21 +57,15 @@ import org.orbitmvi.orbit.compose.collectSideEffect
 @Composable
 fun ReviewListScreen(
     onNavigateBack: () -> Unit,
-    onNavigateToEditReview: (productId: Int, orderId: Int, productName: String, productImageUrl: String?, reviewId: Int, rating: Int, content: String) -> Unit = { _, _, _, _, _, _, _ -> },
+    onNavigateToEditReview: (
+        productId: Int, orderId: Int, productName: String, productImageUrl: String?,
+        reviewId: Int, rating: Int, content: String
+    ) -> Unit,
     viewModel: ReviewListViewModel = hiltViewModel()
 ) {
-    val state = viewModel.collectAsState().value
+    val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
-    // 리뷰 작성/수정 화면에서 돌아왔을 때 목록을 다시 읽음. 최초 진입 스킵, 가드는 saveable
-    var hasInitialResumeHandled by rememberSaveable { mutableStateOf(false) }
-
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (hasInitialResumeHandled) {
-            viewModel.onIntent(ReviewListIntent.ScreenResumed)
-        } else {
-            hasInitialResumeHandled = true
-        }
-    }
+    OnReturnEffect { viewModel.onIntent(ReviewListIntent.ScreenResumed) }
 
     SnackbarHandler(
         snackbarState = state.snackbarState,
@@ -91,21 +85,7 @@ fun ReviewListScreen(
 
     ReviewListScreenContent(
         state = state,
-        onSortChange = { viewModel.onIntent(ReviewListIntent.ChangeSortBy(it)) },
-        onLoadMore = { viewModel.onIntent(ReviewListIntent.LoadMore) },
-        onRefresh = { viewModel.onIntent(ReviewListIntent.Refresh) },
-        onRetry = { viewModel.onIntent(ReviewListIntent.LoadReviews) },
-        onNavigateBack = { viewModel.onIntent(ReviewListIntent.NavigateBack) },
-        onMoreClick = { viewModel.onIntent(ReviewListIntent.ShowOptions(it)) },
-        onDismissOptions = { viewModel.onIntent(ReviewListIntent.DismissOptions) },
-        onEditClick = {
-            state.selectedReview?.let { review ->
-                viewModel.onIntent(ReviewListIntent.EditReview(review))
-            }
-        },
-        onDeleteClick = { viewModel.onIntent(ReviewListIntent.ShowDeleteConfirm) },
-        onConfirmDelete = { viewModel.onIntent(ReviewListIntent.ConfirmDelete) },
-        onDismissDeleteConfirm = { viewModel.onIntent(ReviewListIntent.DismissDeleteConfirm) },
+        onIntent = viewModel::onIntent,
         snackbarHostState = snackbarHostState
     )
 }
@@ -113,17 +93,7 @@ fun ReviewListScreen(
 @Composable
 internal fun ReviewListScreenContent(
     state: ReviewListState,
-    onSortChange: (ReviewSortType) -> Unit = {},
-    onLoadMore: () -> Unit = {},
-    onRefresh: () -> Unit = {},
-    onRetry: () -> Unit = {},
-    onNavigateBack: () -> Unit = {},
-    onMoreClick: (Review) -> Unit = {},
-    onDismissOptions: () -> Unit = {},
-    onEditClick: () -> Unit = {},
-    onDeleteClick: () -> Unit = {},
-    onConfirmDelete: () -> Unit = {},
-    onDismissDeleteConfirm: () -> Unit = {},
+    onIntent: (ReviewListIntent) -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     val backgroundColor = MaterialTheme.colorScheme.background
@@ -136,7 +106,7 @@ internal fun ReviewListScreenContent(
         listState = listState,
         isLoading = state.isLoadingMore,
         hasMore = state.hasMore,
-        onLoadMore = onLoadMore
+        onLoadMore = { onIntent(ReviewListIntent.LoadMore) }
     )
 
     var reviewHighlightPlayed by rememberSaveable { mutableStateOf(false) }
@@ -148,7 +118,7 @@ internal fun ReviewListScreenContent(
             val index = state.reviews.indexOfFirst { it.id == highlightTargetId }
             if (index >= 0) {
                 reviewHighlightPlayed = true
-                reviewHighlightItemIndex = 4 + index  // 고정 아이템 4개
+                reviewHighlightItemIndex = 4 + index  // 리뷰 앞에 있는 아이템 4개
             }
         }
     }
@@ -169,7 +139,9 @@ internal fun ReviewListScreenContent(
 
         HaloPullToRefreshBox(
             isRefreshing = state.isRefreshing,
-            onRefresh = onRefresh,
+            onRefresh = { onIntent(ReviewListIntent.Refresh) },
+            snackbarHostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.fillMaxSize(),
             indicatorPadding = PaddingValues(top = headerHeight)
         ) {
@@ -180,25 +152,26 @@ internal fun ReviewListScreenContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .hazeSource(hazeState),
-                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp)
+                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp + buttonNavigationHeight())
                     ) {
                         item { ReviewSummarySkeleton() }
                         items(5) { ReviewItemSkeleton() }
                     }
                 }
 
-                // 에러 상태
+                // 오류 상태
                 state.error != null && state.reviews.isEmpty() -> {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .hazeSource(hazeState)
                             .padding(top = headerHeight),
                         contentAlignment = Alignment.Center
                     ) {
                         ListErrorState(
                             title = "리뷰를 불러오지 못했습니다",
                             reason = state.error,
-                            onRetry = onRetry
+                            onRetry = { onIntent(ReviewListIntent.LoadReviews) }
                         )
                     }
                 }
@@ -209,7 +182,7 @@ internal fun ReviewListScreenContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .hazeSource(hazeState),
-                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp)
+                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp + buttonNavigationHeight())
                     ) {
                         if (state.reviewSummary != null) {
                             item(key = "summary") {
@@ -218,13 +191,10 @@ internal fun ReviewListScreenContent(
                         }
 
                         item(key = "sort_divider_top") {
-                            HorizontalDivider(
-                                thickness = 0.5.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                            )
+                            HaloDivider()
                         }
 
-                        // 정렬은 리뷰가 있을 때만
+                        // 리뷰가 있을 때만 정렬 표시
                         if (state.reviews.isNotEmpty()) {
                             item(key = "sort") {
                                 SortPopupMenu(
@@ -232,15 +202,12 @@ internal fun ReviewListScreenContent(
                                     options = ReviewSortType.entries,
                                     currentSort = state.sortBy,
                                     label = { it.displayName },
-                                    onSortChange = onSortChange
+                                    onSortChange = { onIntent(ReviewListIntent.ChangeSortBy(it)) }
                                 )
                             }
 
                             item(key = "sort_divider_bottom") {
-                                HorizontalDivider(
-                                    thickness = 0.5.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                )
+                                HaloDivider()
                             }
                         }
 
@@ -248,7 +215,7 @@ internal fun ReviewListScreenContent(
                             items = state.reviews,
                             key = { "review_${it.id}" }
                         ) { review ->
-                            // 알림 진입 하이라이트 배경
+                            // 알림으로 들어온 리뷰 강조
                             val highlightColor = MaterialTheme.colorScheme.primary
                             Column(
                                 modifier = if (review.id == highlightTargetId) {
@@ -263,15 +230,12 @@ internal fun ReviewListScreenContent(
                                 ReviewItem(
                                     review = review,
                                     isMyReview = state.currentUserId != null && review.user.id == state.currentUserId,
-                                    onMoreClick = { onMoreClick(review) },
+                                    onMoreClick = { onIntent(ReviewListIntent.ShowOptions(review)) },
                                     onImageClick = { images, index ->
-                                        viewerHostState.showImageViewer(images, index)
+                                        viewerHostState.showReviewImages(images, index)
                                     }
                                 )
-                                HorizontalDivider(
-                                    thickness = 0.5.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                )
+                                HaloDivider()
                             }
                         }
 
@@ -308,21 +272,22 @@ internal fun ReviewListScreenContent(
             title = "리뷰",
             hazeState = hazeState,
             backgroundColor = backgroundColor,
-            onNavigateBack = onNavigateBack,
+            onNavigateBack = { onIntent(ReviewListIntent.NavigateBack) },
             onHeightMeasured = { headerHeight = it }
         )
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
 
     if (state.showOptionSheet) {
         EditDeleteOptionBottomSheet(
-            onDismiss = onDismissOptions,
-            onEdit = onEditClick,
-            onDelete = onDeleteClick
+            onDismiss = { onIntent(ReviewListIntent.DismissOptions) },
+            onEdit = { state.selectedReview?.let { onIntent(ReviewListIntent.EditReview(it)) } },
+            onDelete = { onIntent(ReviewListIntent.ShowDeleteConfirm) }
         )
     }
 
@@ -331,9 +296,9 @@ internal fun ReviewListScreenContent(
             title = "리뷰를 삭제하시겠어요?",
             confirmText = "삭제",
             dismissText = "취소",
-            confirmColor = MaterialTheme.colorScheme.error,
-            onConfirm = onConfirmDelete,
-            onDismiss = onDismissDeleteConfirm
+            confirmTone = PillButtonTone.Destructive,
+            onConfirm = { onIntent(ReviewListIntent.ConfirmDelete) },
+            onDismiss = { onIntent(ReviewListIntent.DismissDeleteConfirm) }
         )
     }
 

@@ -9,7 +9,9 @@ import com.ninezero.halo.feature.tag.data.remote.dto.toDomain
 import com.ninezero.halo.feature.tag.domain.model.Tag
 import com.ninezero.halo.feature.tag.domain.repository.TagRepository
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class TagRepositoryImpl @Inject constructor(
     private val api: TagApi
 ) : TagRepository {

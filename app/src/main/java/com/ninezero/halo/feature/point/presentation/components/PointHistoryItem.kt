@@ -12,10 +12,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.core.util.toFormattedDate
+import com.ninezero.halo.core.util.toFormattedNumber
 import com.ninezero.halo.feature.point.domain.model.PointHistory
 import com.ninezero.halo.feature.point.domain.model.PointType
 
@@ -30,8 +30,7 @@ fun PointHistoryItem(
         history.type == PointType.USE -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurfaceVariant  // EXPIRE
     }
-    val numberFormat = rememberKoreanNumberFormat()
-    val formattedAmount = numberFormat.format(history.amount)
+    val formattedAmount = history.amount.toFormattedNumber()
 
     Row(
         modifier = modifier
@@ -69,7 +68,7 @@ fun PointHistoryItem(
                 color = amountColor
             )
             Text(
-                text = "잔액 ${numberFormat.format(history.balanceAfter)}P",
+                text = "잔액 ${history.balanceAfter.toFormattedNumber()}P",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

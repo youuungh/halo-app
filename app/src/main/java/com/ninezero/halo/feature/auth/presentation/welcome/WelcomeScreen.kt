@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -30,8 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.ninezero.halo.R
-import com.ninezero.halo.core.ui.components.button.ActionButton
-import com.ninezero.halo.core.ui.components.button.ActionButtonStyle
+import com.ninezero.halo.core.ui.components.button.TextActionButton
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationPadding
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.core.ui.theme.GodoRounded
@@ -66,7 +67,7 @@ fun WelcomeScreen(
     onNavigateToLogin: () -> Unit,
     viewModel: WelcomeViewModel = hiltViewModel()
 ) {
-    val state = viewModel.collectAsState().value
+    val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     val context = LocalContext.current
@@ -95,7 +96,7 @@ fun WelcomeScreen(
                         )
                     is KakaoTokenResult.Failure ->
                         viewModel.onIntent(WelcomeIntent.SocialSignInFailed(result.message))
-                    KakaoTokenResult.Cancelled -> Unit
+                    is KakaoTokenResult.Cancelled -> Unit
                 }
             }
         },
@@ -108,7 +109,7 @@ fun WelcomeScreen(
                         )
                     is NaverTokenResult.Failure ->
                         viewModel.onIntent(WelcomeIntent.SocialSignInFailed(result.message))
-                    NaverTokenResult.Cancelled -> Unit
+                    is NaverTokenResult.Cancelled -> Unit
                 }
             }
         },
@@ -121,7 +122,7 @@ fun WelcomeScreen(
                         )
                     is GoogleIdTokenResult.Failure ->
                         viewModel.onIntent(WelcomeIntent.SocialSignInFailed(result.message))
-                    GoogleIdTokenResult.Cancelled -> Unit
+                    is GoogleIdTokenResult.Cancelled -> Unit
                 }
             }
         },
@@ -185,6 +186,7 @@ internal fun WelcomeScreenContent(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .buttonNavigationPadding()
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 48.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -240,10 +242,9 @@ internal fun WelcomeScreenContent(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            ActionButton(
+            TextActionButton(
                 text = "로그인",
                 onClick = onLoginClick,
-                style = ActionButtonStyle.Text,
                 enabled = isEnabled,
                 contentColor = MaterialTheme.colorScheme.onBackground
             )
@@ -251,6 +252,7 @@ internal fun WelcomeScreenContent(
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }

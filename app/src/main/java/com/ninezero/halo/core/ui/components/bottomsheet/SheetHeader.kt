@@ -1,7 +1,6 @@
 package com.ninezero.halo.core.ui.components.bottomsheet
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,10 +16,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -28,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.button.GlassIconButton
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
@@ -56,7 +54,7 @@ fun SheetHeader(
         modifier = modifier
             .fillMaxWidth()
             .then(if (blur) Modifier.haloBlur(hazeState, HaloBlurs.fadeDown(surface)) else Modifier.background(surface))
-            .pointerInput(Unit) { detectTapGestures { } }
+            .blockTouches()
             .onGloballyPositioned { onHeightChange(with(density) { it.size.height.toDp() }) }
     ) {
         Spacer(modifier = Modifier.height(topInset))
@@ -71,10 +69,9 @@ fun SheetHeader(
         ) {
             GlassIconButton(
                 onClick = onClose,
-                icon = painterResource(R.drawable.ic_close),
+                icon = R.drawable.ic_close,
                 contentDescription = closeDescription,
                 hazeState = hazeState,
-                backgroundColor = surface,
                 size = HeaderButtonSize,
                 iconSize = 20.dp
             )
@@ -106,10 +103,9 @@ fun SheetHeader(
             if (onConfirm != null) {
                 GlassIconButton(
                     onClick = onConfirm,
-                    icon = painterResource(R.drawable.ic_check),
+                    icon = R.drawable.ic_check,
                     contentDescription = confirmDescription,
                     hazeState = hazeState,
-                    backgroundColor = surface,
                     size = HeaderButtonSize,
                     iconSize = 20.dp
                 )

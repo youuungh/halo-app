@@ -13,17 +13,17 @@ data class CommentDetailState(
     val isCurrentUserCreator: Boolean = false,
     // 알림 진입
     val highlightAnchor: Boolean = false,
-    // REPLY 알림 진입, 일반은 null
+    // 답글 알림으로 들어온 경우 강조할 답글
     val highlightReplyId: Int? = null,
     // 조상 체인
     val parentChain: List<Comment> = emptyList(),
-    // 탭한 댓글, 캐시에서 즉시
+    // 누른 댓글
     val parentComment: Comment? = null,
-    val isParentLoading: Boolean = true,  // 첫 프레임부터 자리를 잡아야 앵커가 그 칸에 걸린다
-    // 원본 포스트, 나중에 로드
+    val isParentLoading: Boolean = true,  // 처음부터 true여야 스크롤 위치가 맞음
+    // 원본 포스트
     val post: Post? = null,
     val isPostLoading: Boolean = true,
-    val unavailablePost: UnavailablePostReason? = null,  // 원글을 못 받은 이유, 받았으면 null
+    val unavailablePost: UnavailablePostReason? = null,
     // 답글 목록
     val replies: List<Comment> = emptyList(),
     val pendingReplies: List<Comment> = emptyList(),  // 업로드 중인 답글
@@ -33,7 +33,7 @@ data class CommentDetailState(
     val hasMoreReplies: Boolean = true,
     val isRefreshing: Boolean = false,
     val repliesSortBy: CommentSortType = CommentSortType.POPULAR,
-    val isChangingSort: Boolean = false,  // 정렬 바꿔 다시 받는 중, 정렬·입력창 유지
+    val isChangingSort: Boolean = false,  // 정렬 변경 중, 정렬 버튼과 입력창은 유지
     // 댓글 시트
     val showCommentOptionsSheet: Boolean = false,
     val selectedComment: Comment? = null,
@@ -56,7 +56,7 @@ sealed interface CommentDetailIntent {
     // 부모 댓글 상호작용
     data object LikeParentComment : CommentDetailIntent
     data object UnlikeParentComment : CommentDetailIntent
-    // 답글 관련
+    // 답글
     data object LoadMoreReplies : CommentDetailIntent
     data class ChangeSortType(val sortType: CommentSortType) : CommentDetailIntent
     // 답글 상호작용
@@ -73,6 +73,7 @@ sealed interface CommentDetailIntent {
     data object ShowPostOptions : CommentDetailIntent
     data object DismissPostOptions : CommentDetailIntent
     data object EditPost : CommentDetailIntent
+    data object DeletePost : CommentDetailIntent
     data object PinPost : CommentDetailIntent
     data object BookmarkPost : CommentDetailIntent
     // 차단 다이얼로그

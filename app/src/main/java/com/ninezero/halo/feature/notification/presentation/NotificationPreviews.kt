@@ -282,6 +282,7 @@ private fun notification(
         senderUsername = senderUsername,
         senderAvatarUrl = senderAvatarUrl,
         type = type,
+        title = "",
         message = message,
         targetType = targetType,
         targetId = targetId,

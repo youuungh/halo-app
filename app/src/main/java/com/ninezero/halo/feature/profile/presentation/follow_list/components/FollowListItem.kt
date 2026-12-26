@@ -1,7 +1,6 @@
 package com.ninezero.halo.feature.profile.presentation.follow_list.components
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,11 +19,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.model.UserSummary
@@ -33,11 +30,12 @@ import com.ninezero.halo.core.ui.components.button.FollowButton
 import com.ninezero.halo.core.ui.components.button.OutlinedPillButton
 import com.ninezero.halo.core.ui.components.media.Avatar
 import com.ninezero.halo.core.ui.components.popup.HaloPopupMenu
+import com.ninezero.halo.core.ui.components.popup.HaloPopupMenuItem
 import dev.chrisbanes.haze.HazeState
 
 @Composable
 fun FollowListItem(
-    hazeState: HazeState?,
+    hazeState: HazeState,
     user: UserSummary,
     isMyProfile: Boolean,
     isFollowingTab: Boolean,
@@ -48,7 +46,6 @@ fun FollowListItem(
     modifier: Modifier = Modifier
 ) {
     var showPopupMenu by remember { mutableStateOf(false) }
-    val density = LocalDensity.current
 
     Row(
         modifier = modifier
@@ -57,25 +54,25 @@ fun FollowListItem(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 프로필 이미지
         Avatar(
-            model = user.avatarThumbUrl ?: user.avatarUrl,
+            model = user.smallAvatarUrl,
             size = 40.dp,
-            contentDescription = "${user.displayName} 프로필"
+            contentDescription = "${user.name} 프로필"
         )
 
         Spacer(modifier = Modifier.width(12.dp))
 
-        // 이름 + 유저네임
+        // 이름 + 사용자명
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = user.displayName ?: user.username,
+                    text = user.name,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
                 VerifiedBadge(role = user.role, size = 14.dp)
             }
@@ -90,7 +87,7 @@ fun FollowListItem(
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        // 내 팔로잉 탭은 메시지와 더보기, 나머지는 팔로우 버튼
+        // 내 팔로잉 탭은 메시지와 더보기 표시
         if (isMyProfile && isFollowingTab && user.isFollowing) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedPillButton(text = "메시지 보내기", onClick = onMessageClick)
@@ -105,7 +102,7 @@ fun FollowListItem(
                         modifier = Modifier
                             .size(20.dp)
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = null,
                                 indication = null
                             ) { showPopupMenu = true },
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -115,39 +112,20 @@ fun FollowListItem(
                         HaloPopupMenu(
                             hazeState = hazeState,
                             alignment = Alignment.TopEnd,
-                            onDismiss = { showPopupMenu = false },
-                            offset = IntOffset(0, with(density) { 24.dp.roundToPx() })  // 오른쪽 끝을 더보기 끝선에
+                            onDismiss = { showPopupMenu = false }
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()  // 메뉴 폭 전체가 눌림 · 물결
-                                    .clickable {
-                                        showPopupMenu = false
-                                        onUnfollowClick()
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_circle_minus),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "팔로우 취소",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                }
-                            }
+                            HaloPopupMenuItem(
+                                text = "팔로우 취소",
+                                icon = R.drawable.ic_circle_minus,
+                                onClick = onUnfollowClick,
+                                destructive = true
+                            )
                         }
                     }
                 }
             }
         } else {
-            // 내 팔로워 탭에서 팔로우 안 한 사람은 맞팔로우
+            // 팔로우하지 않은 팔로워는 맞팔로우 버튼
             FollowButton(
                 isFollowing = user.isFollowing,
                 onClick = onFollowClick,

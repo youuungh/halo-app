@@ -9,8 +9,8 @@ import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.unit.Velocity
 
-/** 시트 내부 목록의 끝 플링 반동 차단 */
-fun Modifier.blockSheetFling(): Modifier = this.then(BlockSheetFlingElement)  // 드래그 잔여분은 시트로 통과
+/** 목록을 끝까지 던져도 시트가 튕기지 않게 */
+fun Modifier.blockSheetFling(): Modifier = this.then(BlockSheetFlingElement)  // 드래그는 시트로 전달
 
 /** 시트 내부 스크롤 전파 전부 차단 */
 fun Modifier.blockSheetDrag(): Modifier = this.then(BlockSheetDragElement)
@@ -23,7 +23,7 @@ private object BlockSheetFlingElement : ModifierNodeElement<BlockSheetFlingNode>
 }
 
 private class BlockSheetFlingNode : DelegatingNode() {
-    // 이번 제스처에서 드래그 잔여분이 시트로 넘어갔는지
+    // 이번에 시트를 끌었는지 여부
     private var sheetDragged = false
 
     init {
@@ -65,7 +65,7 @@ private class BlockSheetDragNode : DelegatingNode() {
         delegate(
             nestedScrollModifierNode(
                 connection = object : NestedScrollConnection {
-                    // 드래그 잔여분만 소비해 시트 드래그 차단
+                    // 남은 드래그를 소비해 시트가 움직이지 않게
                     override fun onPostScroll(
                         consumed: Offset,
                         available: Offset,

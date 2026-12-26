@@ -8,7 +8,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Button
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -27,29 +26,26 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
+import com.ninezero.halo.core.util.toFormattedNumber
 import com.ninezero.halo.core.util.toFormattedParts
 
 @Composable
-fun AnimatedCounter(  // suffix 있으면 쉼표 포맷, 없으면 축약
+fun AnimatedCounter(  // suffix가 없으면 1만부터 줄여서 표시
     count: Int,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.labelMedium,
     color: Color = LocalContentColor.current,
-    suffix: String? = null,
-    shiftDigits: Boolean = true  // 버튼 글자처럼 한글과 한 줄이면 끔
+    suffix: String? = null
 ) {
-    val numberFormat = rememberKoreanNumberFormat()
 
-    val (number, displaySuffix) = if (suffix != null) {
-        remember(count) { numberFormat.format(count) } to suffix
+    val [number, displaySuffix] = if (suffix != null) {
+        remember(count) { count.toFormattedNumber() } to suffix
     } else {
         val parts = remember(count) { count.toFormattedParts() }
         parts.number to parts.suffix
     }
 
     var previousNumber by remember { mutableStateOf(number) }
-    // 숫자가 원보다 떠 보이는 baseline 보정
-    val digitShift = if (displaySuffix != null && shiftDigits) 1.dp else 0.dp
 
     Row(
         modifier = modifier,
@@ -62,7 +58,6 @@ fun AnimatedCounter(  // suffix 있으면 쉼표 포맷, 없으면 축약
 
                 AnimatedContent(
                     targetState = char,
-                    modifier = Modifier.offset(y = digitShift),
                     transitionSpec = {
                         if (isIncreasing) {
                             slideInVertically { -it }
@@ -84,8 +79,7 @@ fun AnimatedCounter(  // suffix 있으면 쉼표 포맷, 없으면 축약
                 Text(
                     text = char.toString(),
                     style = style,
-                    color = color,
-                    modifier = Modifier.offset(y = digitShift)
+                    color = color
                 )
             }
         }

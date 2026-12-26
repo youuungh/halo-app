@@ -12,7 +12,6 @@ data class AddressManageState(
     val deleteTargetId: Int? = null,
     // 주소 변경 시트
     val showPostcodeSheet: Boolean = false,
-    val toastMessage: String? = null,
     val snackbarState: SnackbarState? = null
 )
 
@@ -28,7 +27,6 @@ sealed interface AddressManageIntent {
     data object DismissDeleteDialog : AddressManageIntent
     data object ConfirmDelete : AddressManageIntent
     data class SetDefault(val addressId: Int) : AddressManageIntent
-    data object DismissToast : AddressManageIntent
     data object SnackbarDismissed : AddressManageIntent
 }
 

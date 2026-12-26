@@ -5,8 +5,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -38,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -48,16 +44,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.button.FollowButton
-import com.ninezero.halo.core.ui.components.button.OutlinedCircleIconButton
 import com.ninezero.halo.core.ui.components.list.InfiniteScrollTrigger
 import com.ninezero.halo.core.ui.components.media.Avatar
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
-import com.ninezero.halo.core.ui.components.overlay.CenterToast
+import com.ninezero.halo.core.ui.components.modifiers.likePop
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
-import com.ninezero.halo.core.ui.components.viewer.ViewerMediaItem
 import com.ninezero.halo.core.ui.components.viewer.ViewerCountPill
+import com.ninezero.halo.core.ui.components.viewer.ViewerMediaItem
 import com.ninezero.halo.core.ui.theme.Like
+import com.ninezero.halo.feature.feed.presentation.post_detail.components.OutlinedCircleIconButton
 import com.ninezero.halo.feature.feed.presentation.viewer.FeedViewerNavigation
 import com.ninezero.halo.feature.feed.presentation.viewer.ViewerSheetHandleArea
 import com.ninezero.halo.feature.feed.presentation.viewer.viewerViewModel
@@ -66,12 +64,12 @@ import dev.chrisbanes.haze.hazeSource
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
 
-private val HeaderTopPadding = 16.dp  // 드래그 핸들과 작성자 사이 여백
+private val HeaderTopPadding = 16.dp
 
-/** 포스트 하트·댓글·공유 알약 */
+/** 포스트 좋아요·댓글·공유 알약 */
 @Composable
 internal fun PostViewerActions(postId: Int, hazeState: HazeState, onCommentClick: () -> Unit) {
-    val viewModel = viewerViewModel<PostDetailViewModel>("viewer_post_$postId", "postId" to postId)
+    val viewModel = viewerViewModel<PostDetailViewModel>("viewer_post_$postId", "postId", postId)
     val state by viewModel.collectAsState()
     val post = state.post ?: return
     if (post.isRestricted) return
@@ -91,7 +89,8 @@ internal fun PostViewerActions(postId: Int, hazeState: HazeState, onCommentClick
             } else {
                 null
             },
-            tint = if (post.isLiked && actionsEnabled) Like else Color.White
+            tint = if (post.isLiked && actionsEnabled) Like else Color.White,
+            modifier = Modifier.likePop(post.isLiked)
         )
         ViewerCountPill(
             hazeState = hazeState,
@@ -100,7 +99,6 @@ internal fun PostViewerActions(postId: Int, hazeState: HazeState, onCommentClick
             count = post.commentCount,
             onClick = onCommentClick
         )
-        // 비밀글은 공유 숨김
         if (!post.isSecret) {
             ViewerCountPill(
                 hazeState = hazeState,
@@ -125,7 +123,7 @@ internal fun PostViewerSheetContent(
     onShowMediaViewer: (List<ViewerMediaItem>, Int) -> Unit,
     navigation: FeedViewerNavigation
 ) {
-    val viewModel = viewerViewModel<PostDetailViewModel>("viewer_post_$postId", "postId" to postId)
+    val viewModel = viewerViewModel<PostDetailViewModel>("viewer_post_$postId", "postId", postId)
     val state by viewModel.collectAsState()
     PostDetailSheetContent(
         state = state,
@@ -145,28 +143,20 @@ internal fun PostViewerEffects(
     navigation: FeedViewerNavigation,
     onDismissViewer: () -> Unit
 ) {
-    val viewModel = viewerViewModel<PostDetailViewModel>("viewer_post_$postId", "postId" to postId)
+    val viewModel = viewerViewModel<PostDetailViewModel>("viewer_post_$postId", "postId", postId)
     val state by viewModel.collectAsState()
-    var centerToastVisible by remember { mutableStateOf(false) }
-    var centerToastMessage by remember { mutableStateOf("") }
-
     viewModel.collectSideEffect { sideEffect ->
         when (sideEffect) {
-            // 지워진·볼 수 없는 글은 뷰어를 닫음
+            // 볼 수 없는 글이면 뷰어 닫기
             is PostDetailSideEffect.NavigateBack,
             is PostDetailSideEffect.PostDeleted -> onDismissViewer()
             is PostDetailSideEffect.NavigateToUserProfile -> navigation.onNavigateToUserProfile(sideEffect.userId)
             is PostDetailSideEffect.NavigateToCommentDetail -> navigation.onNavigateToCommentDetail(sideEffect.commentId)
             is PostDetailSideEffect.NavigateToEditPost -> navigation.onNavigateToEditPost(sideEffect.postId)
             is PostDetailSideEffect.NavigateToChatRoom -> navigation.onNavigateToChatRoom(sideEffect.roomId)
-            is PostDetailSideEffect.ShowCenterToast -> {
-                centerToastMessage = sideEffect.message
-                centerToastVisible = true
-            }
         }
     }
 
-    // 시트가 열려 있으면 시트 안 입력창 위에 띄움
     if (!isSheetOpen) {
         val snackbarHostState = remember { SnackbarHostState() }
         PostDetailSnackbar(state = state, hostState = snackbarHostState, onIntent = viewModel::onIntent)
@@ -180,16 +170,10 @@ internal fun PostViewerEffects(
         }
     }
 
-    CenterToast(
-        visible = centerToastVisible,
-        message = centerToastMessage,
-        onDismiss = { centerToastVisible = false }
-    )
-
     PostDetailSheets(state = state, onIntent = viewModel::onIntent)
 }
 
-/** 뷰어 상세 시트 본문, 상세 화면 목록에서 미디어만 뺌 */
+/** 상세 시트 본문, 상세 화면과 같고 미디어만 제외 */
 @Composable
 private fun PostDetailSheetContent(
     state: PostDetailState,
@@ -207,7 +191,7 @@ private fun PostDetailSheetContent(
     val allComments = remember(state.pendingComments, state.comments) {
         state.pendingComments + state.comments
     }
-    // 작성자 줄이 위로 지나가면 위쪽 줄
+    // 작성자가 위로 지나가면 시트 위쪽에 표시
     val showHeader by remember {
         derivedStateOf {
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > authorSectionBottom
@@ -216,8 +200,7 @@ private fun PostDetailSheetContent(
 
     PostDetailSnackbar(state = state, hostState = snackbarHostState, onIntent = onIntent)
 
-    // 뷰어는 내비게이션 바를 두므로 입력창은 그 위
-    Box(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
+    Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -226,7 +209,7 @@ private fun PostDetailSheetContent(
                 .hazeSource(hazeState),
             contentPadding = PaddingValues(top = ViewerSheetHandleArea)
         ) {
-            // 영상은 위 뷰어가 재생 중이라 댓글 영상 자동재생 끔
+            // 뷰어 동영상과 겹치지 않게 댓글 동영상은 재생 안 함
             postDetailItems(
                 state = state,
                 allComments = allComments,
@@ -242,7 +225,7 @@ private fun PostDetailSheetContent(
 
             // 하단 여백
             item {
-                Spacer(modifier = Modifier.height(80.dp))
+                Spacer(modifier = Modifier.navigationBarsPadding().height(80.dp))
             }
         }
 
@@ -276,6 +259,7 @@ private fun PostDetailSheetContent(
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = inputBarHeight),
@@ -284,7 +268,7 @@ private fun PostDetailSheetContent(
     }
 }
 
-/** 시트 위쪽 줄: 작성자·팔로우·더보기, 고른 흐림 + 쿠폰 시트처럼 아래 경계선 */
+/** 시트 위쪽 줄: 작성자·팔로우·더보기 */
 @Composable
 private fun PostDetailSheetHeader(
     state: PostDetailState,
@@ -297,9 +281,7 @@ private fun PostDetailSheetHeader(
         modifier = Modifier
             .fillMaxWidth()
             .haloBlur(hazeState, HaloBlurs.floatingHeader(MaterialTheme.colorScheme.background))
-            .pointerInput(Unit) {
-                detectTapGestures { /* 터치 이벤트 소비 */ }
-            }
+            .blockTouches()
     ) {
         Row(
             modifier = Modifier
@@ -310,11 +292,11 @@ private fun PostDetailSheetHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Avatar(
-                model = post.author.avatarThumbUrl ?: post.author.avatarUrl,
+                model = post.author.smallAvatarUrl,
                 size = 28.dp,
                 contentDescription = "프로필",
                 modifier = Modifier.clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = null,
                     indication = null,
                     enabled = !post.author.isDeleted,
                     onClick = { onIntent(PostDetailIntent.NavigateToUserProfile(post.author.id)) }
@@ -322,7 +304,7 @@ private fun PostDetailSheetHeader(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = post.author.displayName ?: post.author.username,
+                text = post.author.name,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -347,9 +329,6 @@ private fun PostDetailSheetHeader(
                 onClick = { onIntent(PostDetailIntent.ShowPostOptions) }
             )
         }
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-        )
+        HaloDivider()
     }
 }

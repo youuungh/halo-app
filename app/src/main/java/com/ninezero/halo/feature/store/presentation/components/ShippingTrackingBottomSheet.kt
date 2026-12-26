@@ -3,7 +3,6 @@ package com.ninezero.halo.feature.store.presentation.components
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -24,13 +23,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -43,17 +40,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
-import com.ninezero.halo.R
 import com.ninezero.halo.core.deeplink.copyTextToClipboard
 import com.ninezero.halo.core.ui.components.bottomsheet.SheetHeader
 import com.ninezero.halo.core.ui.components.bottomsheet.blockSheetFling
+import com.ninezero.halo.core.ui.components.button.CopyIcon
+import com.ninezero.halo.core.ui.components.button.rememberCopiedState
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
 import com.ninezero.halo.core.ui.components.modifiers.shimmer
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.feature.store.domain.model.Order
@@ -84,7 +82,6 @@ private val trackingLocalFormatter: DateTimeFormatter = DateTimeFormatterBuilder
 
 private val trackingDisplayFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MM.dd HH:mm")
 
-/** 배송 조회 시트 */
 @Composable
 fun ShippingTrackingBottomSheet(
     group: OrderCreatorGroup?,
@@ -93,11 +90,11 @@ fun ShippingTrackingBottomSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberBottomSheetState(SheetValue.Hidden)  // 반만 열고 끌어올리면 전체
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val statusBarPx = WindowInsets.statusBars.getTop(density)
-    // 상단이 이 거리 안이면 모프 시작, 0px에서 완성
+    // 이 거리 안으로 올라오면 전체 화면 모양으로 바뀜
     val morphRangePx = statusBarPx + with(density) { 56.dp.toPx() }
     val morphProgress by remember(morphRangePx) {
         derivedStateOf {
@@ -110,7 +107,7 @@ fun ShippingTrackingBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
-        // 도킹에 가까울수록 코너를 폄
+        // 위로 올라갈수록 모서리가 각짐
         shape = RoundedCornerShape(
             topStart = lerp(28.dp, 0.dp, morphProgress),
             topEnd = lerp(28.dp, 0.dp, morphProgress)
@@ -119,11 +116,9 @@ fun ShippingTrackingBottomSheet(
         contentWindowInsets = { WindowInsets(0) },
         modifier = modifier
     ) {
-        // 펼친 상태는 뒤로가기 시 바로 접음
-        BackHandler(
-            enabled = sheetState.currentValue == SheetValue.Expanded && sheetState.hasPartiallyExpandedState
-        ) {
-            scope.launch { sheetState.partialExpand() }
+        // 반으로 접히지 않고 바로 닫히게
+        BackHandler(enabled = sheetState.currentValue == SheetValue.Expanded) {
+            scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
         }
 
         ShippingTrackingContent(
@@ -144,7 +139,6 @@ private fun ShippingTrackingContent(
     morphProgress: Float = 0f,
     onDismiss: () -> Unit = {}
 ) {
-    val surfaceColor = MaterialTheme.colorScheme.surface
     val hazeState = remember { HazeState() }
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(0.dp) }
@@ -153,31 +147,31 @@ private fun ShippingTrackingContent(
     val resolvedCarrier = shippingStatus?.courierName ?: shippingStatus?.carrier ?: group?.carrier
     val resolvedTrackingNumber = shippingStatus?.trackingNumber ?: group?.trackingNumber
     val statusText = shippingStatus?.deliveryStatusText
-    // 최신순, 못 읽는 시각은 뒤로
+    // 최신순, 시각을 읽을 수 없으면 맨 뒤로
     val progresses = shippingStatus?.progresses
         ?.sortedByDescending { it.dateTime?.toTrackingDateTime() }
         .orEmpty()
-    // 운송장이 있어야 조회 결과(상태·내역)가 더해짐
+    // 운송장이 있을 때만 배송 내역 조회
     val isTracePending = isLoading && resolvedCarrier != null && resolvedTrackingNumber != null
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
-                .fillMaxSize()  // 위로 끌면 최상단까지 확장
+                .fillMaxSize()
                 .hazeSource(hazeState)
                 .blockSheetFling()
                 .verticalScroll(rememberScrollState(), overscrollEffect = null)
         ) {
             Spacer(modifier = Modifier.height(headerHeight + 16.dp))
 
-            // 지금 상태 크게, 아래에 마지막 위치·시각
+            // 현재 배송 상태와 마지막 위치
             val currentStatus = shippingStatus?.shippingStatus ?: group?.shippingStatus ?: ShippingStatus.PREPARING
             val latest = progresses.firstOrNull()
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                 Text(
                     text = statusText?.takeIf { it.isNotBlank() }
                         ?: SHIPPING_STEPS.firstOrNull { it.first == currentStatus }?.second
-                        ?: "준비중",
+                        ?: "준비 중",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -218,10 +212,7 @@ private fun ShippingTrackingContent(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
+            HaloDivider()
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -280,6 +271,7 @@ private fun TrackingNumberRow(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    var isCopied by rememberCopiedState()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -309,22 +301,24 @@ private fun TrackingNumberRow(
                 .bounceClick()
                 .size(40.dp)
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = null,
                     indication = null
-                ) { context.copyTextToClipboard(trackingNumber, "송장번호를 복사했습니다") },
+                ) {
+                    context.copyTextToClipboard(trackingNumber, "운송장번호를 복사했습니다")
+                    isCopied = true
+                },
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_copy),
-                contentDescription = "송장번호 복사",
-                modifier = Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            CopyIcon(
+                isCopied = isCopied,
+                contentDescription = "운송장번호 복사",
+                modifier = Modifier.size(16.dp)
             )
         }
     }
 }
 
-/** 내역 한 줄, 최신 점만 파랑 */
+/** 배송 내역 한 줄, 최신 항목만 파란 점 */
 @Composable
 private fun TrackingProgressItem(
     progress: ShippingProgress,
@@ -396,7 +390,6 @@ private fun TrackingProgressItem(
 
 @Composable
 private fun TrackingProgressItemSkeleton() {
-    // 타임라인과 같은 짜임
     Row(modifier = Modifier.padding(bottom = 16.dp)) {
         Box(
             modifier = Modifier
@@ -484,7 +477,7 @@ private fun ShippingTrackingContentPreview() {
                 shippingStatus = ShippingStatus.IN_TRANSIT,
                 trackingNumber = "1234567890", carrier = "CJ대한통운",
                 courierName = "CJ대한통운",
-                deliveryStatusText = "배송중",
+                deliveryStatusText = "배송 중",
                 lastProgressAt = "2026-02-26 10:30:00",
                 queriedAt = "2026-02-26T01:35:00.000Z",
                 progresses = listOf(
@@ -497,7 +490,7 @@ private fun ShippingTrackingContentPreview() {
                     ShippingProgress(
                         dateTime = "2026-02-26 08:40:00",
                         location = "서울 강남지점",
-                        status = "배송중",
+                        status = "배송 중",
                         description = "배송 지점으로 이동 중입니다."
                     )
                 )

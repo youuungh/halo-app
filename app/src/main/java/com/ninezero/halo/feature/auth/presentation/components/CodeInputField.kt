@@ -55,7 +55,7 @@ fun CodeInputField(
             keyboardType = KeyboardType.Ascii
         ),
         interactionSource = interactionSource,
-        // 실제 텍스트·커서는 숨기고 칸 UI로만 표시
+        // 글자는 숨기고 아래 칸에 표시
         textStyle = TextStyle(color = Color.Transparent),
         cursorBrush = SolidColor(Color.Transparent),
         decorationBox = { innerTextField ->
@@ -88,7 +88,7 @@ fun CodeInputField(
                     }
                 }
 
-                // 입력 필드는 보이지 않게 전체를 덮음
+                // 투명한 입력칸이 전체를 덮음
                 Box(modifier = Modifier
                     .matchParentSize()
                     .alpha(0f)) {

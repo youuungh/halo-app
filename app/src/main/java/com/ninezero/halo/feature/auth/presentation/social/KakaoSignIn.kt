@@ -24,7 +24,7 @@ suspend fun requestKakaoAccessToken(context: Context): KakaoTokenResult {
             try {
                 client.loginWithKakaoTalkSuspend(context)
             } catch (e: Throwable) {
-                // 사용자가 카카오톡 로그인 화면에서 취소한 경우 폴백하지 않음
+                // 사용자가 직접 취소하면 계정 로그인으로 넘어가지 않음
                 if (e.isKakaoCancel()) return KakaoTokenResult.Cancelled
                 client.loginWithKakaoAccountSuspend(context)
             }

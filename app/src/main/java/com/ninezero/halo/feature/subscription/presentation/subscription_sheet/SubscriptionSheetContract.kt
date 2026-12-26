@@ -9,7 +9,7 @@ data class SubscriptionSheetState(
     val creatorId: Int? = null,
     val creatorName: String = "",
     val creatorAvatarUrl: String? = null,
-    val creatorRole: String? = null,  // 인증 뱃지용
+    val creatorRole: String? = null,
     val plans: List<SubscriptionPlan> = emptyList(),
     val currentPlanId: Int? = null,
     val currentTier: UserTierInfo? = null,  // 비활성 현재 플랜은 목록에 없어 따로 받음
@@ -19,7 +19,7 @@ data class SubscriptionSheetState(
     // 결제 확인 단계
     val confirmingPlanId: Int? = null,
     val confirmCard: BillingCard? = null,
-    val upgradeDiff: Long? = null,  // 업그레이드면 차액, null이면 일반
+    val upgradeDiff: Long? = null,  // 업그레이드 차액, 업그레이드가 아니면 null
     // 빌링 카드 등록
     val pendingPlanId: Int? = null,
     val showBillingWebView: Boolean = false,

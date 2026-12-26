@@ -1,14 +1,14 @@
 package com.ninezero.halo.feature.store.presentation.create_product.components
 
 import android.os.SystemClock
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,35 +29,36 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import com.ninezero.halo.R
-import com.ninezero.halo.core.ui.components.modifiers.HaloBlurStyle
-import com.ninezero.halo.core.ui.components.modifiers.cardBorder
-import com.ninezero.halo.core.ui.components.modifiers.haloBlur
+import com.ninezero.halo.core.ui.components.glass.GlassPress
+import com.ninezero.halo.core.ui.components.glass.meltInGlow
+import com.ninezero.halo.core.ui.components.glass.pressGlass
+import com.ninezero.halo.core.ui.components.popup.HaloPopupMenu
+import com.ninezero.halo.core.ui.components.popup.HaloPopupMenuItem
+import com.ninezero.halo.core.ui.components.popup.rememberHaloPopupMenuClose
+import com.ninezero.halo.core.ui.theme.LocalIsDarkTheme
 import com.ninezero.halo.feature.store.domain.model.RichTextAlignment
 import com.ninezero.halo.feature.store.domain.model.RichTextBlockStyle
 import com.ninezero.halo.feature.store.presentation.components.richTextColorOrNull
 import com.ninezero.halo.feature.store.presentation.create_product.CharFormat
 import com.ninezero.halo.feature.store.presentation.create_product.EditorBlock
-import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 
-private val RichTextBarHeight = 32.dp  // 하단 바 버튼과 같아 펼쳐도 바 높이가 안 변함
+private val RichTextBarHeight = 36.dp  // 하단 바 버튼과 같은 높이
 private val RichTextColors = listOf("#111111", "#D14343", "#1D4ED8", "#15803D", "#C2410C", "#7C3AED")
 
-/** 서식 버튼 오른쪽 알약, 토글과 위 메뉴 */
+/** 서식 버튼 옆으로 펼쳐지는 서식 메뉴 */
 @Composable
 fun RichTextActionBar(
     block: EditorBlock,
@@ -66,6 +66,7 @@ fun RichTextActionBar(
     typingFormat: CharFormat?,
     hazeState: HazeState,
     backgroundColor: Color,
+    progress: () -> Float,
     onToggleBold: (TextRange) -> Unit,
     onToggleItalic: (TextRange) -> Unit,
     onToggleUnderline: (TextRange) -> Unit,
@@ -75,18 +76,13 @@ fun RichTextActionBar(
     onUpdateTextAlignment: (RichTextAlignment) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val hasSelection = selection.start != selection.end
     val activeFormat = activeInlineFormat(block, selection, typingFormat)
     val selectedColor = activeFormat.textColor
-    val allBold = if (hasSelection) isFormatEnabled(block, selection) { it.bold } else activeFormat.bold
-    val allItalic = if (hasSelection) isFormatEnabled(block, selection) { it.italic } else activeFormat.italic
-    val allUnderline = if (hasSelection) isFormatEnabled(block, selection) { it.underline } else activeFormat.underline
-    val allStrikethrough = if (hasSelection) isFormatEnabled(block, selection) { it.strikethrough } else activeFormat.strikethrough
     var openMenu by remember(block.id) { mutableStateOf<RichTextMenu?>(null) }
-    // 방금 닫힌 메뉴의 버튼이면 다시 열지 않음
+    // 메뉴를 닫은 버튼 탭이 다시 열지 않게
     var lastDismissed by remember { mutableStateOf<Pair<RichTextMenu, Long>?>(null) }
     val toggleMenu: (RichTextMenu) -> Unit = { menu ->
-        val justDismissed = lastDismissed?.let { (m, at) -> m == menu && SystemClock.uptimeMillis() - at < 300 } == true
+        val justDismissed = lastDismissed?.let { [m, at] -> m == menu && SystemClock.uptimeMillis() - at < 300 } == true
         openMenu = if (openMenu == menu || justDismissed) null else menu
         lastDismissed = null
     }
@@ -95,23 +91,22 @@ fun RichTextActionBar(
         openMenu = null
     }
 
+    val press = remember { GlassPress() }
     Row(
         modifier = modifier
+            .layout { measurable, constraints ->
+                val startWidth = constraints.maxHeight.coerceAtMost(constraints.maxWidth / 4)
+                val width = lerp(startWidth, constraints.maxWidth, progress().coerceIn(0f, 1f))
+                val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+                layout(constraints.maxWidth, placeable.height) { placeable.place(0, 0) }
+            }
             .height(RichTextBarHeight)
+            .pressGlass(hazeState, press, backgroundColor)
             .clip(CircleShape)
-            .haloBlur(
-                hazeState,
-                HaloBlurStyle(
-                    backgroundColor = backgroundColor.copy(alpha = 0.84f),
-                    tint = backgroundColor.copy(alpha = 0.88f),
-                    noiseFactor = 0f,
-                    progressive = HazeProgressive.verticalGradient(startIntensity = 0.35f, endIntensity = 0f)
-                )
-            )
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.52f))
-            .cardBorder(CircleShape)
+            // 어느 정도 펼쳐진 뒤 나타남
+            .graphicsLayer { alpha = ((progress() - 0.35f) * 1.7f).coerceIn(0f, 1f) }
             .horizontalScroll(rememberScrollState())
-            // 둥근 끝에 아이콘이 잘리지 않게 양옆 여유
+            // 둥근 끝에 아이콘이 잘리지 않게
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -121,7 +116,7 @@ fun RichTextActionBar(
             Row(
                 modifier = Modifier
                     .clip(MaterialTheme.shapes.small)
-                    .clickable { toggleMenu(RichTextMenu.STYLE) }
+                    .barPress(press) { toggleMenu(RichTextMenu.STYLE) }
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -139,29 +134,34 @@ fun RichTextActionBar(
                 )
             }
             if (openMenu == RichTextMenu.STYLE) {
-                RichTextMenuPopup(onDismiss = dismissMenu) {
+                HaloPopupMenu(hazeState = hazeState, onDismiss = dismissMenu, focusable = false, above = true) {
                     RichTextBlockStyle.entries.forEach { style ->
-                        StyleMenuItem(
-                            style = style,
-                            selected = block.textStyle == style,
-                            onClick = {
-                                onUpdateTextStyle(style)
-                                openMenu = null
-                            }
+                        val selected = block.textStyle == style
+                        HaloPopupMenuItem(
+                            text = style.menuPreviewLabel(),
+                            icon = if (selected) R.drawable.ic_check else null,
+                            onClick = { onUpdateTextStyle(style) },
+                            selected = selected,
+                            textStyle = style.menuPreviewStyle(),
+                            // 인용은 앞에 세로선 표시
+                            leading = if (style == RichTextBlockStyle.QUOTE) {
+                                { QuoteBar() }
+                            } else null
                         )
                     }
                 }
             }
         }
         BarDivider()
-        BarIcon(allBold, R.drawable.ic_format_bold, "굵게") { onToggleBold(selection) }
-        BarIcon(allItalic, R.drawable.ic_format_italic, "기울임") { onToggleItalic(selection) }
-        BarIcon(allUnderline, R.drawable.ic_format_underlined, "밑줄") { onToggleUnderline(selection) }
-        BarIcon(allStrikethrough, R.drawable.ic_strikethrough_s, "취소선") { onToggleStrikethrough(selection) }
+        BarIcon(press, activeFormat.bold, R.drawable.ic_format_bold, "굵게") { onToggleBold(selection) }
+        BarIcon(press, activeFormat.italic, R.drawable.ic_format_italic, "기울임") { onToggleItalic(selection) }
+        BarIcon(press, activeFormat.underline, R.drawable.ic_format_underlined, "밑줄") { onToggleUnderline(selection) }
+        BarIcon(press, activeFormat.strikethrough, R.drawable.ic_strikethrough_s, "취소선") { onToggleStrikethrough(selection) }
         BarDivider()
         // 글자색
         Box {
             BarButton(
+                press = press,
                 selected = openMenu == RichTextMenu.COLOR,
                 onClick = { toggleMenu(RichTextMenu.COLOR) }
             ) { tint ->
@@ -174,21 +174,28 @@ fun RichTextActionBar(
                 )
             }
             if (openMenu == RichTextMenu.COLOR) {
-                RichTextMenuPopup(onDismiss = dismissMenu) {
+                HaloPopupMenu(
+                    hazeState = hazeState,
+                    onDismiss = dismissMenu,
+                    alignment = Alignment.TopEnd,
+                    focusable = false,
+                    above = true
+                ) {
+                    val close = rememberHaloPopupMenuClose()
                     Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.padding(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         (listOf<String?>(null) + RichTextColors).forEach { hex ->
-                            ColorDot(
-                                colorHex = hex,
+                            MenuCell(
                                 selected = selectedColor == hex,
                                 onClick = {
                                     onSetTextColor(hex)
-                                    openMenu = null
+                                    close()
                                 }
-                            )
+                            ) {
+                                ColorDot(hex)
+                            }
                         }
                     }
                 }
@@ -197,6 +204,7 @@ fun RichTextActionBar(
         // 정렬
         Box {
             BarButton(
+                press = press,
                 selected = openMenu == RichTextMenu.ALIGN,
                 onClick = { toggleMenu(RichTextMenu.ALIGN) }
             ) { tint ->
@@ -208,15 +216,34 @@ fun RichTextActionBar(
                 )
             }
             if (openMenu == RichTextMenu.ALIGN) {
-                RichTextMenuPopup(onDismiss = dismissMenu) {
+                HaloPopupMenu(
+                    hazeState = hazeState,
+                    onDismiss = dismissMenu,
+                    alignment = Alignment.TopEnd,
+                    focusable = false,
+                    above = true
+                ) {
+                    val close = rememberHaloPopupMenuClose()
                     Row(
-                        modifier = Modifier.padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        modifier = Modifier.padding(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
                     ) {
                         RichTextAlignment.entries.forEach { alignment ->
-                            BarIcon(block.textAlignment == alignment, alignment.iconRes(), alignment.label()) {
-                                onUpdateTextAlignment(alignment)
-                                openMenu = null
+                            val selected = block.textAlignment == alignment
+                            MenuCell(
+                                selected = selected,
+                                width = 44.dp,
+                                onClick = {
+                                    onUpdateTextAlignment(alignment)
+                                    close()
+                                }
+                            ) {
+                                Icon(
+                                    painter = painterResource(alignment.iconRes()),
+                                    contentDescription = alignment.label(),
+                                    modifier = Modifier.size(20.dp),
+                                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
                             }
                         }
                     }
@@ -260,8 +287,20 @@ private fun BarDivider() {
     )
 }
 
+/** 누른 위치에서 빛나고 누른 버튼만 옅어짐 */
+@Composable
+private fun Modifier.barPress(press: GlassPress, onClick: () -> Unit): Modifier {
+    val source = remember { MutableInteractionSource() }
+    val ownPress = remember { GlassPress() }
+    press.Follow(source)
+    ownPress.Follow(source)
+    return clickable(interactionSource = source, indication = null, onClick = onClick)
+        .meltInGlow(ownPress, LocalIsDarkTheme.current)
+}
+
 @Composable
 private fun BarButton(
+    press: GlassPress,
     selected: Boolean,
     onClick: () -> Unit,
     content: @Composable (Color) -> Unit
@@ -270,9 +309,9 @@ private fun BarButton(
     Box(
         modifier = Modifier
             .size(28.dp)
-            .clip(MaterialTheme.shapes.small)
-            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
-            .clickable(onClick = onClick),
+            .clip(CircleShape)
+            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else Color.Transparent)
+            .barPress(press, onClick),
         contentAlignment = Alignment.Center
     ) {
         content(tint)
@@ -280,8 +319,8 @@ private fun BarButton(
 }
 
 @Composable
-private fun BarIcon(selected: Boolean, iconRes: Int, description: String, onClick: () -> Unit) {
-    BarButton(selected = selected, onClick = onClick) { tint ->
+private fun BarIcon(press: GlassPress, selected: Boolean, iconRes: Int, description: String, onClick: () -> Unit) {
+    BarButton(press = press, selected = selected, onClick = onClick) { tint ->
         Icon(
             painter = painterResource(iconRes),
             contentDescription = description,
@@ -291,105 +330,71 @@ private fun BarIcon(selected: Boolean, iconRes: Int, description: String, onClic
     }
 }
 
-/** 버튼 위 작은 메뉴, 포커스를 가져가지 않음 */
+/** 문단 스타일 미리보기 */
+private fun RichTextBlockStyle.menuPreviewLabel(): String = when (this) {
+    RichTextBlockStyle.BULLET -> "•  ${menuLabel()}"
+    RichTextBlockStyle.NUMBERED -> "1.  ${menuLabel()}"
+    else -> menuLabel()
+}
+
 @Composable
-private fun RichTextMenuPopup(
-    onDismiss: () -> Unit,
-    content: @Composable () -> Unit
-) {
-    val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
-    val edge = with(LocalDensity.current) { 16.dp.roundToPx() }  // 화면 양옆 여백
-    val positionProvider = remember(gap, edge) {
-        object : PopupPositionProvider {
-            override fun calculatePosition(
-                anchorBounds: IntRect,
-                windowSize: IntSize,
-                layoutDirection: LayoutDirection,
-                popupContentSize: IntSize
-            ): IntOffset {
-                val x = anchorBounds.left.coerceIn(edge, (windowSize.width - popupContentSize.width - edge).coerceAtLeast(edge))
-                val y = (anchorBounds.top - popupContentSize.height - gap).coerceAtLeast(0)
-                return IntOffset(x, y)
-            }
-        }
-    }
-    Popup(
-        popupPositionProvider = positionProvider,
-        onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = false)
-    ) {
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-            shadowElevation = 6.dp
-        ) {
-            Column(modifier = Modifier.padding(4.dp)) { content() }
-        }
+private fun RichTextBlockStyle.menuPreviewStyle(): TextStyle {
+    val base = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp)
+    return when (this) {
+        RichTextBlockStyle.HEADING1 -> base.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        RichTextBlockStyle.HEADING2 -> base.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        else -> base
     }
 }
 
 @Composable
-private fun StyleMenuItem(
-    style: RichTextBlockStyle,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val textStyle = when (style) {
-        RichTextBlockStyle.HEADING1 -> MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-        RichTextBlockStyle.HEADING2 -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-        else -> MaterialTheme.typography.bodyMedium
-    }
-    Row(
-        modifier = Modifier
-            .width(140.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = style.menuLabel(),
-            style = textStyle,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-        if (selected) {
-            Icon(
-                painter = painterResource(R.drawable.ic_check),
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.primary
-            )
-        }
-    }
-}
-
-@Composable
-private fun ColorDot(colorHex: String?, selected: Boolean, onClick: () -> Unit) {
+private fun QuoteBar() {
     Box(
         modifier = Modifier
-            .size(30.dp)
+            .size(width = 2.dp, height = 16.dp)
+            .background(MaterialTheme.colorScheme.onSurfaceVariant, RoundedCornerShape(1.dp))
+    )
+}
+
+/** 색·정렬 메뉴 항목 */
+@Composable
+private fun MenuCell(selected: Boolean, onClick: () -> Unit, width: Dp = 34.dp, content: @Composable () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val chip = MaterialTheme.colorScheme.onSurface.copy(alpha = if (LocalIsDarkTheme.current) 0.16f else 0.08f)
+    Box(
+        modifier = Modifier
+            .size(width, 34.dp)
             .clip(CircleShape)
-            .border(if (selected) 2.dp else 0.dp, if (selected) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape)
-            .clickable(onClick = onClick),
+            .background(if (selected) chip else Color.Transparent)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .graphicsLayer { alpha = if (pressed) 0.65f else 1f },
         contentAlignment = Alignment.Center
     ) {
-        if (colorHex == null) {
-            Text(
-                text = "기본",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(richTextColorOrNull(colorHex) ?: MaterialTheme.colorScheme.onSurfaceVariant)
-            )
+        content()
+    }
+}
+
+/** 기본 글자색은 테두리 원 안의 A */
+@Composable
+private fun ColorDot(colorHex: String?) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    if (colorHex == null) {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .border(1.5.dp, ink, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(text = "A", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = ink)
         }
+    } else {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(richTextColorOrNull(colorHex) ?: ink)
+        )
     }
 }
 
@@ -428,8 +433,7 @@ private fun activeInlineFormat(
 
 private fun currentInlineFormatAt(block: EditorBlock, cursorPosition: Int): CharFormat {
     if (block.formats.isEmpty()) return CharFormat()
-    // 마지막 글자 뒤 커서는 앞 글자 서식을 물려받음
-    // 그래야 문장 끝에서 이어 타이핑할 때 서식이 풀리지 않음
+    // 글 끝에서는 앞 글자의 서식 사용
     val index = when {
         cursorPosition in block.formats.indices -> cursorPosition
         cursorPosition - 1 in block.formats.indices -> cursorPosition - 1

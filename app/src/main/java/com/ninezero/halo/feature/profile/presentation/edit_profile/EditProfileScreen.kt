@@ -1,6 +1,7 @@
 package com.ninezero.halo.feature.profile.presentation.edit_profile
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -28,9 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -40,15 +38,16 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.button.GlassActionButton
-import com.ninezero.halo.core.ui.components.button.GlassIconButton
+import com.ninezero.halo.core.ui.components.button.PillButtonTone
+import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
 import com.ninezero.halo.core.ui.components.dialog.LoadingDialog
 import com.ninezero.halo.core.ui.components.input.LabeledTextField
+import com.ninezero.halo.core.ui.components.layout.HazeScreenHeader
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
 import com.ninezero.halo.core.ui.components.list.ListErrorState
 import com.ninezero.halo.core.ui.components.loading.CenteredLoadingIndicator
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicatorSize
-import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
-import com.ninezero.halo.core.ui.components.modifiers.haloBlur
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationPadding
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.feature.profile.presentation.edit_profile.components.AvatarSection
@@ -62,10 +61,12 @@ fun EditProfileScreen(
     onNavigateBack: () -> Unit,
     viewModel: EditProfileViewModel = hiltViewModel()
 ) {
-    val state = viewModel.collectAsState().value
+    val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
+
+    BackHandler(enabled = state.hasChanges) { viewModel.onIntent(EditProfileIntent.NavigateBack) }
 
     viewModel.collectSideEffect { sideEffect ->
         when (sideEffect) {
@@ -85,7 +86,6 @@ fun EditProfileScreen(
         onDismiss = { viewModel.onIntent(EditProfileIntent.SnackbarDismissed) }
     )
 
-    // 로딩은 Content 안에서 본문만 덮음
     EditProfileScreenContent(
         state = state,
         onIntent = viewModel::onIntent,
@@ -94,6 +94,18 @@ fun EditProfileScreen(
 
     if (state.isSaving) {
         LoadingDialog()
+    }
+
+    if (state.showExitConfirmDialog) {
+        ConfirmDialog(
+            title = "수정을 취소할까요?",
+            message = "변경한 내용은 저장되지 않습니다",
+            confirmText = "나가기",
+            dismissText = "계속 수정",
+            confirmTone = PillButtonTone.Destructive,
+            onConfirm = { viewModel.onIntent(EditProfileIntent.ConfirmExit) },
+            onDismiss = { viewModel.onIntent(EditProfileIntent.DismissExitConfirm) }
+        )
     }
 }
 
@@ -105,7 +117,6 @@ internal fun EditProfileScreenContent(
 ) {
     val backgroundColor = MaterialTheme.colorScheme.background
     val hazeState = remember { HazeState() }
-    val density = LocalDensity.current
     var headerHeight by rememberSaveableDp()
     val focusManager = LocalFocusManager.current
 
@@ -127,6 +138,7 @@ internal fun EditProfileScreenContent(
                 .fillMaxSize()
                 .hazeSource(hazeState)
                 .verticalScroll(rememberScrollState())
+                .buttonNavigationPadding()
                 .pointerInput(Unit) {
                     detectTapGestures { focusManager.clearFocus() }
                 }
@@ -169,8 +181,6 @@ internal fun EditProfileScreenContent(
                     label = "소개",
                     maxLength = 300,
                     showCounter = true,
-                    isError = state.bioError != null,
-                    errorMessage = state.bioError,
                     singleLine = false,
                     maxLines = 5,
                     minHeight = 120.dp
@@ -181,8 +191,6 @@ internal fun EditProfileScreenContent(
                     onValueChange = { onIntent(EditProfileIntent.LocationChanged(it)) },
                     label = "위치",
                     maxLength = 100,
-                    isError = state.locationError != null,
-                    errorMessage = state.locationError,
                     singleLine = true,
                     leadingIcon = painterResource(id = R.drawable.ic_location)
                 )
@@ -203,7 +211,7 @@ internal fun EditProfileScreenContent(
             Spacer(modifier = Modifier.height(32.dp))
         }
 
-        // 로딩·에러 오버레이
+        // 로딩·오류 오버레이
         if (state.isLoading || state.error != null) {
             Box(
                 modifier = Modifier
@@ -224,41 +232,13 @@ internal fun EditProfileScreenContent(
             }
         }
 
-        // 헤더
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .haloBlur(hazeState, HaloBlurs.fadeDown(backgroundColor))
-                .pointerInput(Unit) {
-                    detectTapGestures { /* 터치 이벤트 소비 */ }
-                }
-                .onGloballyPositioned { coordinates ->
-                    headerHeight = with(density) { coordinates.size.height.toDp() }
-                }
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                GlassIconButton(
-                    onClick = { onIntent(EditProfileIntent.NavigateBack) },
-                    icon = painterResource(id = R.drawable.ic_chevron_left),
-                    contentDescription = "뒤로가기",
-                    hazeState = hazeState,
-                    backgroundColor = backgroundColor,
-                    modifier = Modifier.align(Alignment.CenterStart)
-                )
-
-                Text(
-                    text = "프로필 수정",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-
+        HazeScreenHeader(
+            title = "프로필 수정",
+            hazeState = hazeState,
+            backgroundColor = backgroundColor,
+            onNavigateBack = { onIntent(EditProfileIntent.NavigateBack) },
+            onHeightMeasured = { headerHeight = it },
+            actions = {
                 val isSaveEnabled = state.hasChanges && !state.isSaving
                 GlassActionButton(
                     onClick = {
@@ -276,10 +256,11 @@ internal fun EditProfileScreenContent(
                     )
                 }
             }
-        }
+        )
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }

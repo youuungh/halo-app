@@ -1,10 +1,15 @@
 package com.ninezero.halo.feature.profile.presentation.follow_list.components
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,17 +42,22 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
+import com.ninezero.halo.core.ui.components.modifiers.ShrinkSwap
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
+import com.ninezero.halo.core.ui.components.selector.CapsuleTabDefaults
+import com.ninezero.halo.core.ui.components.selector.capsuleTabSurface
 import dev.chrisbanes.haze.HazeState
 
 private val ControlSize = 40.dp
 
-/** 탭 캡슐, 누르면 검색창으로 바뀜 */
+/** 탭 캡슐, 돋보기를 누르면 검색창으로 바뀜 */
 @Composable
 fun FollowTabSearchRow(
     isSearchMode: Boolean,
@@ -59,9 +69,13 @@ fun FollowTabSearchRow(
     focusRequester: FocusRequester,
     hazeState: HazeState,
     hazeBackgroundColor: Color,
+    tabCount: Int,
+    tabFraction: () -> Float,
     modifier: Modifier = Modifier,
     tabs: @Composable () -> Unit
 ) {
+    val chipAlpha by animateFloatAsState(if (isSearchMode) 0f else 1f, tween(200), label = "follow_tab_chip")
+    val fieldSlidePx = with(LocalDensity.current) { 10.dp.roundToPx() }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -73,12 +87,22 @@ fun FollowTabSearchRow(
             modifier = Modifier
                 .weight(1f)
                 .height(ControlSize)
-                .clip(CircleShape)
-                .haloBlur(hazeState, HaloBlurs.glassField(hazeBackgroundColor))
+                .capsuleTabSurface(hazeState, hazeBackgroundColor, tabCount, tabFraction, chipAlpha = { chipAlpha })
         ) {
             AnimatedContent(
                 targetState = isSearchMode,
-                transitionSpec = { fadeIn(tween(200, delayMillis = 80)) togetherWith fadeOut(tween(120)) },
+                // 탭은 작아지며 사라지고 검색창은 옆에서 나타남
+                transitionSpec = {
+                    if (targetState) {
+                        (fadeIn(tween(250, delayMillis = 60)) +
+                            slideInHorizontally(tween(250, delayMillis = 60, easing = LinearOutSlowInEasing)) { fieldSlidePx }) togetherWith
+                            (fadeOut(tween(120)) + scaleOut(tween(300, easing = LinearOutSlowInEasing), targetScale = 0.95f))
+                    } else {
+                        (fadeIn(tween(240, delayMillis = 60)) +
+                            scaleIn(tween(300, easing = LinearOutSlowInEasing), initialScale = 0.95f)) togetherWith
+                            (fadeOut(tween(120)) + slideOutHorizontally(tween(250, easing = LinearOutSlowInEasing)) { fieldSlidePx })
+                    }
+                },
                 label = "follow_tab_search"
             ) { searching ->
                 if (searching) {
@@ -99,14 +123,14 @@ fun FollowTabSearchRow(
             modifier = Modifier
                 .size(ControlSize)
                 .clip(CircleShape)
-                .haloBlur(hazeState, HaloBlurs.glassField(hazeBackgroundColor))
-                .clickable(onClick = onToggleSearch),
+                .haloBlur(hazeState, HaloBlurs.field(hazeBackgroundColor))
+                .clickable(role = Role.Button, onClick = onToggleSearch),
             contentAlignment = Alignment.Center
         ) {
-            Crossfade(targetState = isSearchMode, label = "follow_search_icon") { searching ->
+            ShrinkSwap(if (isSearchMode) R.drawable.ic_close else R.drawable.ic_search) {
                 Icon(
-                    painter = painterResource(if (searching) R.drawable.ic_close else R.drawable.ic_search),
-                    contentDescription = if (searching) "검색 닫기" else "검색",
+                    painter = painterResource(it),
+                    contentDescription = if (isSearchMode) "검색 닫기" else "검색",
                     modifier = Modifier.size(20.dp),
                     tint = MaterialTheme.colorScheme.onSurface
                 )
@@ -114,7 +138,7 @@ fun FollowTabSearchRow(
         }
     }
 
-    // 열 때만 포커스, 돌아왔을 땐 키보드 안 띄움
+    // 화면에 돌아왔을 때는 키보드를 띄우지 않음
     var wasSearchMode by rememberSaveable { mutableStateOf(isSearchMode) }
     LaunchedEffect(isSearchMode) {
         if (isSearchMode && !wasSearchMode) focusRequester.requestFocus()
@@ -140,7 +164,7 @@ private fun SearchField(
             painter = painterResource(R.drawable.ic_search),
             contentDescription = null,
             modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = CapsuleTabDefaults.UNSELECTED_TEXT_ALPHA)
         )
 
         Spacer(modifier = Modifier.width(8.dp))
@@ -153,7 +177,7 @@ private fun SearchField(
                 Text(
                     text = placeholder,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = CapsuleTabDefaults.UNSELECTED_TEXT_ALPHA),
                     maxLines = 1
                 )
             }

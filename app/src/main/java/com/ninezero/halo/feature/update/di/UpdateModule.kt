@@ -30,7 +30,7 @@ abstract class UpdateModule {
     ): AppUpdateRepository
 
     companion object {
-        // 앱 서버 토큰이 GitHub으로 안 가게 따로 둠
+        // 앱 서버 토큰이 GitHub으로 전송되지 않게 분리
         @Provides
         @Singleton
         @GitHubRelease

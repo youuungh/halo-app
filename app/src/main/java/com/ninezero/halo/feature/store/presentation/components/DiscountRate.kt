@@ -3,7 +3,7 @@ package com.ninezero.halo.feature.store.presentation.components
 import java.math.BigDecimal
 import java.math.RoundingMode
 
-/** 기준가 대비 할인율, 서버와 같은 HALF_UP */
+/** 할인율(%), 서버와 같은 반올림 */
 fun discountRatePercent(originalPrice: String, price: String): Int? {
     val original = originalPrice.toBigDecimalOrNull() ?: return null
     val sale = price.toBigDecimalOrNull() ?: return null

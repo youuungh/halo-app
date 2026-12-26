@@ -30,9 +30,9 @@ internal fun previewBlockedProfilesDialogState(): BlockedProfilesState {
 }
 
 private val previewBlockedUsers = listOf(
-    previewUserSummary(id = 1, username = "blocked_user1", displayName = "차단된 유저 1"),
+    previewUserSummary(id = 1, username = "blocked_user1", displayName = "차단된 사용자 1"),
     previewUserSummary(id = 2, username = "spam_account", displayName = "스팸 계정"),
-    previewUserSummary(id = 3, username = "unwanted_user", displayName = "원치 않는 유저"),
+    previewUserSummary(id = 3, username = "unwanted_user", displayName = "원치 않는 사용자"),
     previewUserSummary(id = 4, username = "another_blocked", displayName = null),
     previewUserSummary(id = 5, username = "blocked_creator", displayName = "차단된 크리에이터", role = "CREATOR")
 )

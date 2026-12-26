@@ -24,6 +24,7 @@ object ChatRoomCacheMapper {
             lastMessageTimestamp = lastMessage?.timestamp,
             unreadCount = unreadCount,
             isArchived = isArchived,
+            isMuted = isMuted,
             isBlockedByMe = isBlockedByMe,
             isBlockedByOther = isBlockedByOther,
             createdAt = createdAt
@@ -53,6 +54,7 @@ object ChatRoomCacheMapper {
             } else null,
             unreadCount = unreadCount,
             isArchived = isArchived,
+            isMuted = isMuted,
             isBlockedByMe = isBlockedByMe,
             isBlockedByOther = isBlockedByOther,
             createdAt = createdAt

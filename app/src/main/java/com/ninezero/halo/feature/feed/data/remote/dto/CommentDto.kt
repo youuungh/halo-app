@@ -4,6 +4,7 @@ import com.ninezero.halo.core.network.PagedDto
 import com.ninezero.halo.core.network.dto.UserSummaryDto
 import com.ninezero.halo.core.util.parseTimestamp
 import com.ninezero.halo.feature.feed.domain.model.Comment
+import com.ninezero.halo.feature.feed.domain.model.Mention
 import com.ninezero.halo.feature.feed.domain.model.UserPreview
 import kotlinx.serialization.Serializable
 
@@ -35,6 +36,8 @@ data class CommentDto(
 
     val content: String,
 
+    val mentions: List<MentionDto> = emptyList(),
+
     val mediaItems: List<MediaItemDto> = emptyList(),
 
     val parentCommentId: Int? = null,
@@ -64,7 +67,14 @@ data class CommentDto(
     val updatedAt: String
 )
 
-/** 답글 미리보기 유저 */
+@Serializable
+data class MentionDto(
+    val userId: Int,
+
+    val username: String
+)
+
+/** 답글 미리보기 사용자 */
 @Serializable
 data class UserPreviewDto(
     val id: Int,
@@ -82,6 +92,7 @@ fun CommentDto.toDomain(): Comment {
         postId = postId,
         author = author.toAuthor(),
         content = content,
+        mentions = mentions.map { it.toDomain() },
         mediaAttachments = mappedMediaAttachments,
         parentCommentId = parentCommentId,
         replyCount = replyCount,
@@ -96,6 +107,11 @@ fun CommentDto.toDomain(): Comment {
         createdAt = createdAt.parseTimestamp(),
     )
 }
+
+fun MentionDto.toDomain() = Mention(
+    userId = userId,
+    username = username
+)
 
 fun UserPreviewDto.toDomain() = UserPreview(
     id = id,

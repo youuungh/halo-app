@@ -14,7 +14,6 @@ data class UserDto(
 
     val role: String = "USER",
 
-
     val createdAt: String,
 
     val hasPassword: Boolean = true,  // false면 간편로그인 전용
@@ -25,6 +24,7 @@ data class UserDto(
 fun UserDto.toDomain(): User {
     return User(
         id = id,
+        email = email,
         username = username,
         createdAt = createdAt.parseTimestamp(),
         hasPassword = hasPassword,

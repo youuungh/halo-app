@@ -30,7 +30,6 @@ import com.ninezero.halo.core.ui.components.modifiers.shimmer
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 
-/** 섹션 헤더 */
 @Composable
 fun SectionHeader(
     title: String,
@@ -76,7 +75,6 @@ fun SectionHeader(
     }
 }
 
-/** 프로필 탭 섹션 헤더 */
 @Composable
 fun ProfileSectionHeader(
     title: String,
@@ -90,7 +88,7 @@ fun ProfileSectionHeader(
         onViewAllClick = onViewAllClick,
         contentPadding = PaddingValues(
             start = 16.dp,
-            top = if (groupStart) 24.dp else 18.dp,  // 첫 섹션은 더 띄움
+            top = if (groupStart) 24.dp else 18.dp,  // 첫 섹션은 간격을 더 둠
             end = 16.dp,
             bottom = 6.dp
         ),
@@ -98,7 +96,6 @@ fun ProfileSectionHeader(
     )
 }
 
-/** 섹션 헤더 스켈레톤 */
 @Composable
 fun SectionHeaderSkeleton(
     modifier: Modifier = Modifier

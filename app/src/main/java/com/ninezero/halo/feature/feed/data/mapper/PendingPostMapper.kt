@@ -1,30 +1,17 @@
 package com.ninezero.halo.feature.feed.data.mapper
 
 import com.ninezero.halo.core.database.entity.PendingPostEntity
+import com.ninezero.halo.core.util.toJsonListOrNull
 import com.ninezero.halo.feature.feed.domain.model.Author
 import com.ninezero.halo.feature.feed.domain.model.MediaItem
 import com.ninezero.halo.feature.feed.domain.model.MediaType
 import com.ninezero.halo.feature.feed.domain.model.Post
 import com.ninezero.halo.feature.feed.domain.model.PostContextType
-import kotlinx.serialization.json.Json
 
 fun PendingPostEntity.toPost(): Post {
-    val mediaUriList: List<String> = mediaUris?.let {
-        try {
-            Json.decodeFromString<List<String>>(it)
-        } catch (e: Exception) {
-            emptyList()
-        }
-    } ?: emptyList()
+    val mediaUriList: List<String> = mediaUris.toJsonListOrNull() ?: emptyList()
 
-    // 원본 크기 파싱
-    val dimensionList: List<List<Int?>> = mediaDimensions?.let {
-        try {
-            Json.decodeFromString<List<List<Int?>>>(it)
-        } catch (e: Exception) {
-            emptyList()
-        }
-    } ?: emptyList()
+    val dimensionList: List<List<Int?>> = mediaDimensions.toJsonListOrNull() ?: emptyList()
 
     val mediaAttachments = mediaUriList.mapIndexed { index, uri ->
         MediaItem(

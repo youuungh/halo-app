@@ -34,9 +34,6 @@ fun resolveNotificationDestination(
     notificationType: String? = null
 ): NotificationDestination? {
     // 댓글 단위 이동이라 targetType보다 먼저
-    // REPLY: 부모 CommentDetail에서 답글 이동
-    // COMMENT: PostDetail 댓글 영역
-    // MENTION·LIKE_COMMENT: 댓글 상세 앵커
     parseCommentAnchor(deepLink)?.let { commentId ->
         parseReplyAnchor(deepLink)?.let { replyId ->
             return NotificationDestination.Comment(commentId, highlightReplyId = replyId)
@@ -76,7 +73,7 @@ private fun resolveNotificationDeepLink(deepLink: String?): NotificationDestinat
 
     parsePostId(link)?.let { return NotificationDestination.Post(it) }
     parseId(link, "/users/(\\d+)")?.let { return NotificationDestination.User(it) }
-    // 판매자 주문 링크는 판매관리로, /orders/보다 먼저
+    // 판매자 주문, /orders/보다 먼저 확인
     parseId(link, "/creator/orders/(\\d+)")?.let { return NotificationDestination.SalesManage }
     parseId(link, "/orders/(\\d+)")?.let { return NotificationDestination.Order(it) }
     parseId(link, "/chats/(\\d+)")?.let { return NotificationDestination.ChatRoom(it) }

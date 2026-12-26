@@ -15,11 +15,16 @@ import com.ninezero.halo.feature.notification.domain.repository.NotificationRepo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class NotificationRepositoryImpl @Inject constructor(
     private val api: NotificationApi,
-    @param:ApplicationScope private val commitScope: CoroutineScope  // 스낵바 소멸 시 커밋이라 화면을 나가도 끝까지 진행
+    @param:ApplicationScope private val commitScope: CoroutineScope  // 화면을 나가도 삭제가 끝까지 진행되도록 앱 scope 사용
 ) : NotificationRepository {
+
+    @Volatile
+    private var cachedPreference: NotificationPreference? = null
 
     override suspend fun getNotifications(cursor: String?, limit: Int): Result<NotificationListResult> {
         return safeApiCall {
@@ -68,8 +73,11 @@ class NotificationRepositoryImpl @Inject constructor(
                 chatEnabled = dto.chatEnabled,
                 systemEnabled = dto.systemEnabled
             )
-        }
+        }.onSuccess { cachedPreference = it }
     }
+
+    override suspend fun isChatEnabled(): Boolean =
+        (cachedPreference ?: getPreferences().getOrNull())?.chatEnabled != false
 
     override suspend fun updatePreferences(request: UpdateNotificationPreference): Result<NotificationPreference> {
         return safeApiCall {
@@ -90,6 +98,6 @@ class NotificationRepositoryImpl @Inject constructor(
                 chatEnabled = dto.chatEnabled,
                 systemEnabled = dto.systemEnabled
             )
-        }
+        }.onSuccess { cachedPreference = it }
     }
 }

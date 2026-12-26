@@ -51,22 +51,22 @@ class NotificationSettingsViewModel @Inject constructor(
     private fun toggleAll(enabled: Boolean) = intent {
         if (state.isLoading) return@intent
 
-        val previousState = state
+        val previous = state
 
         if (enabled) {
-            val shouldRestoreSavedState = previousState.savedSocialEnabled ||
-                    previousState.savedCreatorActivityEnabled ||
-                    previousState.savedCommerceEnabled ||
-                    previousState.savedChatEnabled ||
-                    previousState.savedSystemEnabled
+            val shouldRestoreSavedState = previous.savedSocialEnabled ||
+                    previous.savedCreatorActivityEnabled ||
+                    previous.savedCommerceEnabled ||
+                    previous.savedChatEnabled ||
+                    previous.savedSystemEnabled
 
-            val restored = previousState.copy(
+            val restored = previous.copy(
                 mainEnabled = true,
-                socialEnabled = if (shouldRestoreSavedState) previousState.savedSocialEnabled else true,
-                creatorActivityEnabled = if (shouldRestoreSavedState) previousState.savedCreatorActivityEnabled else true,
-                commerceEnabled = if (shouldRestoreSavedState) previousState.savedCommerceEnabled else true,
-                chatEnabled = if (shouldRestoreSavedState) previousState.savedChatEnabled else true,
-                systemEnabled = if (shouldRestoreSavedState) previousState.savedSystemEnabled else true
+                socialEnabled = if (shouldRestoreSavedState) previous.savedSocialEnabled else true,
+                creatorActivityEnabled = if (shouldRestoreSavedState) previous.savedCreatorActivityEnabled else true,
+                commerceEnabled = if (shouldRestoreSavedState) previous.savedCommerceEnabled else true,
+                chatEnabled = if (shouldRestoreSavedState) previous.savedChatEnabled else true,
+                systemEnabled = if (shouldRestoreSavedState) previous.savedSystemEnabled else true
             )
             reduce { restored }
 
@@ -79,16 +79,16 @@ class NotificationSettingsViewModel @Inject constructor(
                     systemEnabled = restored.systemEnabled
                 )
             ).onFailure {
-                reduce { state.rolledBack(sent = restored, previous = previousState) }
+                reduce { state.rolledBack(sent = restored, previous = previous) }
             }
         } else {
-            val cleared = previousState.copy(
+            val cleared = previous.copy(
                 mainEnabled = false,
-                savedSocialEnabled = previousState.socialEnabled,
-                savedCreatorActivityEnabled = previousState.creatorActivityEnabled,
-                savedCommerceEnabled = previousState.commerceEnabled,
-                savedChatEnabled = previousState.chatEnabled,
-                savedSystemEnabled = previousState.systemEnabled,
+                savedSocialEnabled = previous.socialEnabled,
+                savedCreatorActivityEnabled = previous.creatorActivityEnabled,
+                savedCommerceEnabled = previous.commerceEnabled,
+                savedChatEnabled = previous.chatEnabled,
+                savedSystemEnabled = previous.systemEnabled,
                 socialEnabled = false,
                 creatorActivityEnabled = false,
                 commerceEnabled = false,
@@ -106,18 +106,19 @@ class NotificationSettingsViewModel @Inject constructor(
                     systemEnabled = false
                 )
             ).onFailure {
-                reduce { state.rolledBack(sent = cleared, previous = previousState) }
+                reduce { state.rolledBack(sent = cleared, previous = previous) }
             }
         }
     }
 
-    // 실패 시 이 요청이 바꾼 칸만 되돌림
+    // 실패하면 이번에 바꾼 항목만 되돌림
     private fun NotificationSettingsState.rolledBack(
         sent: NotificationSettingsState,
         previous: NotificationSettingsState
     ): NotificationSettingsState = copy(
         socialEnabled = if (socialEnabled == sent.socialEnabled) previous.socialEnabled else socialEnabled,
-        creatorActivityEnabled = if (creatorActivityEnabled == sent.creatorActivityEnabled) previous.creatorActivityEnabled else creatorActivityEnabled,
+        creatorActivityEnabled =
+            if (creatorActivityEnabled == sent.creatorActivityEnabled) previous.creatorActivityEnabled else creatorActivityEnabled,
         commerceEnabled = if (commerceEnabled == sent.commerceEnabled) previous.commerceEnabled else commerceEnabled,
         chatEnabled = if (chatEnabled == sent.chatEnabled) previous.chatEnabled else chatEnabled,
         systemEnabled = if (systemEnabled == sent.systemEnabled) previous.systemEnabled else systemEnabled,
@@ -167,9 +168,9 @@ class NotificationSettingsViewModel @Inject constructor(
     ) = intent {
         if (state.isLoading) return@intent
 
-        val previousState = state
+        val previous = state
 
-        // 바꾼 칸만 반영·롤백해 응답 전 다른 토글을 덮지 않음
+        // 동시에 바꾼 다른 항목을 덮어쓰지 않게
         reduce {
             state.copy(
                 socialEnabled = socialEnabled ?: state.socialEnabled,
@@ -191,11 +192,11 @@ class NotificationSettingsViewModel @Inject constructor(
         ).onFailure {
             reduce {
                 state.copy(
-                    socialEnabled = if (socialEnabled != null) previousState.socialEnabled else state.socialEnabled,
-                    creatorActivityEnabled = if (creatorActivityEnabled != null) previousState.creatorActivityEnabled else state.creatorActivityEnabled,
-                    commerceEnabled = if (commerceEnabled != null) previousState.commerceEnabled else state.commerceEnabled,
-                    chatEnabled = if (chatEnabled != null) previousState.chatEnabled else state.chatEnabled,
-                    systemEnabled = if (systemEnabled != null) previousState.systemEnabled else state.systemEnabled,
+                    socialEnabled = if (socialEnabled != null) previous.socialEnabled else state.socialEnabled,
+                    creatorActivityEnabled = if (creatorActivityEnabled != null) previous.creatorActivityEnabled else state.creatorActivityEnabled,
+                    commerceEnabled = if (commerceEnabled != null) previous.commerceEnabled else state.commerceEnabled,
+                    chatEnabled = if (chatEnabled != null) previous.chatEnabled else state.chatEnabled,
+                    systemEnabled = if (systemEnabled != null) previous.systemEnabled else state.systemEnabled,
                     snackbarState = SnackbarState(ERROR_UPDATE_FAILED)
                 ).withMainSynced()
             }

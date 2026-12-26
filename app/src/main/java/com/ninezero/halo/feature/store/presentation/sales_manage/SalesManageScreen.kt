@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.ninezero.halo.core.ui.components.button.PillButtonTone
 import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
 import com.ninezero.halo.core.ui.components.layout.HazeScreenHeader
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
@@ -28,7 +29,7 @@ import com.ninezero.halo.core.ui.components.list.HaloPullToRefreshBox
 import com.ninezero.halo.core.ui.components.list.InfiniteScrollTrigger
 import com.ninezero.halo.core.ui.components.list.ListErrorState
 import com.ninezero.halo.core.ui.components.loading.ListLoadMoreIndicator
-import com.ninezero.halo.core.ui.components.overlay.CenterToast
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.feature.store.domain.model.creatorGroupsOrFallback
@@ -50,7 +51,7 @@ fun SalesManageScreen(
     onNavigateToSalesStats: () -> Unit,
     viewModel: SalesManageViewModel = hiltViewModel()
 ) {
-    val state = viewModel.collectAsState().value
+    val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     viewModel.collectSideEffect { sideEffect ->
@@ -68,8 +69,8 @@ fun SalesManageScreen(
 
     SalesManageScreenContent(
         state = state,
-        snackbarHostState = snackbarHostState,
-        onIntent = viewModel::onIntent
+        onIntent = viewModel::onIntent,
+        snackbarHostState = snackbarHostState
     )
 }
 
@@ -94,8 +95,8 @@ private fun LazyListScope.salesSummaryHeaderItem(
 @Composable
 internal fun SalesManageScreenContent(
     state: SalesManageState,
-    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    onIntent: (SalesManageIntent) -> Unit = {}
+    onIntent: (SalesManageIntent) -> Unit = {},
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     val backgroundColor = MaterialTheme.colorScheme.background
     val hazeState = remember { HazeState() }
@@ -117,6 +118,8 @@ internal fun SalesManageScreenContent(
         HaloPullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = { onIntent(SalesManageIntent.Refresh) },
+            snackbarHostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.fillMaxSize(),
             indicatorPadding = PaddingValues(top = headerHeight)
         ) {
@@ -127,7 +130,7 @@ internal fun SalesManageScreenContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .hazeSource(hazeState),
-                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp)
+                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp + buttonNavigationHeight())
                     ) {
                         salesSummaryHeaderItem(state, onIntent)
                         salesManageSkeleton()
@@ -138,6 +141,7 @@ internal fun SalesManageScreenContent(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .hazeSource(hazeState)
                             .padding(top = headerHeight),
                         contentAlignment = Alignment.Center
                     ) {
@@ -154,16 +158,14 @@ internal fun SalesManageScreenContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .hazeSource(hazeState),
-                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp)
+                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp + buttonNavigationHeight())
                     ) {
                         salesSummaryHeaderItem(state, onIntent)
                     }
-                    // 다른 목록 화면처럼 화면 가운데
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        // 내 멤버십·내 쿠폰처럼 제목 한 줄
                         Text(
                             text = if (state.selectedFilter == OrderFilter.ALL) "들어온 주문이 없어요" else "${state.selectedFilter.label} 주문이 없어요",
                             style = MaterialTheme.typography.bodyLarge,
@@ -178,7 +180,7 @@ internal fun SalesManageScreenContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .hazeSource(hazeState),
-                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp)
+                        contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp + buttonNavigationHeight())
                     ) {
                         salesSummaryHeaderItem(state, onIntent)
 
@@ -186,7 +188,7 @@ internal fun SalesManageScreenContent(
                             items = state.orders,
                             key = { it.id }
                         ) { order ->
-                            // 위치 이동 애니메이션은 끔, 따로 출렁임 방지
+                            // 주문이 이동할 때 출렁이지 않게 위치 애니메이션 끔
                             Column(modifier = Modifier.animateItem(placementSpec = null)) {
                                 SalesOrderCard(
                                     order = order,
@@ -203,7 +205,7 @@ internal fun SalesManageScreenContent(
                             }
                         }
 
-                        if (state.isLoading && state.orders.isNotEmpty()) {
+                        if (state.isLoading) {
                             item {
                                 ListLoadMoreIndicator()
                             }
@@ -223,13 +225,8 @@ internal fun SalesManageScreenContent(
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
-        )
-
-        CenterToast(
-            visible = state.toastMessage != null,
-            message = state.toastMessage ?: "",
-            onDismiss = { onIntent(SalesManageIntent.DismissToast) }
         )
     }
 
@@ -256,7 +253,7 @@ internal fun SalesManageScreenContent(
     }
 
     state.orders.firstOrNull { it.id == state.trackingSheetOrderId }?.let { order ->
-        // 판매 목록 주문은 내 상품만 담겨 묶음이 하나
+        // 내 상품만 있어 주문 묶음은 항상 하나
         ShippingTrackingBottomSheet(
             group = order.creatorGroupsOrFallback().firstOrNull(),
             shippingStatus = state.trackingStatus,
@@ -271,7 +268,7 @@ internal fun SalesManageScreenContent(
             message = "판매자 사유로 주문이 취소됩니다.",
             confirmText = "판매 취소",
             dismissText = "돌아가기",
-            confirmColor = MaterialTheme.colorScheme.error,
+            confirmTone = PillButtonTone.Destructive,
             onConfirm = { onIntent(SalesManageIntent.CancelOrder) },
             onDismiss = { onIntent(SalesManageIntent.DismissCancelConfirm) }
         )

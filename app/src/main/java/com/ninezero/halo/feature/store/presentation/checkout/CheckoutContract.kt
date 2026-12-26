@@ -14,15 +14,22 @@ data class CouponCreatorInfo(
     val freeShipBlockReason: String? = null
 )
 
+/** 결제 화면을 연 뒤 바뀐 결제 금액 */
+data class AmountChange(
+    val before: Long,
+    val after: Long
+)
+
 data class CheckoutState(
     val isLoading: Boolean = true,
-    val orderLines: List<OrderLine>? = null,  // null = 아직 못 받음
-    val selectedItemIds: List<Int> = emptyList(),  // 장바구니 주문의 선택 줄
+    val orderLines: List<OrderLine>? = null,
+    val selectedItemIds: List<Int> = emptyList(),  // 장바구니에서 고른 항목
     val shippingName: String = "",
     val shippingPhone: String = "",
     val shippingAddress: String = "",
     val memo: String = "",
     val isProcessing: Boolean = false,
+    val amountChange: AmountChange? = null,  // 금액이 바뀌면 확인창 표시
     val error: String? = null,
     val snackbarState: SnackbarState? = null,
     // 배송지 관리
@@ -67,9 +74,10 @@ data class CheckoutState(
 sealed interface CheckoutIntent {
     // 데이터 로딩
     data object LoadCheckout : CheckoutIntent
-    data object RefreshAddresses : CheckoutIntent
+    data object ScreenResumed : CheckoutIntent
     // 주문
     data object PlaceOrder : CheckoutIntent
+    data object DismissAmountChange : CheckoutIntent
     // 배송지
     data object NavigateToAddressManage : CheckoutIntent
     data object NavigateBack : CheckoutIntent
@@ -111,9 +119,9 @@ sealed interface CheckoutSideEffect {
     data object NavigateToAddressManage : CheckoutSideEffect
     data class ShowToast(val message: String) : CheckoutSideEffect
     data class LaunchTossPayment(
-        val orderId: String,                //서버 거래ID
+        val orderId: String,  // 서버 거래 ID
         val orderName: String,
-        val amount: Long,                   // 서버 금액
+        val amount: Long,  // 서버 금액
         val method: TossPaymentMethodType
     ) : CheckoutSideEffect
 }

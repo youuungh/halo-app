@@ -14,6 +14,9 @@ import org.orbitmvi.orbit.blockingIntent
 import org.orbitmvi.orbit.viewmodel.orbitContainer
 import javax.inject.Inject
 
+private const val MAX_REVIEW_IMAGES = 5
+private const val MAX_IMAGE_SIZE = 10 * 1024 * 1024L  // 10MB
+
 @HiltViewModel
 class CreateReviewViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -45,7 +48,9 @@ class CreateReviewViewModel @Inject constructor(
             editReviewId = reviewId,
             rating = if (reviewId != null) initialRating else 0,
             content = if (reviewId != null) initialContent else "",
-            myAvatarUrl = myProfile?.avatarUrl,
+            initialRating = if (reviewId != null) initialRating else 0,
+            initialContent = if (reviewId != null) initialContent else "",
+            myAvatarUrl = myProfile?.smallAvatarUrl,
             myDisplayName = myProfile?.displayName?.takeIf { it.isNotBlank() } ?: myProfile?.username ?: ""
         )
     )
@@ -62,8 +67,9 @@ class CreateReviewViewModel @Inject constructor(
         reduce { state.copy(isImagesLoading = true, imagesError = null) }
         reviewRepository.getReviewById(reviewId)
             .onSuccess { review ->
-                reduce { state.copy(isImagesLoading = false, selectedMediaUris = review.images.map(Uri::parse)) }
-                originalImageUrls = review.images  // 목록 반영 뒤에 둬야 저장이 기존 사진을 지우지 않음
+                val imageUris = review.images.map(Uri::parse)
+                reduce { state.copy(isImagesLoading = false, selectedMediaUris = imageUris, initialMediaUris = imageUris) }
+                originalImageUrls = review.images  // 화면에 표시한 뒤에 넣어야 저장할 때 기존 사진이 지워지지 않음
             }
             .onFailure {
                 reduce { state.copy(isImagesLoading = false, imagesError = "기존 사진을 불러오지 못했습니다") }
@@ -76,10 +82,13 @@ class CreateReviewViewModel @Inject constructor(
         loadExistingImages(reviewId)
     }
 
-    private fun Uri.isRemote(): Boolean = scheme == "http" || scheme == "https"  // content·file URI와 구분
+    private fun Uri.isRemote(): Boolean = scheme == "http" || scheme == "https"  // 이미 업로드된 사진인지 여부
 
     fun onIntent(intent: CreateReviewIntent) {
         when (intent) {
+            is CreateReviewIntent.NavigateBack -> navigateBack()
+            is CreateReviewIntent.ConfirmExit -> confirmExit()
+            is CreateReviewIntent.DismissExitConfirm -> dismissExitConfirm()
             is CreateReviewIntent.UpdateRating -> updateRating(intent.rating)
             is CreateReviewIntent.UpdateContent -> updateContent(intent.content)
             is CreateReviewIntent.AddMedia -> addMedia(intent.uris)
@@ -88,6 +97,23 @@ class CreateReviewViewModel @Inject constructor(
             is CreateReviewIntent.Submit -> submit()
             is CreateReviewIntent.SnackbarDismissed -> dismissSnackbar()
         }
+    }
+
+    private fun navigateBack() = intent {
+        if (state.hasUnsavedChanges) {
+            reduce { state.copy(showExitConfirmDialog = true) }
+        } else {
+            postSideEffect(CreateReviewSideEffect.NavigateBack)
+        }
+    }
+
+    private fun confirmExit() = intent {
+        reduce { state.copy(showExitConfirmDialog = false) }
+        postSideEffect(CreateReviewSideEffect.NavigateBack)
+    }
+
+    private fun dismissExitConfirm() = intent {
+        reduce { state.copy(showExitConfirmDialog = false) }
     }
 
     private fun updateRating(rating: Int) = intent {
@@ -124,7 +150,7 @@ class CreateReviewViewModel @Inject constructor(
 
         if (validUris.isEmpty()) return@intent
 
-        // 검사하는 사이 지운 항목이 되살아나지 않게 최신 목록에 붙임
+        // 검사하는 사이 지운 항목이 다시 생기지 않게
         reduce {
             val newUris = (state.selectedMediaUris + validUris).distinct()
             if (newUris.size > MAX_REVIEW_IMAGES) {
@@ -188,7 +214,7 @@ class CreateReviewViewModel @Inject constructor(
         val reviewId = state.editReviewId ?: return@intent
         val trimmedContent = state.content.trim()
 
-        // 원격 URL = 남길 것, 로컬 URI = 새로 올릴 것
+        // URL은 기존 사진, URI는 새 사진
         val current = state.selectedMediaUris
         val keepImages = originalImageUrls?.let { current.filter { uri -> uri.isRemote() }.map { it.toString() } }
         val addedUris = current.filterNot { it.isRemote() }
@@ -213,10 +239,5 @@ class CreateReviewViewModel @Inject constructor(
 
     private fun dismissSnackbar() = intent {
         reduce { state.copy(snackbarState = null) }
-    }
-
-    companion object {
-        private const val MAX_REVIEW_IMAGES = 5
-        private const val MAX_IMAGE_SIZE = 10 * 1024 * 1024L  // 10MB
     }
 }

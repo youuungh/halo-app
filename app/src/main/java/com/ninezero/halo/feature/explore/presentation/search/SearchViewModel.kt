@@ -3,6 +3,7 @@ package com.ninezero.halo.feature.explore.presentation.search
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarState
+import com.ninezero.halo.core.util.isValidSearchQuery
 import com.ninezero.halo.feature.explore.domain.usecase.ClearSearchHistoryUseCase
 import com.ninezero.halo.feature.explore.domain.usecase.DeleteSearchHistoryUseCase
 import com.ninezero.halo.feature.explore.domain.usecase.GetSearchHistoryUseCase
@@ -41,6 +42,7 @@ class SearchViewModel @Inject constructor(
         orbitContainer(SearchState())
 
     private val searchQueryFlow = MutableStateFlow("")
+    private var submittedQuery: String? = null  // 이미 검색한 단어면 자동 검색 생략
 
     init {
         loadRecommendations()
@@ -84,25 +86,15 @@ class SearchViewModel @Inject constructor(
         searchQueryFlow
             .debounce(300)
             .distinctUntilChanged()
-            .filter { it.isValidSearchQuery() }
+            .filter { it.isValidSearchQuery() && it != submittedQuery }
             .onEach { query -> search(query, saveHistory = false) }
             .launchIn(viewModelScope)
-    }
-
-    private fun String.isValidSearchQuery(): Boolean {
-        val trimmed = trim()
-        if (trimmed.isBlank()) return false
-        return !trimmed.matches(KOREAN_JAMO_ONLY)
-    }
-
-    companion object {
-        private val KOREAN_JAMO_ONLY = Regex("^[ㄱ-ㅎㅏ-ㅣ]+$")
     }
 
     fun onIntent(intent: SearchIntent) {
         when (intent) {
             is SearchIntent.UpdateSearchQuery -> updateSearchQuery(intent.query)
-            is SearchIntent.Search -> search(intent.query, saveHistory = true)
+            is SearchIntent.Search -> submitSearch(intent.query)
             is SearchIntent.LoadMoreSearchResults -> loadMoreSearchResults()
             is SearchIntent.ClearSearch -> clearSearch()
             is SearchIntent.FocusSearchBar -> focusSearchBar()
@@ -127,7 +119,14 @@ class SearchViewModel @Inject constructor(
                 isSearching = if (query.isBlank()) false else state.isSearching
             )
         }
+        if (query != submittedQuery) submittedQuery = null
         searchQueryFlow.value = query
+    }
+
+    private fun submitSearch(query: String) {
+        submittedQuery = query
+        searchQueryFlow.value = query
+        search(query, saveHistory = true)
     }
 
     private fun search(query: String, saveHistory: Boolean) = intent {
@@ -161,8 +160,7 @@ class SearchViewModel @Inject constructor(
             }
             .onFailure { error ->
                 if (state.searchQuery != query) return@intent
-                // 결과 자리는 스켈레톤 그대로
-                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "검색 실패")) }
+                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "검색에 실패했습니다")) }
             }
     }
 
@@ -186,12 +184,13 @@ class SearchViewModel @Inject constructor(
                 }
             }
             .onFailure { error ->
-                reduce { state.copy(isSearching = false, snackbarState = SnackbarState(error.message ?: "더 불러오기 실패")) }
+                reduce { state.copy(isSearching = false, snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")) }
             }
     }
 
     private fun clearSearch() = intent {
-        searchQueryFlow.value = ""  // 같은 검색어를 다시 쳐도 디바운스 검색이 다시 돌게
+        submittedQuery = null
+        searchQueryFlow.value = ""  // 같은 검색어를 다시 입력해도 검색되게
         reduce {
             state.copy(
                 searchQuery = "",
@@ -258,7 +257,7 @@ class SearchViewModel @Inject constructor(
             }
             ?.onFailure { error ->
                 reduce {
-                    state.copy(snackbarState = SnackbarState(error.message ?: "팔로우 실패"))
+                    state.copy(snackbarState = SnackbarState(error.message ?: "팔로우에 실패했습니다"))
                 }
             }
     }
@@ -291,7 +290,7 @@ class SearchViewModel @Inject constructor(
             }
             .onFailure { error ->
                 reduce {
-                    state.copy(snackbarState = SnackbarState(error.message ?: "삭제 실패"))
+                    state.copy(snackbarState = SnackbarState(error.message ?: "삭제에 실패했습니다"))
                 }
             }
     }
@@ -309,7 +308,7 @@ class SearchViewModel @Inject constructor(
             }
             .onFailure { error ->
                 reduce {
-                    state.copy(snackbarState = SnackbarState(error.message ?: "삭제 실패"))
+                    state.copy(snackbarState = SnackbarState(error.message ?: "삭제에 실패했습니다"))
                 }
             }
     }
@@ -320,7 +319,7 @@ class SearchViewModel @Inject constructor(
 
     private fun selectHistoryItem(keyword: String) = intent {
         reduce { state.copy(isEditingHistory = false) }
-        search(keyword, saveHistory = true)
+        submitSearch(keyword)
     }
 
     private fun navigateToProfile(userId: Int) = intent {

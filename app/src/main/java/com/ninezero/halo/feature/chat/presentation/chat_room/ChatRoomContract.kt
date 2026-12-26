@@ -11,25 +11,20 @@ data class AttachmentState(
     val fileName: String = "",
     val fileSize: Long = 0L,
     val thumbnail: Bitmap? = null,
-    val duration: Long = 0L         // 비디오 길이 ms
+    val duration: Long = 0L         // 동영상 길이 ms
 )
 
-enum class AttachmentUploadStatus {
-    UPLOADING,    // 업로드 중
-    FAILED        // 업로드 실패
-}
-
 enum class EntryPhase {
-    CACHE_CHECKING,  // 캐시 확인 전, 빈 화면
-    LOADING,         // 캐시 확인 후 첫 페이지 받는 중
+    CACHE_CHECKING,  // 캐시 확인 중
+    LOADING,         // 첫 페이지 로딩 중
     READY,           // 첫 페이지 반영 끝 또는 새 대화
-    FAILED           // 첫 페이지 실패, 메시지가 없으면 오류+재시도
+    FAILED           // 첫 페이지 로드 실패
 }
 
 data class ChatRoomState(
-    val roomId: Int = 0,  // draft 모드면 0
+    val roomId: Int = 0,  // 아직 방이 없으면 0
     val otherUser: UserSummary? = null,
-    val otherUserLoaded: Boolean = false,  // 헤더 아바타 재요청 키
+    val otherUserLoaded: Boolean = false,  // 프로필을 새로 받았는지, 사진을 다시 요청할 때 사용
     val messages: List<Message> = emptyList(),
     val unreadStartMessageId: Int? = null,
     val entryUnreadCount: Int = 0,
@@ -52,10 +47,11 @@ data class ChatRoomState(
     // 삭제 확인
     val messageToDelete: Message? = null,
     val showDeleteDialog: Boolean = false,
+    val isMuted: Boolean = false,
     // 차단
-    val isBlocked: Boolean = false,  // 차단 해제 버튼 오버레이
-    val isBlockedByOther: Boolean = false,  // 안내 문구 오버레이
-    val blockStatusLoaded: Boolean = false,  // 서버값 받은 뒤엔 캐시로 덮지 않음
+    val isBlocked: Boolean = false,
+    val isBlockedByOther: Boolean = false,
+    val blockStatusLoaded: Boolean = false,  // 서버 값을 받았으면 캐시로 덮어쓰지 않음
     val showProfileOptionsSheet: Boolean = false,
     val showBlockConfirmDialog: Boolean = false,
     val showUnblockConfirmDialog: Boolean = false,
@@ -72,7 +68,7 @@ data class ChatRoomState(
     val canSend: Boolean
         get() = (messageInput.isNotBlank() || hasAttachment) && !isSending
 
-    // 첫 페이지 받는 중, 이전 페이지 로드 보류
+    // 첫 페이지 로딩 중에는 이전 페이지를 부르지 않음
     val isEntryLoading: Boolean
         get() = entryPhase == EntryPhase.CACHE_CHECKING || entryPhase == EntryPhase.LOADING
 }
@@ -101,6 +97,7 @@ sealed interface ChatRoomIntent {
     // 차단
     data object ShowProfileOptions : ChatRoomIntent
     data object DismissProfileOptions : ChatRoomIntent
+    data object ToggleMute : ChatRoomIntent
     data object ShowBlockConfirmDialog : ChatRoomIntent
     data object DismissBlockConfirmDialog : ChatRoomIntent
     data object ShowUnblockConfirmDialog : ChatRoomIntent
@@ -129,6 +126,5 @@ sealed interface ChatRoomSideEffect {
     data class ScrollToUnread(val lastReadMessageId: Int) : ChatRoomSideEffect
     data class NavigateToPostDetail(val postId: Int) : ChatRoomSideEffect
     data class NavigateToProductDetail(val productId: Int) : ChatRoomSideEffect
-    data class ShowCenterToast(val message: String) : ChatRoomSideEffect
     data class ShowToast(val message: String) : ChatRoomSideEffect
 }

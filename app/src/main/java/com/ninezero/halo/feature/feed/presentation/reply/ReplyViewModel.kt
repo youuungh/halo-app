@@ -12,15 +12,21 @@ import com.ninezero.halo.feature.feed.domain.repository.PendingCommentRepository
 import com.ninezero.halo.feature.feed.domain.repository.PostRepository
 import com.ninezero.halo.feature.feed.domain.usecase.GetCachedCommentUseCase
 import com.ninezero.halo.feature.feed.domain.usecase.GetCachedPostUseCase
+import com.ninezero.halo.feature.feed.domain.usecase.GetCommentThreadUseCase
 import com.ninezero.halo.feature.feed.presentation.checkMediaSelection
+import com.ninezero.halo.feature.profile.domain.repository.ProfileRepository
 import com.ninezero.halo.feature.profile.domain.usecase.GetCachedMyProfileUseCase
 import com.ninezero.halo.feature.profile.domain.usecase.GetMyProfileUseCase
 import com.ninezero.halo.feature.profile.domain.usecase.ObserveMyProfileUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import org.orbitmvi.orbit.OrbitContainer
 import org.orbitmvi.orbit.OrbitContainerHost
 import org.orbitmvi.orbit.blockingIntent
@@ -28,14 +34,20 @@ import org.orbitmvi.orbit.viewmodel.orbitContainer
 import java.io.IOException
 import javax.inject.Inject
 
+private const val MENTION_SEARCH_DELAY_MILLIS = 300L
+private const val MAX_COMMENT_MEDIA = 10
+private const val MAX_COMMENT_MEDIA_SIZE = 10 * 1024 * 1024L  // 10MB
+
 @HiltViewModel
 class ReplyViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val postRepository: PostRepository,
+    private val profileRepository: ProfileRepository,
     private val postMutationDelegate: PostMutationDelegate,
     private val pendingCommentRepository: PendingCommentRepository,
     private val getCachedPostUseCase: GetCachedPostUseCase,
     private val getCachedCommentUseCase: GetCachedCommentUseCase,
+    private val getCommentThreadUseCase: GetCommentThreadUseCase,
     private val getCachedMyProfileUseCase: GetCachedMyProfileUseCase,
     private val observeMyProfileUseCase: ObserveMyProfileUseCase,
     private val getMyProfileUseCase: GetMyProfileUseCase,
@@ -49,16 +61,23 @@ class ReplyViewModel @Inject constructor(
         ReplyState(
             post = if (parentCommentId == null) getCachedPostUseCase(postId) else null,
             parentComment = parentCommentId?.let { getCachedCommentUseCase(it) },
+            isReplyToComment = parentCommentId != null,
             myProfile = getCachedMyProfileUseCase()
         )
     )
 
+    private val mentionQueryFlow = MutableStateFlow<String?>(null)
+
     init {
-        loadPost()
+        when {
+            parentCommentId == null -> loadPost()
+            // 앱이 다시 시작돼 캐시가 비었으면 서버에서 받음
+            container.stateFlow.value.parentComment == null -> loadParentComment(parentCommentId)
+        }
         observeMyProfile()
+        observeMentionQuery()
     }
 
-    // 열 때 프로필이 비어 있어도 조회되면 채움
     private fun observeMyProfile() {
         observeMyProfileUseCase()
             .filterNotNull()
@@ -69,9 +88,25 @@ class ReplyViewModel @Inject constructor(
         if (container.stateFlow.value.myProfile == null) intent { getMyProfileUseCase() }
     }
 
+    private fun observeMentionQuery() {
+        viewModelScope.launch {
+            mentionQueryFlow.collectLatest { username ->
+                if (username == null) return@collectLatest
+                delay(MENTION_SEARCH_DELAY_MILLIS)
+                profileRepository.searchUsers(username).onSuccess { users ->
+                    intent {
+                        if (mentionQueryFlow.value != username) return@intent
+                        reduce { state.copy(mentionUsers = users.filter { it.id != state.myProfile?.userId }) }
+                    }
+                }
+            }
+        }
+    }
+
     fun onIntent(intent: ReplyIntent) {
         when (intent) {
             is ReplyIntent.UpdateReplyContent -> updateReplyContent(intent.content)
+            is ReplyIntent.SearchMention -> searchMention(intent.username)
             is ReplyIntent.AddMedia -> addMedia(intent.uris)
             is ReplyIntent.RemoveMedia -> removeMedia(intent.uri)
             is ReplyIntent.ClearAllMedia -> clearAllMedia()
@@ -100,7 +135,7 @@ class ReplyViewModel @Inject constructor(
                             ?.let { it.copy(author = it.author.copy(isFollowing = !shouldFollow)) } ?: state.post,
                         parentComment = state.parentComment?.takeIf { it.author.id == authorId }
                             ?.let { it.copy(author = it.author.copy(isFollowing = !shouldFollow)) } ?: state.parentComment,
-                        snackbarState = SnackbarState(if (shouldFollow) "팔로우 실패" else "팔로우 취소 실패")
+                        snackbarState = SnackbarState(if (shouldFollow) "팔로우에 실패했습니다" else "팔로우 취소에 실패했습니다")
                     )
                 }
             }
@@ -120,8 +155,27 @@ class ReplyViewModel @Inject constructor(
             }
     }
 
+    private fun loadParentComment(commentId: Int) = intent {
+        getCommentThreadUseCase(commentId)
+            .onSuccess { chain ->
+                reduce { state.copy(parentComment = chain.find { it.id == commentId }) }
+            }
+            .onFailure { error ->
+                reduce {
+                    state.copy(
+                        snackbarState = SnackbarState(error.message ?: "댓글을 불러올 수 없습니다")
+                    )
+                }
+            }
+    }
+
     private fun updateReplyContent(content: String) = blockingIntent {
         reduce { state.copy(replyContent = content) }
+    }
+
+    private fun searchMention(username: String?) {
+        mentionQueryFlow.value = username
+        if (username == null) intent { reduce { state.copy(mentionUsers = emptyList()) } }
     }
 
     private fun addMedia(uris: List<Uri>) = intent {
@@ -143,7 +197,7 @@ class ReplyViewModel @Inject constructor(
 
         if (validUris.isEmpty()) return@intent
 
-        // 검사하는 사이 지운 항목이 되살아나지 않게 최신 목록에 붙임
+        // 검사하는 사이 지운 항목이 다시 생기지 않게
         reduce {
             val newUris = (state.selectedMediaUris + validUris).distinct()
             if (newUris.size > MAX_COMMENT_MEDIA) {
@@ -155,11 +209,6 @@ class ReplyViewModel @Inject constructor(
                 state.copy(selectedMediaUris = newUris)
             }
         }
-    }
-
-    companion object {
-        private const val MAX_COMMENT_MEDIA = 10
-        private const val MAX_COMMENT_MEDIA_SIZE = 10 * 1024 * 1024L  // 10MB
     }
 
     private fun removeMedia(uri: Uri) = intent {
@@ -189,11 +238,11 @@ class ReplyViewModel @Inject constructor(
             return@intent
         }
 
-        reduce { state.copy(isSubmitting = true) }  // 연타/중복 가드
+        reduce { state.copy(isSubmitting = true) }  // 연타 방지
 
         val mediaUris = state.selectedMediaUris.map { it.toString() }.ifEmpty { null }
 
-        // 대기 댓글로 저장, 업로드는 워커
+        // 대기 댓글로 저장하고 업로드는 워커가 처리
         try {
             pendingCommentRepository.addPendingComment(
                 postId = postId,
@@ -202,19 +251,17 @@ class ReplyViewModel @Inject constructor(
                 authorId = myProfile.userId,
                 authorUsername = myProfile.username,
                 authorDisplayName = myProfile.displayName,
-                authorAvatarUrl = myProfile.avatarUrl,
+                authorAvatarUrl = myProfile.smallAvatarUrl,
                 mediaUris = mediaUris
             )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // 미디어 사본 실패는 화면에 남아 안내
-            val message = if (e is IOException) "첨부한 사진·영상을 저장하지 못했습니다" else "게시 실패"
+            val message = if (e is IOException) "첨부한 사진·동영상을 저장하지 못했습니다" else "게시에 실패했습니다"
             reduce { state.copy(isSubmitting = false, snackbarState = SnackbarState(message)) }
             return@intent
         }
 
-        // 즉시 뒤로가기
         postSideEffect(ReplySideEffect.ReplySubmitted)
     }
 

@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +26,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,12 +45,13 @@ import com.ninezero.halo.core.ui.components.badge.DealBand
 import com.ninezero.halo.core.ui.components.badge.MembershipBadge
 import com.ninezero.halo.core.ui.components.badge.VerifiedBadge
 import com.ninezero.halo.core.ui.components.media.Avatar
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.previewUserSummary
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.core.ui.theme.MembershipColors
 import com.ninezero.halo.core.util.Constants
+import com.ninezero.halo.core.util.toFormattedNumber
+import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.coupon.domain.model.Coupon
 import com.ninezero.halo.feature.coupon.domain.model.CouponType
 import com.ninezero.halo.feature.coupon.domain.model.UserCouponStatus
@@ -79,7 +78,6 @@ fun ProductInfoSection(
     onCouponDetailToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val numberFormat = rememberKoreanNumberFormat()
     val locale = LocalLocale.current.platformLocale
 
     Column(
@@ -98,35 +96,39 @@ fun ProductInfoSection(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier
-                    .clip(MaterialTheme.shapes.small)
-                    .clickable { onCreatorClick() }
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Avatar(
-                    model = product.creator.avatarThumbUrl ?: product.creator.avatarUrl,
-                    size = 24.dp,
-                    contentDescription = "${product.creator.displayName} 프로필"
-                )
-                Spacer(modifier = Modifier.width(7.dp))
-                Text(
-                    text = product.creator.displayName ?: product.creator.username,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        lineHeight = MaterialTheme.typography.bodyMedium.fontSize
-                    ),
-                    fontWeight = FontWeight.Medium
-                )
-                VerifiedBadge(role = product.creator.role, size = 14.dp)
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron_right),
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Box(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable(onClick = onCreatorClick)
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Avatar(
+                        model = product.creator.smallAvatarUrl,
+                        size = 24.dp,
+                        contentDescription = "${product.creator.name} 프로필"
+                    )
+                    Spacer(modifier = Modifier.width(7.dp))
+                    Text(
+                        text = product.creator.name,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            lineHeight = MaterialTheme.typography.bodyMedium.fontSize
+                        ),
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    VerifiedBadge(role = product.creator.role, size = 14.dp)
+                    Icon(
+                        painter = painterResource(R.drawable.ic_chevron_right),
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
-            Spacer(modifier = Modifier.weight(1f))
             Icon(
                 painter = painterResource(R.drawable.ic_chart_column),
                 contentDescription = "조회수",
@@ -135,13 +137,13 @@ fun ProductInfoSection(
             )
             Spacer(modifier = Modifier.width(3.dp))
             Text(
-                text = numberFormat.format(product.viewCount),
+                text = product.viewCount.toFormattedNumber(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
-        // 멤버십·품절임박 태그는 이름 위 한 줄
+        // 멤버십·품절 임박 태그
         val isMembershipOnly = product.requiredTier != SubscriptionPlanTier.FREE
         val isLowStock = product.stock in 1..10
         if (isMembershipOnly || isLowStock) {
@@ -185,7 +187,7 @@ fun ProductInfoSection(
             Row(
                 modifier = Modifier
                     .clip(MaterialTheme.shapes.small)
-                    .clickable { onReviewClick() }
+                    .clickable(onClick = onReviewClick)
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -198,7 +200,7 @@ fun ProductInfoSection(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "(${numberFormat.format(reviewSummary.totalReviews)})",
+                    text = "(${reviewSummary.totalReviews.toFormattedNumber()})",
                     style = ratingTextStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -231,7 +233,7 @@ fun ProductInfoSection(
                     modifier = Modifier.alignByBaseline()
                 )
                 Text(
-                    text = "${numberFormat.format(product.originalPrice)}원",
+                    text = product.originalPrice.toFormattedPrice(),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textDecoration = TextDecoration.LineThrough,
@@ -242,7 +244,7 @@ fun ProductInfoSection(
 
         // 판매가
         Text(
-            text = "${numberFormat.format(product.price)}원",
+            text = product.price.toFormattedPrice(),
             style = priceStyle,
             fontWeight = FontWeight.Bold,
             color = if (product.isDealActive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
@@ -256,14 +258,14 @@ fun ProductInfoSection(
             )
             Row(
                 modifier = Modifier.clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = null,
                     indication = null
                 ) { onCouponDetailToggle() },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "${numberFormat.format(couponAppliedPrice)}원",
+                    text = couponAppliedPrice.toFormattedPrice(),
                     style = priceStyle,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.error
@@ -346,20 +348,19 @@ private fun ProductBenefits(
 
 @Composable
 private fun DefaultBenefits(product: Product, price: Int) {
-    val numberFormat = rememberKoreanNumberFormat()
     val shippingFee = product.shippingFee.toInt()
 
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         BenefitRow(iconRes = R.drawable.ic_point) {
             Text(
-                text = "구매 시 ${numberFormat.format(price / 100)}P 적립 (1%)",
+                text = "구매 시 ${(price / 100).toFormattedNumber()}P 적립 (1%)",
                 style = MaterialTheme.typography.bodySmall
             )
         }
         BenefitRow(iconRes = R.drawable.ic_shipping) {
             Text(
                 text = if (shippingFee > 0) {
-                    "배송비 ${numberFormat.format(shippingFee)}원 (${numberFormat.format(Constants.Commerce.FREE_SHIPPING_THRESHOLD)}원 이상 무료배송)"
+                    "배송비 ${shippingFee.toFormattedPrice()} (${Constants.Commerce.FREE_SHIPPING_THRESHOLD.toFormattedPrice()} 이상 무료배송)"
                 } else {
                     "무료배송"
                 },
@@ -375,7 +376,6 @@ private fun MembershipBenefits(
     price: Int,
     userTierInfo: UserTierInfo
 ) {
-    val numberFormat = rememberKoreanNumberFormat()
     val earnRate = userTierInfo.earnRatePercent()
     val shippingFee = product.shippingFee.toInt()
     val highlightBrush = MembershipColors.textBrush
@@ -430,7 +430,7 @@ private fun MembershipBenefits(
                 text = buildAnnotatedString {
                     append("구매 시 ")
                     withStyle(highlight) {
-                        append("${numberFormat.format(price * earnRate / 100)}P")
+                        append("${(price * earnRate / 100).toFormattedNumber()}P")
                     }
                     append(" 적립 (${earnRate}%)")
                 },
@@ -447,7 +447,7 @@ private fun MembershipBenefits(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         ) {
-                            append("${numberFormat.format(shippingFee)}원")
+                            append(shippingFee.toFormattedPrice())
                         }
                         append(" ")
                     }

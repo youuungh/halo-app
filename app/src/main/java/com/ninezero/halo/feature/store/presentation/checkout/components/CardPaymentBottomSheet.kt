@@ -20,7 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -40,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.bottomsheet.FloatingBottomSheet
+import com.ninezero.halo.core.ui.components.bottomsheet.rememberHaloSheetState
 import com.ninezero.halo.core.ui.components.button.PrimaryButton
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicator
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicatorSize
@@ -68,10 +68,10 @@ fun CardPaymentBottomSheet(
     onErrorDismiss: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberHaloSheetState()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // 기본 선택: 저장 카드, 없으면 일반결제
+    // 저장 카드가 있으면 먼저 선택
     LaunchedEffect(isLoading, savedCard, draftSelection) {
         if (isLoading) return@LaunchedEffect
         when {
@@ -94,11 +94,12 @@ fun CardPaymentBottomSheet(
                 onConfirm = onConfirm
             )
 
-            // 시트 window에 가려지지 않게 시트 안에서 표시
+            // 시트 창에 가려지지 않게 시트 안에서 표시
             DefaultSnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                bottomBarPadding = 56.dp  // 결제 버튼 48 + 하단 여백 8
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 56.dp)  // 결제 버튼 48 + 하단 여백 8
             )
         }
     }
@@ -212,7 +213,7 @@ private fun CardPaymentContent(
     }
 }
 
-/** 선택지 한 줄, isSelected가 null이면 이동만 */
+/** 카드 선택지, isSelected가 null이면 라디오 버튼 없음 */
 @Composable
 private fun CardOptionRow(
     isSelected: Boolean?,
@@ -246,7 +247,7 @@ private fun CardOptionRow(
             SelectionRadio(selected = isSelected)
             Spacer(modifier = Modifier.width(12.dp))
         } else {
-            // 라디오 자리를 비워 아래 선택지와 아이콘 줄을 맞춤
+            // 라디오 버튼 자리만큼 비움
             Spacer(modifier = Modifier.width(32.dp))
         }
         Box(
@@ -282,7 +283,7 @@ private fun CardOptionRow(
     }
 }
 
-/** 카드 등록 자리 점선 테두리 */
+/** 점선 테두리 */
 private fun Modifier.dashedBorder(color: Color, radius: Dp): Modifier = drawBehind {
     val strokeWidth = 1.dp.toPx()
     val inset = strokeWidth / 2

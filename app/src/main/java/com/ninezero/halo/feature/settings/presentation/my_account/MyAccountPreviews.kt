@@ -1,15 +1,20 @@
 package com.ninezero.halo.feature.settings.presentation.my_account
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import com.ninezero.halo.core.ui.components.button.PillButtonTone
 import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloScreenPreview
 import com.ninezero.halo.feature.auth.domain.model.Device
+import com.ninezero.halo.feature.settings.presentation.my_account.components.ChangePasswordContent
+import com.ninezero.halo.feature.settings.presentation.my_account.components.DeleteAccountDialog
+import com.ninezero.halo.feature.settings.presentation.my_account.components.DevicesContent
+import com.ninezero.halo.feature.settings.presentation.my_account.components.MyAccountRootContent
 
 private val previewRootState = MyAccountState(
-    displayName = "테스트",
-    username = "test",
+    email = "test@example.com",
+    joinedAt = System.currentTimeMillis(),
+    isCreatorLoaded = true,
     hasPassword = true,
     socialProviders = listOf("GOOGLE", "KAKAO")
 )
@@ -50,8 +55,7 @@ private fun MyAccountRootPreview() {
     HaloScreenPreview {
         MyAccountRootContent(
             state = previewRootState,
-            onIntent = {},
-            onNavigateToCreatorApplication = {}
+            onIntent = {}
         )
     }
 }
@@ -62,8 +66,7 @@ private fun MyAccountRootCreatorPreview() {
     HaloScreenPreview {
         MyAccountRootContent(
             state = previewRootState.copy(isCreator = true),
-            onIntent = {},
-            onNavigateToCreatorApplication = {}
+            onIntent = {}
         )
     }
 }
@@ -121,7 +124,7 @@ private fun DeviceLogoutDialogPreview() {
             title = "이 기기에서 로그아웃할까요?",
             message = previewDevices[1].deviceName,
             confirmText = "로그아웃",
-            confirmColor = MaterialTheme.colorScheme.error,
+            confirmTone = PillButtonTone.Destructive,
             onConfirm = {},
             onDismiss = {}
         )

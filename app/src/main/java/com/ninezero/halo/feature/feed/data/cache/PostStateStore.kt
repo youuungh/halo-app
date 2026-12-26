@@ -24,7 +24,7 @@ interface PostStateStore {
 
 @Singleton
 class PostStateStoreImpl @Inject constructor() : PostStateStore {
-    // 동시 수정 유실 방지로 update만
+    // 동시에 바뀌어도 빠지지 않게 update만 사용
     private val _posts = MutableStateFlow<Map<Int, Post>>(emptyMap())
 
     override fun observePost(postId: Int): Flow<Post?> {
@@ -52,7 +52,7 @@ class PostStateStoreImpl @Inject constructor() : PostStateStore {
 
     override fun updateAuthorFollowState(authorId: Int, isFollowing: Boolean) {
         _posts.update { current ->
-            current.mapValues { (_, post) ->
+            current.mapValues { [_, post] ->
                 if (post.author.id != authorId || post.author.isFollowing == isFollowing) {
                     post
                 } else {

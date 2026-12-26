@@ -12,10 +12,9 @@ data class EditProfileState(
     val selectedAvatarUri: Uri? = null,
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
+    val showExitConfirmDialog: Boolean = false,
     val error: String? = null,
     val displayNameError: String? = null,
-    val bioError: String? = null,
-    val locationError: String? = null,
     val websiteError: String? = null,
     // 변경 감지용 원본 값
     val originalDisplayName: String = "",
@@ -41,6 +40,8 @@ sealed interface EditProfileIntent {
     data class AvatarSelected(val uri: Uri) : EditProfileIntent
     data object SaveProfile : EditProfileIntent
     data object NavigateBack : EditProfileIntent
+    data object ConfirmExit : EditProfileIntent
+    data object DismissExitConfirm : EditProfileIntent
     data object SnackbarDismissed : EditProfileIntent
 }
 

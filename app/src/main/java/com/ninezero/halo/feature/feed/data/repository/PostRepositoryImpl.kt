@@ -31,13 +31,11 @@ import javax.inject.Singleton
 
 @Singleton
 class PostRepositoryImpl @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val api: PostApi,
     private val postStateStore: PostStateStore,
     private val directUploader: DirectUploader
 ) : PostRepository {
-    // SSOT
-
     override fun observePost(postId: Int): Flow<Post?> {
         return postStateStore.observePost(postId)
     }
@@ -71,8 +69,8 @@ class PostRepositoryImpl @Inject constructor(
     override suspend fun getPostById(postId: Int): Result<Post> {
         return safeApiCall {
             api.getPostById(postId)
-        }.map { it.toDomain() }.also { result ->
-            result.getOrNull()?.let { cachePost(it) }
+        }.map { it.toDomain() }.onSuccess {
+            cachePost(it)
         }
     }
 
@@ -117,8 +115,8 @@ class PostRepositoryImpl @Inject constructor(
                     sectionTagId = sectionTagId
                 )
             )
-        }.map { it.toDomain() }.also { result ->
-            result.getOrNull()?.let { updateCachedPost(it) }
+        }.map { it.toDomain() }.onSuccess {
+            updateCachedPost(it)
         }
     }
 
@@ -131,15 +129,15 @@ class PostRepositoryImpl @Inject constructor(
     ): Result<Post> {
         fun String.toTextBody() = toRequestBody("text/plain".toMediaType())
 
-        // 사진은 읽은 순서로 파일 파트 번호, 못 읽은 사진은 뺌
+        // 하나라도 못 읽으면 수정 실패
         val files = mutableListOf<MultipartBody.Part>()
-        val refs = items?.mapNotNull { item ->
+        val refs = items?.map { item ->
             when (item) {
-                is NewMediaItem.Image ->
-                    MediaUtils.createUploadPart(context, item.uri, "mediaFiles", "image_${files.size}")?.let { part ->
-                        files += part
-                        MediaItemRefDto(fileIndex = files.lastIndex)
-                    }
+                is NewMediaItem.Image -> {
+                    files += MediaUtils.createUploadPart(context, item.uri, "mediaFiles", "image_${files.size}")
+                        ?: return Result.failure(IllegalStateException("이미지를 처리하지 못했습니다"))
+                    MediaItemRefDto(fileIndex = files.lastIndex)
+                }
                 is NewMediaItem.DirectUpload -> MediaItemRefDto(uploadId = item.uploadId)
             }
         }
@@ -153,18 +151,16 @@ class PostRepositoryImpl @Inject constructor(
                 items = refs?.toItemsPart(),
                 mediaFiles = files
             )
-        }.map { it.toDomain() }.also { result ->
-            result.getOrNull()?.let { updateCachedPost(it) }
+        }.map { it.toDomain() }.onSuccess {
+            updateCachedPost(it)
         }
     }
 
     override suspend fun deletePost(postId: Int): Result<Unit> {
         return safeApiCallUnit {
             api.deletePost(postId)
-        }.also { result ->
-            if (result.isSuccess) {
-                removeCachedPost(postId)
-            }
+        }.onSuccess {
+            removeCachedPost(postId)
         }
     }
 
@@ -194,8 +190,8 @@ class PostRepositoryImpl @Inject constructor(
             api.getMyPosts(cursor, limit, sort, contextType)
         }.map { response ->
             CursorPage(response.items.map { it.toDomain() }, response.nextCursor)
-        }.also { result ->
-            result.getOrNull()?.let { cachePosts(it.items) }
+        }.onSuccess {
+            cachePosts(it.items)
         }
     }
 
@@ -210,8 +206,8 @@ class PostRepositoryImpl @Inject constructor(
             api.getUserPosts(userId, cursor, limit, sort, contextType)
         }.map { response ->
             CursorPage(response.items.map { it.toDomain() }, response.nextCursor)
-        }.also { result ->
-            result.getOrNull()?.let { cachePosts(it.items) }
+        }.onSuccess {
+            cachePosts(it.items)
         }
     }
 

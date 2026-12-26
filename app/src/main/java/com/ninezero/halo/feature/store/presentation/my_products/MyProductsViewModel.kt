@@ -17,7 +17,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.launch
 import org.orbitmvi.orbit.OrbitContainer
 import org.orbitmvi.orbit.OrbitContainerHost
 import org.orbitmvi.orbit.syntax.Syntax
@@ -44,7 +43,6 @@ class MyProductsViewModel @Inject constructor(
         observeStoreEvents()
     }
 
-    // 하위 화면에서 바뀐 항목만 반영
     private fun observeStoreEvents() {
         storeEventBus.events
             .onEach { event ->
@@ -55,6 +53,14 @@ class MyProductsViewModel @Inject constructor(
 
                     else -> Unit
                 }
+            }
+            .launchIn(viewModelScope)
+    }
+
+    private fun observeGroupColors() {
+        preferencesManager.observeMyProductsGroupColors()
+            .onEach { storedColors ->
+                intent { reduce { state.copy(groupColors = storedColors.mapValues { Color(it.value) }) } }
             }
             .launchIn(viewModelScope)
     }
@@ -79,7 +85,6 @@ class MyProductsViewModel @Inject constructor(
             is MyProductsIntent.ShowDeleteDialog -> showDeleteDialog(intent.product)
             is MyProductsIntent.DismissDeleteDialog -> dismissDeleteDialog()
             is MyProductsIntent.ConfirmDelete -> confirmDelete()
-            is MyProductsIntent.DismissToast -> dismissToast()
             is MyProductsIntent.SnackbarDismissed -> dismissSnackbar()
             is MyProductsIntent.ToggleGroupCollapse -> toggleGroupCollapse(intent.tagId)
             is MyProductsIntent.ToggleTimeDealCollapse -> toggleTimeDealCollapse()
@@ -115,7 +120,7 @@ class MyProductsViewModel @Inject constructor(
             listGeneration.next()
             reduce {
                 val merged = state.products.mergeFreshHead(result.items) { it.id }
-                // 뒷부분을 이어 붙였으면 다음 커서도 그대로
+                // 기존 목록을 이어 붙였으면 커서도 그대로 사용
                 val keepsTail = merged.size > result.items.size
                 state.copy(
                     products = merged,
@@ -143,13 +148,13 @@ class MyProductsViewModel @Inject constructor(
             onFailure = { error ->
                 state.copy(
                     isRefreshing = false,
-                    toastMessage = error.message ?: "새로고침 실패"
+                    snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)
                 )
             }
         )
     }
 
-    private fun loadMore(): Job = intent {  // 자기를 다시 불러 타입 명시
+    private fun loadMore(): Job = intent {
         if (state.isLoading || !state.hasMore) return@intent
 
         reduce { state.copy(isLoading = true) }
@@ -158,7 +163,7 @@ class MyProductsViewModel @Inject constructor(
         productRepository.getMyProducts(state.nextCursor, PAGE_SIZE).onSuccess { result ->
             if (listGeneration.current() != generation) {
                 reduce { state.copy(isLoading = false) }
-                // 목록 수가 그대로라 트리거 대신 다시 요청
+                // 목록 수가 같으면 자동으로 더 불러오지 않아 직접 요청
                 if (state.hasMore) loadMore()
                 return@intent
             }
@@ -170,11 +175,11 @@ class MyProductsViewModel @Inject constructor(
                     hasMore = result.nextCursor != null
                 )
             }
-        }.onFailure { e ->
+        }.onFailure { error ->
             reduce {
                 state.copy(
                     isLoading = false,
-                    snackbarState = SnackbarState(message = e.message ?: "더 불러오기 실패")
+                    snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")
                 )
             }
         }
@@ -200,7 +205,7 @@ class MyProductsViewModel @Inject constructor(
             reduce {
                 state.copy(
                     snackbarState = SnackbarState(
-                        message = if (newStatus == ProductStatus.ACTIVE) "판매를 재개했습니다" else "판매를 종료했습니다"
+                        if (newStatus == ProductStatus.ACTIVE) "판매를 재개했습니다" else "판매를 종료했습니다"
                     )
                 )
             }
@@ -210,7 +215,7 @@ class MyProductsViewModel @Inject constructor(
                     products = state.products.map {
                         if (it.id == productId) target else it
                     },
-                    snackbarState = SnackbarState(message = error.message ?: "상태 변경에 실패했습니다")
+                    snackbarState = SnackbarState(error.message ?: "상태 변경에 실패했습니다")
                 )
             }
         }
@@ -242,7 +247,7 @@ class MyProductsViewModel @Inject constructor(
                     dealSetupProduct = null,
                     // 응답에 sectionTag 없어 로컬 값 보존
                     products = state.products.map { if (it.id == productId) updated.copy(sectionTag = it.sectionTag) else it },
-                    snackbarState = SnackbarState(message = "타임딜을 설정했습니다")
+                    snackbarState = SnackbarState("타임딜을 설정했습니다")
                 )
             }
             postSideEffect(MyProductsSideEffect.ScrollToTop)
@@ -250,7 +255,7 @@ class MyProductsViewModel @Inject constructor(
             reduce {
                 state.copy(
                     isSavingDeal = false,
-                    snackbarState = SnackbarState(message = error.message ?: "타임딜 설정에 실패했습니다")
+                    snackbarState = SnackbarState(error.message ?: "타임딜 설정에 실패했습니다")
                 )
             }
         }
@@ -262,12 +267,12 @@ class MyProductsViewModel @Inject constructor(
                 state.copy(
                     // 응답에 sectionTag 없어 로컬 값 보존
                     products = state.products.map { if (it.id == productId) updated.copy(sectionTag = it.sectionTag) else it },
-                    snackbarState = SnackbarState(message = "타임딜을 해제했습니다")
+                    snackbarState = SnackbarState("타임딜을 해제했습니다")
                 )
             }
         }.onFailure { error ->
             reduce {
-                state.copy(snackbarState = SnackbarState(message = error.message ?: "타임딜 해제에 실패했습니다"))
+                state.copy(snackbarState = SnackbarState(error.message ?: "타임딜 해제에 실패했습니다"))
             }
         }
     }
@@ -286,7 +291,7 @@ class MyProductsViewModel @Inject constructor(
 
         productRepository.deleteProduct(product.id).onSuccess {
             val updatedProducts = state.products.filter { it.id != product.id }
-            // 전체를 받았을 때만 섹션 색 정리
+            // 상품을 모두 받았을 때만 쓰지 않는 섹션 색 정리
             if (!state.hasMore) {
                 cleanupRemovedSectionColors(
                     oldProducts = state.products,
@@ -297,14 +302,14 @@ class MyProductsViewModel @Inject constructor(
                 state.copy(
                     deletingProduct = null,
                     products = updatedProducts,
-                    snackbarState = SnackbarState(message = "상품이 삭제되었습니다")
+                    snackbarState = SnackbarState("상품이 삭제되었습니다")
                 )
             }
         }.onFailure { error ->
             reduce {
                 state.copy(
                     deletingProduct = null,
-                    snackbarState = SnackbarState(message = error.message ?: "삭제에 실패했습니다")
+                    snackbarState = SnackbarState(error.message ?: "삭제에 실패했습니다")
                 )
             }
         }
@@ -325,23 +330,19 @@ class MyProductsViewModel @Inject constructor(
                 state.copy(
                     optionSheetProduct = null,
                     snackbarState = SnackbarState(
-                        message = "타임딜 진행 중에는 수정할 수 없습니다. 타임딜을 먼저 해제해주세요"
+                        "타임딜 진행 중에는 수정할 수 없습니다. 타임딜을 먼저 해제해주세요"
                     )
                 )
             }
             return@intent
         }
-        // 시트를 먼저 닫아야 새 화면이 시트 뒤로 먼저 뜨지 않음
+        // 새 화면이 시트 뒤에 뜨지 않게 시트를 먼저 닫음
         reduce { state.copy(optionSheetProduct = null) }
         postSideEffect(MyProductsSideEffect.NavigateToEditProduct(product.id))
     }
 
     private fun navigateToProductDetail(productId: Int) = intent {
         postSideEffect(MyProductsSideEffect.NavigateToProductDetail(productId))
-    }
-
-    private fun dismissToast() = intent {
-        reduce { state.copy(toastMessage = null) }
     }
 
     private fun dismissSnackbar() = intent {
@@ -368,20 +369,6 @@ class MyProductsViewModel @Inject constructor(
                 state.copy(groupColors = state.groupColors + (tagId to color))
             } else {
                 state.copy(groupColors = state.groupColors - tagId)
-            }
-        }
-    }
-
-    private fun observeGroupColors() {
-        viewModelScope.launch {
-            preferencesManager.observeMyProductsGroupColors().collect { storedColors ->
-                intent {
-                    reduce {
-                        state.copy(
-                            groupColors = storedColors.mapValues { Color(it.value) }
-                        )
-                    }
-                }
             }
         }
     }

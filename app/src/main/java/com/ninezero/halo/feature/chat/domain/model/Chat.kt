@@ -8,6 +8,7 @@ data class Chat(
     val lastMessage: LastMessageInfo?,
     val unreadCount: Int,
     val isArchived: Boolean,
+    val isMuted: Boolean = false,
     val isBlockedByMe: Boolean = false,
     val isBlockedByOther: Boolean = false,
     val createdAt: Long

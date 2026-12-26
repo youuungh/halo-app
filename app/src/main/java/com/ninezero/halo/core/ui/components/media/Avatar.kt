@@ -19,7 +19,6 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 
-/** 프로필 사진 */
 @Composable
 fun Avatar(
     model: Any?,

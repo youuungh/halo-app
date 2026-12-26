@@ -24,20 +24,16 @@ data class Post(
     val pendingId: Long? = null
 ) {
     val isUploading: Boolean get() = pendingId != null
-    val isRestricted: Boolean get() = !canAccess  // 블러 처리 조건
+    val isRestricted: Boolean get() = !canAccess
 }
 
-fun List<Post>.nextVideoUrlsAfter(currentPostId: Int?, count: Int): List<String> {  // 프리로드용, id 없으면 처음부터
-    val currentIndex = indexOfFirst { it.id == currentPostId }
-    val start = if (currentIndex >= 0) currentIndex + 1 else 0
-    return asSequence().drop(start)
-        .mapNotNull { post -> post.mediaAttachments.firstOrNull { it.type == MediaType.VIDEO }?.url }
-        .take(count)
-        .toList()
+/** 포스트별 첫 동영상, id와 url */
+fun List<Post>.videoUrlsById(): List<Pair<Int, String>> = mapNotNull { post ->
+    post.mediaAttachments.firstOrNull { it.type == MediaType.VIDEO }?.let { post.id to it.url }
 }
 
 /** 다음 포스트 첫 이미지 url 목록 */
-fun List<Post>.nextImageUrlsAfter(currentPostId: Int?, count: Int): List<String> {  // 프리페치용, id 없으면 처음부터
+fun List<Post>.nextImageUrlsAfter(currentPostId: Int?, count: Int): List<String> {  // 미리 받기용, id가 없으면 처음부터
     val currentIndex = indexOfFirst { it.id == currentPostId }
     val start = if (currentIndex >= 0) currentIndex + 1 else 0
     return asSequence().drop(start).take(count)

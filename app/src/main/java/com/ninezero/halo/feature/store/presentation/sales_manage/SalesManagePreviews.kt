@@ -55,7 +55,6 @@ internal fun previewSalesManageCancelDialogState(): SalesManageState {
 private val previewOrders = listOf(
     previewOrder(
         id = 1,
-        userId = 100,
         orderNumber = "2026030871483781",
         items = listOf(
             previewOrderItem(
@@ -88,7 +87,6 @@ private val previewOrders = listOf(
     ),
     previewOrder(
         id = 2,
-        userId = 101,
         orderNumber = "2026030771580591",
         items = listOf(
             previewOrderItem(
@@ -113,7 +111,6 @@ private val previewOrders = listOf(
     ),
     previewOrder(
         id = 3,
-        userId = 102,
         orderNumber = "2026030571669482",
         items = listOf(
             previewOrderItem(
@@ -139,7 +136,6 @@ private val previewOrders = listOf(
     ),
     previewOrder(
         id = 4,
-        userId = 103,
         orderNumber = "2026030471766292",
         items = listOf(
             previewOrderItem(
@@ -170,7 +166,6 @@ private val previewOrders = listOf(
 
 private fun previewOrder(
     id: Int,
-    userId: Int,
     orderNumber: String,
     items: List<OrderItem>,
     totalPrice: Long,

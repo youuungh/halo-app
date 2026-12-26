@@ -6,17 +6,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.datastore.ThemeMode
 import com.ninezero.halo.core.ui.components.bottomsheet.FloatingBottomSheet
 import com.ninezero.halo.core.ui.components.bottomsheet.SheetOptionItem
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 
@@ -26,14 +24,12 @@ fun ThemeBottomSheet(
     currentMode: ThemeMode,
     onModeChange: (ThemeMode) -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState()
+    modifier: Modifier = Modifier
 ) {
     val contentColor = MaterialTheme.colorScheme.surfaceVariant
 
     FloatingBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
         modifier = modifier
     ) {
         Column {
@@ -55,11 +51,7 @@ fun ThemeBottomSheet(
                             }
                         )
                         if (index < ThemeMode.entries.lastIndex) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                thickness = 0.5.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                            )
+                            HaloDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         }
                     }
                 }
@@ -93,11 +85,7 @@ private fun ThemeBottomSheetContentPreview() {
                                 onClick = {}
                             )
                             if (index < ThemeMode.entries.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    thickness = 0.5.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                )
+                                HaloDivider(modifier = Modifier.padding(horizontal = 16.dp))
                             }
                         }
                     }

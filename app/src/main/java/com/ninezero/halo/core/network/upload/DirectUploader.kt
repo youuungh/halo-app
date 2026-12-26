@@ -61,7 +61,7 @@ class DirectUploader @Inject constructor(
             throw e
         } catch (e: Exception) {
             Timber.e(e, "직접 업로드 실패: $uri")
-            Result.failure(exceptionFailure(e))  // API 호출과 같은 실패 문구
+            Result.failure(exceptionFailure(e))
         }
     }
 
@@ -69,10 +69,10 @@ class DirectUploader @Inject constructor(
         uri: Uri,
         prepare: suspend (mimeType: String, size: Long) -> Result<UploadTicket>
     ): Result<Int> {
-        val (mimeType, size) = withContext(Dispatchers.IO) {
+        val [mimeType, size] = withContext(Dispatchers.IO) {
             MediaUtils.resolveMimeType(context, uri) to (MediaUtils.getFileInfo(context, uri)?.fileSize ?: 0L)
         }
         val ticket = prepare(mimeType, size).getOrElse { return Result.failure(it) }
-        return upload(ticket.uploadUrl, uri, ticket.contentType).map { ticket.uploadId }  // 업로드 ID 반환
+        return upload(ticket.uploadUrl, uri, ticket.contentType).map { ticket.uploadId }
     }
 }

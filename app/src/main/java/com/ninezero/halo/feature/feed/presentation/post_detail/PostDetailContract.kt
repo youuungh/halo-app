@@ -13,9 +13,9 @@ data class PostDetailState(
     val post: Post? = null,
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
-    val isViewCountLoaded: Boolean = false,                     // API 응답 후 조회수 표시 여부
+    val isViewCountLoaded: Boolean = false,                     // 조회수를 받았는지 여부
     val error: String? = null,
-    // COMMENT 알림 진입
+    // 댓글 알림으로 들어온 경우 강조할 댓글
     val highlightCommentId: Int? = null,
     // 댓글
     val comments: List<Comment> = emptyList(),
@@ -26,7 +26,7 @@ data class PostDetailState(
     val commentsPage: Int = 1,
     val hasMoreComments: Boolean = true,
     val commentSortBy: CommentSortType = CommentSortType.POPULAR,
-    val isChangingSort: Boolean = false,  // 정렬 바꿔 다시 받는 중, 정렬·입력창 유지
+    val isChangingSort: Boolean = false,  // 정렬 변경 중, 정렬 버튼과 입력창은 유지
     // 확장된 답글
     val expandedCommentReplies: Map<Int, List<Comment>> = emptyMap(),
     val loadingRepliesCommentIds: Set<Int> = emptySet(),
@@ -39,7 +39,7 @@ data class PostDetailState(
     val replyToComment: Comment? = null,
     // 작성자
     val isFollowing: Boolean = false,
-    val showFollowingButton: Boolean = false,  // 이 화면에서 팔로우했을 때만 켬
+    val showFollowingButton: Boolean = false,  // 이 화면에서 팔로우한 경우에만 표시
     // 차단 다이얼로그
     val showBlockConfirmDialog: Boolean = false,
     val blockTargetUser: BlockTargetUser? = null,
@@ -87,11 +87,11 @@ sealed interface PostDetailIntent {
     data object SharePost : PostDetailIntent
     data object DismissShareSheet : PostDetailIntent
     data class ShareCompleted(val sharedRoomIds: List<Int>, val recipientCount: Int) : PostDetailIntent
-    // 네비게이션
+    // 내비게이션
     data class NavigateToChatRoom(val roomId: Int) : PostDetailIntent
     data class NavigateToUserProfile(val userId: Int) : PostDetailIntent
     data class NavigateToCommentDetail(val commentId: Int) : PostDetailIntent
-    // Snackbar
+    // 스낵바
     data object SnackbarDismissed : PostDetailIntent
 }
 
@@ -102,5 +102,4 @@ sealed interface PostDetailSideEffect {
     data class NavigateToEditPost(val postId: Int) : PostDetailSideEffect
     data object PostDeleted : PostDetailSideEffect
     data class NavigateToChatRoom(val roomId: Int) : PostDetailSideEffect
-    data class ShowCenterToast(val message: String) : PostDetailSideEffect
 }

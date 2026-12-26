@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,6 +32,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.bottomsheet.FloatingBottomSheet
+import com.ninezero.halo.core.ui.components.section.HaloDivider
+import com.ninezero.halo.core.util.toFormattedNumber
+import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.store.domain.model.OrderCreatorGroup
 import com.ninezero.halo.feature.store.domain.model.OrderItem
 import com.ninezero.halo.feature.store.presentation.components.OrderDetailItemRow
@@ -42,13 +42,11 @@ import com.ninezero.halo.feature.store.presentation.components.PriceBreakdownRow
 import com.ninezero.halo.feature.store.presentation.components.PriceSubLine
 import com.ninezero.halo.feature.store.presentation.components.PriceSubLines
 import com.ninezero.halo.feature.subscription.domain.model.SubscriptionPlanTier
-import java.text.NumberFormat
 
-/** 한 그룹에 리뷰 쓸 상품이 여럿일 때 고르는 시트 */
+/** 리뷰를 쓸 상품 선택 시트 */
 @Composable
 fun ReviewPickerSheet(
     items: List<OrderItem>,
-    numberFormat: NumberFormat,
     onPick: (OrderItem) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -63,7 +61,6 @@ fun ReviewPickerSheet(
         items.forEach { item ->
             OrderDetailItemRow(
                 item = item,
-                numberFormat = numberFormat,
                 showPrice = false,
                 modifier = Modifier.clickable { onPick(item) }
             )
@@ -72,7 +69,7 @@ fun ReviewPickerSheet(
     }
 }
 
-/** 배송 정보: 이름·전화 한 줄, 주소, 메모 */
+/** 배송 정보 */
 @Composable
 fun OrderShippingInfo(name: String, phone: String, address: String, memo: String?) {
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -106,7 +103,6 @@ fun OrderShippingInfo(name: String, phone: String, address: String, memo: String
     }
 }
 
-/** 결제 정보 금액 값 */
 @Immutable
 data class OrderPaymentAmounts(
     val productAmount: Long,
@@ -117,13 +113,11 @@ data class OrderPaymentAmounts(
     val paymentProviderText: String?
 )
 
-/** 결제 정보 */
 @Composable
 fun OrderPaymentSection(
     amounts: OrderPaymentAmounts,
     groups: List<OrderCreatorGroup>,
-    showEarn: Boolean,
-    numberFormat: NumberFormat
+    showEarn: Boolean
 ) {
     val discountColor = MaterialTheme.colorScheme.error
     var isShippingExpanded by rememberSaveable { mutableStateOf(false) }
@@ -133,19 +127,19 @@ fun OrderPaymentSection(
     val canExpand = groups.size > 1
 
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-        PriceBreakdownRow("상품 금액", "${numberFormat.format(amounts.productAmount)}원")
+        PriceBreakdownRow("상품 금액", amounts.productAmount.toFormattedPrice())
         if (amounts.productDiscount > 0L) {
-            PriceBreakdownRow("상품 할인", "-${numberFormat.format(amounts.productDiscount)}원", discountColor)
+            PriceBreakdownRow("상품 할인", "-${amounts.productDiscount.toFormattedPrice()}", discountColor)
         }
         if (amounts.couponDiscount > 0L) {
-            PriceBreakdownRow("쿠폰 할인", "-${numberFormat.format(amounts.couponDiscount)}원", discountColor)
+            PriceBreakdownRow("쿠폰 할인", "-${amounts.couponDiscount.toFormattedPrice()}", discountColor)
         }
         if (amounts.pointsUsed > 0L) {
-            PriceBreakdownRow("포인트 사용", "-${numberFormat.format(amounts.pointsUsed)}원", discountColor)
+            PriceBreakdownRow("포인트 사용", "-${amounts.pointsUsed.toFormattedPrice()}", discountColor)
         }
         ExpandableAmountRow(
             label = "배송비",
-            value = if (shippingTotal > 0L) "${numberFormat.format(shippingTotal)}원" else "무료",
+            value = if (shippingTotal > 0L) shippingTotal.toFormattedPrice() else "무료",
             style = MaterialTheme.typography.bodyMedium,
             isExpanded = isShippingExpanded,
             expandable = canExpand,
@@ -156,17 +150,13 @@ fun OrderPaymentSection(
                 val fee = group.shippingFee
                 PriceSubLine(
                     label = group.creatorName ?: "스토어",
-                    value = if (fee > 0L) "${numberFormat.format(fee)}원" else "무료",
+                    value = if (fee > 0L) fee.toFormattedPrice() else "무료",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-            modifier = Modifier.padding(vertical = 10.dp)
-        )
+        HaloDivider(modifier = Modifier.padding(vertical = 10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -179,7 +169,7 @@ fun OrderPaymentSection(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "${numberFormat.format(amounts.totalPrice)}원",
+                text = amounts.totalPrice.toFormattedPrice(),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -189,7 +179,7 @@ fun OrderPaymentSection(
         if (showEarn) {
             ExpandableAmountRow(
                 label = "적립 예정",
-                value = "${numberFormat.format(earnTotal)}P",
+                value = "${earnTotal.toFormattedNumber()}P",
                 style = MaterialTheme.typography.bodySmall,
                 isExpanded = isEarnExpanded,
                 expandable = groups.isNotEmpty(),
@@ -197,11 +187,11 @@ fun OrderPaymentSection(
             )
             ExpandedLines(visible = isEarnExpanded) {
                 groups.forEach { group ->
-                    // 요율은 서버값
+                    // 주문 당시 적립률
                     val tierPrefix = if (group.earnTier == SubscriptionPlanTier.FREE) "기본" else "멤버십"
                     PriceSubLine(
                         label = "${group.creatorName ?: "스토어"} · $tierPrefix ${(group.earnRate * 100).toInt()}%",
-                        value = "${numberFormat.format(group.earnPoints)}P",
+                        value = "${group.earnPoints.toFormattedNumber()}P",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -228,7 +218,7 @@ private fun ExpandableAmountRow(
             .then(
                 if (expandable) {
                     Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = null,
                         indication = null,
                         onClick = onToggle
                     )

@@ -18,7 +18,7 @@ object MembershipColors {
         @Composable @ReadOnlyComposable
         get() = if (LocalIsDarkTheme.current) HaloGradient else TextGradientLight
 
-    // 배지는 작아서 카드보다 진하게
+    // 뱃지는 작아서 카드보다 진하게
     val badgeBrush: Brush
         @Composable @ReadOnlyComposable
         get() {
@@ -35,7 +35,7 @@ object MembershipColors {
         @Composable @ReadOnlyComposable
         get() = gradient(if (LocalIsDarkTheme.current) listOf(0.2f, 0.16f, 0.16f) else listOf(0.16f, 0.14f, 0.14f))
 
-    // 묶음 카드는 면적이 넓어 요약 카드보다 옅게
+    // 면적이 넓어 더 옅게
     val groupCardBrush: Brush
         @Composable @ReadOnlyComposable
         get() = gradient(if (LocalIsDarkTheme.current) listOf(0.15f, 0.12f, 0.12f) else listOf(0.11f, 0.09f, 0.09f))
@@ -43,6 +43,11 @@ object MembershipColors {
     val groupCardBorder: Color
         @Composable @ReadOnlyComposable
         get() = if (LocalIsDarkTheme.current) CardBorderDark else CardBorderLight
+
+    /** 멤버십 카드 안 쿠폰 배경 */
+    val boxColor: Color
+        @Composable @ReadOnlyComposable
+        get() = if (LocalIsDarkTheme.current) MembershipLabelDark.copy(alpha = 0.14f) else MembershipBorderLight.copy(alpha = 0.12f)
 
     private fun gradient(alphas: List<Float>) = Brush.horizontalGradient(
         listOf(

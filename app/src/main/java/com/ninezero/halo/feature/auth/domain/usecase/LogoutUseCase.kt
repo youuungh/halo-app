@@ -14,10 +14,10 @@ class LogoutUseCase @Inject constructor(
     private val localAccountData: LocalAccountData
 ) {
     suspend operator fun invoke(): Result<Unit> {
-        // FCM 토큰 해제, 실패해도 진행
+        // 실패해도 계속 진행
         runCatching { fcmRegistrationRepository.deleteFid() }
 
-        // 로그아웃 성공 결과와 무관하게 로컬을 정리
+        // 서버 결과와 상관없이 로컬 데이터 정리
         val serverResult = repository.logout()
         serverResult.onFailure { Timber.w(it, "로그아웃 서버 요청 실패") }
 

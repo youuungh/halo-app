@@ -19,8 +19,11 @@ import com.ninezero.halo.feature.feed.domain.usecase.DeletePostUseCase
 import com.ninezero.halo.feature.feed.domain.usecase.GetHomeFeedUseCase
 import com.ninezero.halo.feature.feed.domain.usecase.ObserveCachedPostsUseCase
 import com.ninezero.halo.feature.feed.domain.usecase.TogglePinPostUseCase
-import com.ninezero.halo.feature.profile.domain.usecase.GetMyProfileUseCase
+import com.ninezero.halo.feature.profile.domain.usecase.ObserveMyProfileUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import org.orbitmvi.orbit.OrbitContainer
@@ -40,7 +43,7 @@ class FeedViewModel @Inject constructor(
     private val deletePostUseCase: DeletePostUseCase,
     private val togglePinPostUseCase: TogglePinPostUseCase,
     private val getCurrentUserIdUseCase: GetCurrentUserIdUseCase,
-    private val getMyProfileUseCase: GetMyProfileUseCase,
+    private val observeMyProfileUseCase: ObserveMyProfileUseCase,
     private val subscriptionEventBus: SubscriptionEventBus,
     private val pendingPostRepository: PendingPostRepository,
     private val postUploadEventRepository: PostUploadEventRepository
@@ -48,16 +51,16 @@ class FeedViewModel @Inject constructor(
 
     private val cachedPostsTracker = CachedPostsTracker()
 
-    // init 즉시 로드라 초기 로딩
     override val container: OrbitContainer<FeedState, FeedState, FeedSideEffect> =
         orbitContainer(FeedState(isLoading = true))
 
-    private val listGeneration = ListGeneration()  // 새로고침 뒤 늦게 온 더보기 응답 버림
+    private val listGeneration = ListGeneration()  // 새로고침 전에 보낸 더보기 응답 무시용
 
     init {
         observeCachedPosts()
         observeSubscriptionEvents()
         loadCurrentUser()
+        observeMyProfile()
         loadRecommendedCreators()
         loadFeed()
         observeUploadResults()
@@ -72,8 +75,8 @@ class FeedViewModel @Inject constructor(
     private fun observeCachedPosts() {
         observeCachedPostsUseCase()
             .onEach { cachedPosts ->
-                // 반영은 reduce 안에서, 동시 갱신 유실 방지
-                val (cachedPostsMap, previousCachedIds) = cachedPostsTracker.track(cachedPosts)
+                // 동시에 바뀌어도 빠지지 않게 reduce 안에서 반영
+                val [cachedPostsMap, previousCachedIds] = cachedPostsTracker.track(cachedPosts)
                 intent {
                     reduce {
                         state.copy(
@@ -90,11 +93,15 @@ class FeedViewModel @Inject constructor(
         val userId = getCurrentUserIdUseCase()
         reduce { state.copy(currentUserId = userId) }
         userId?.let { observePendingPosts(it) }
+    }
 
-        getMyProfileUseCase()
-            .onSuccess { profile ->
-                reduce { state.copy(isCurrentUserCreator = profile.isCreator) }
+    private fun observeMyProfile() {
+        observeMyProfileUseCase()
+            .filterNotNull()
+            .onEach { profile ->
+                intent { reduce { state.copy(isCurrentUserCreator = profile.isCreator) } }
             }
+            .launchIn(viewModelScope)
     }
 
     private fun observePendingPosts(authorId: Int) {
@@ -108,7 +115,7 @@ class FeedViewModel @Inject constructor(
     private fun observeUploadResults() {
         postUploadEventRepository.uploadEvents
             .onEach { event ->
-                // 커뮤니티 글은 피드에 없어 재로드 불필요
+                // 커뮤니티 글은 피드에 나오지 않음
                 if (event is PostUploadEvent.Success && event.creatorId == null) {
                     mergeFirstPageSilently()
                 }
@@ -116,7 +123,7 @@ class FeedViewModel @Inject constructor(
             .launchIn(viewModelScope)
     }
 
-    // 새 1페이지를 앞에 합쳐 받아 둔 글과 스크롤 위치 유지
+    // 첫 페이지만 새로 받아 합침, 스크롤 위치 유지
     private fun mergeFirstPageSilently() = intent {
         getHomeFeedUseCase(limit = PAGE_SIZE)
             .onSuccess { result ->
@@ -126,7 +133,10 @@ class FeedViewModel @Inject constructor(
 
     fun onIntent(intent: FeedIntent) {
         when (intent) {
-            is FeedIntent.LoadFeed -> { loadRecommendedCreators(); loadFeed() }
+            is FeedIntent.LoadFeed -> {
+                loadRecommendedCreators()
+                loadFeed()
+            }
             is FeedIntent.RefreshFeed -> refreshFeed()
             is FeedIntent.LoadMorePosts -> loadMorePosts()
             is FeedIntent.LikePost -> likePost(intent.postId)
@@ -148,16 +158,11 @@ class FeedViewModel @Inject constructor(
             is FeedIntent.NavigateToUserProfile -> navigateToUserProfile(intent.userId)
             is FeedIntent.NavigateToCreatorProfile -> navigateToCreatorProfile(intent.creatorId)
             is FeedIntent.SnackbarDismissed -> dismissSnackbar()
-            is FeedIntent.DismissCenterToast -> dismissCenterToast()
         }
     }
 
     private fun dismissSnackbar() = intent {
         reduce { state.copy(snackbarState = null) }
-    }
-
-    private fun dismissCenterToast() = intent {
-        reduce { state.copy(centerToastMessage = null) }
     }
 
     private fun loadRecommendedCreators() = intent {
@@ -198,7 +203,7 @@ class FeedViewModel @Inject constructor(
                     state.copy(
                         isLoading = false,
                         error = error.message ?: "알 수 없는 오류가 발생했습니다",
-                        centerToastMessage = "피드를 불러올 수 없습니다"
+                        snackbarState = SnackbarState("피드를 불러올 수 없습니다", isSystem = true)
                     )
                 }
             }
@@ -207,12 +212,18 @@ class FeedViewModel @Inject constructor(
     private fun refreshFeed() = intent {
         reduce { state.copy(isRefreshing = true) }
 
-        getPopularCreatorsUseCase(limit = 10)
+        val [creatorsResult, feedResult] = coroutineScope {
+            val creators = async { getPopularCreatorsUseCase(limit = 10) }
+            val feed = async { getHomeFeedUseCase(limit = PAGE_SIZE) }
+            creators.await() to feed.await()
+        }
+
+        creatorsResult
             .onSuccess { creators ->
                 reduce { state.copy(recommendedCreators = creators) }
             }
 
-        getHomeFeedUseCase(limit = PAGE_SIZE)
+        feedResult
             .onSuccess { result ->
                 listGeneration.next()
                 reduce {
@@ -229,7 +240,7 @@ class FeedViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         isRefreshing = false,
-                        centerToastMessage = "피드 새로고침 실패"
+                        snackbarState = SnackbarState("피드 새로고침에 실패했습니다", isSystem = true)
                     )
                 }
             }
@@ -261,7 +272,7 @@ class FeedViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         isLoading = false,
-                        centerToastMessage = "더 불러오기 실패"
+                        snackbarState = SnackbarState("더 불러오지 못했습니다")
                     )
                 }
             }
@@ -269,17 +280,17 @@ class FeedViewModel @Inject constructor(
 
     private fun likePost(postId: Int) = intent {
         postMutationDelegate.togglePostLike(postId, shouldLike = true)
-            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("좋아요 실패")) } }
+            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("좋아요에 실패했습니다")) } }
     }
 
     private fun unlikePost(postId: Int) = intent {
         postMutationDelegate.togglePostLike(postId, shouldLike = false)
-            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("좋아요 취소 실패")) } }
+            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("좋아요 취소에 실패했습니다")) } }
     }
 
     private fun bookmarkPost(postId: Int) = intent {
         val targetPost = state.posts.find { it.id == postId }
-        val shouldBookmark = !(targetPost?.isBookmarked ?: false)
+        val shouldBookmark = targetPost?.isBookmarked != true
 
         reduce {
             state.copy(
@@ -288,7 +299,7 @@ class FeedViewModel @Inject constructor(
         }
 
         postMutationDelegate.togglePostBookmark(postId, shouldBookmark)
-            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("저장 실패")) } }
+            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("저장에 실패했습니다")) } }
     }
 
     private fun navigateToPostDetail(postId: Int) = intent {
@@ -352,7 +363,7 @@ class FeedViewModel @Inject constructor(
             }
             .onFailure { error ->
                 reduce {
-                    state.copy(snackbarState = SnackbarState(error.message ?: "삭제 실패"))
+                    state.copy(snackbarState = SnackbarState(error.message ?: "삭제에 실패했습니다"))
                 }
             }
     }
@@ -372,7 +383,7 @@ class FeedViewModel @Inject constructor(
             .onFailure { error ->
                 reduce {
                     state.copy(
-                        snackbarState = SnackbarState(error.message ?: "고정 처리 실패")
+                        snackbarState = SnackbarState(error.message ?: "고정 처리에 실패했습니다")
                     )
                 }
             }
@@ -399,7 +410,7 @@ class FeedViewModel @Inject constructor(
             }
             .onFailure { error ->
                 reduce {
-                    state.copy(snackbarState = SnackbarState(error.message ?: "처리 실패"))
+                    state.copy(snackbarState = SnackbarState(error.message ?: "처리에 실패했습니다"))
                 }
             }
     }
@@ -429,19 +440,19 @@ class FeedViewModel @Inject constructor(
             }
             .onFailure { error ->
                 reduce {
-                    state.copy(snackbarState = SnackbarState(error.message ?: "차단 실패"))
+                    state.copy(snackbarState = SnackbarState(error.message ?: "차단에 실패했습니다"))
                 }
             }
     }
 
     private fun followUser(userId: Int) = intent {
         postMutationDelegate.toggleAuthorFollow(userId, shouldFollow = true)
-            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("팔로우 실패")) } }
+            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("팔로우에 실패했습니다")) } }
     }
 
     private fun unfollowUser(userId: Int) = intent {
         postMutationDelegate.toggleAuthorFollow(userId, shouldFollow = false)
-            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("팔로우 취소 실패")) } }
+            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("팔로우 취소에 실패했습니다")) } }
     }
 
     private fun sharePost(postId: Int) = intent {

@@ -71,7 +71,7 @@ sealed interface ExploreIntent {
     data object DismissShareSheet : ExploreIntent
     data class ShareCompleted(val sharedRoomIds: List<Int>, val recipientCount: Int) : ExploreIntent
     data class NavigateToChatRoom(val roomId: Int) : ExploreIntent
-    // 네비게이션
+    // 내비게이션
     data class NavigateToPostDetail(val postId: Int) : ExploreIntent
     data class NavigateToUserProfile(val userId: Int) : ExploreIntent
     data class NavigateToBannerLink(val banner: Banner) : ExploreIntent

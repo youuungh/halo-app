@@ -27,7 +27,7 @@ import com.ninezero.halo.core.media.MediaUtils
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 
-/** 고른 미디어 미리보기 크기, 글과 댓글이 다름 */
+/** 미리보기 크기, 글과 댓글이 다름 */
 class MediaPreviewSizes(
     val singleMinRatio: Float,
     val singleMaxRatio: Float,
@@ -53,7 +53,7 @@ class MediaPreviewSizes(
     }
 }
 
-/** 고른 사진·영상 미리보기 */
+/** 고른 사진·동영상 미리보기 */
 @Composable
 fun SelectedMediaRow(
     uris: List<Uri>,
@@ -83,7 +83,7 @@ fun SelectedMediaRow(
             // 동영상은 실제 비율, 로드 전 16:9
             val videoRatio by produceState(16f / 9f, singleUri, isVideo) {
                 if (isVideo) {
-                    val (w, h) = MediaUtils.getVideoDimensions(context, singleUri)
+                    val [w, h] = MediaUtils.getVideoDimensions(context, singleUri)
                     if (w != null && h != null && w > 0 && h > 0) value = w.toFloat() / h
                 }
             }
@@ -127,7 +127,7 @@ fun SelectedMediaRow(
                     }
                     val videoRatio by produceState(16f / 9f, uri, isVideo) {
                         if (isVideo) {
-                            val (w, h) = MediaUtils.getVideoDimensions(context, uri)
+                            val [w, h] = MediaUtils.getVideoDimensions(context, uri)
                             if (w != null && h != null && w > 0 && h > 0) value = w.toFloat() / h
                         }
                     }

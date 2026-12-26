@@ -48,7 +48,6 @@ private val DealOverlayScrim = Brush.verticalGradient(
     1f to Color.Black.copy(alpha = 0.42f)
 )
 
-/** 타임딜 띠 */
 @Composable
 fun DealBand(
     dealEndAtMillis: Long,
@@ -90,7 +89,6 @@ fun DealBand(
     }
 }
 
-/** 타임딜 카운트다운 오버레이 */
 @Composable
 fun DealCountdownImageOverlay(
     dealEndAtMillis: Long,

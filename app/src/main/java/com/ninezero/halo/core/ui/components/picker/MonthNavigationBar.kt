@@ -26,7 +26,6 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 
-/** 월 이동 바 */
 @Composable
 fun MonthNavigationBar(
     monthDisplay: String,

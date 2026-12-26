@@ -12,7 +12,6 @@ import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 
-/** 포스트 작성자 뱃지 */
 @Composable
 fun PostAuthorBadge(modifier: Modifier = Modifier) {
     Text(

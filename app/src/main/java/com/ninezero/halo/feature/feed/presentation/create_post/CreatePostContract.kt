@@ -14,29 +14,28 @@ data class CreatePostState(
     val selectedMediaUris: List<Uri> = emptyList(),
     val isSubmitting: Boolean = false,
     val snackbarState: SnackbarState? = null,
-    // PostDraft 관련
+    // 임시 저장
     val drafts: List<PostDraft> = emptyList(),
-    val isDraftLoading: Boolean = false,
     val showDraftBottomSheet: Boolean = false,
     val showDraftDeletedSnackbar: Boolean = false,
-    // 수정 모드 관련
+    // 수정 모드
     val isEditMode: Boolean = false,
     val editPostId: Int? = null,
     val originalMediaItems: List<MediaItem> = emptyList(),
-    val originalContent: String = "",  // 나가기 확인은 원본과 달라졌을 때만
-    // 커뮤니티 글 작성 모드 관련
+    val originalContent: String = "",  // 바뀐 내용이 있는지 비교용
+    // 커뮤니티 글 작성 모드
     val isCommunityMode: Boolean = false,
     val communityCreatorId: Int? = null,
-    // 태그 관련
+    // 태그
     val showTagBottomSheet: Boolean = false,
     val tags: List<String> = emptyList(),                       // 일반 태그 최대 5개
-    val pendingTags: List<String> = emptyList(),                // 바텀시트에서 편집 중인 임시 태그
-    val sectionTags: List<Tag> = emptyList(),                   // 섹션 태그 목록
+    val pendingTags: List<String> = emptyList(),                // 시트에서 편집 중인 태그
+    val sectionTags: List<Tag> = emptyList(),                   // 섹션 태그
     val selectedSectionTagId: Int? = null,
-    val tempSectionTagId: Int? = null,                          // 바텀시트에서 선택 중인 임시 섹션 태그 ID
+    val tempSectionTagId: Int? = null,                          // 시트에서 고른 섹션 태그 id
     val isLoadingSectionTags: Boolean = false,
     val tagSnackbarMessage: String? = null,
-    // 상세설정 관련
+    // 상세설정
     val showSettingsBottomSheet: Boolean = false,
     val isSecret: Boolean = false,                              // 비밀글, 커뮤니티 전용
     val requiredTier: SubscriptionPlanTier = SubscriptionPlanTier.FREE,  // 멤버십 티어, 크리에이터 전용
@@ -51,18 +50,18 @@ sealed interface CreatePostIntent {
     data object SubmitPost : CreatePostIntent
     data object NavigateBack : CreatePostIntent
     data object SnackbarDismissed : CreatePostIntent
-    // PostDraft 관련
+    // 임시 저장
     data object OpenDraftBottomSheet : CreatePostIntent
     data object CloseDraftBottomSheet : CreatePostIntent
-    // 두 옵션 모두 저장이 끝난 뒤 실행, 실패면 남음
+    // 저장이 끝난 뒤 실행, 실패하면 화면에 남음
     data class SaveDraft(val exitAfterSave: Boolean = false, val openDraftsAfterSave: Boolean = false) : CreatePostIntent
     data class LoadDraft(val draft: PostDraft) : CreatePostIntent
     data class DeleteDraft(val draft: PostDraft) : CreatePostIntent
     data object DismissDraftDeletedSnackbar : CreatePostIntent
-    // 태그 관련
+    // 태그
     data object OpenTagBottomSheet : CreatePostIntent
     data object CloseTagBottomSheet : CreatePostIntent
-    data object ConfirmTagChanges : CreatePostIntent  // 태그 변경사항 적용
+    data object ConfirmTagChanges : CreatePostIntent
     data class AddTag(val tag: String) : CreatePostIntent
     data class RemoveTag(val tag: String) : CreatePostIntent
     data class SelectSectionTag(val tagId: Int?) : CreatePostIntent
@@ -70,7 +69,7 @@ sealed interface CreatePostIntent {
     data class UpdateSectionTag(val tagId: Int, val name: String) : CreatePostIntent
     data class DeleteSectionTag(val tagId: Int) : CreatePostIntent
     data object DismissTagSnackbar : CreatePostIntent
-    // 상세설정 관련
+    // 상세설정
     data object OpenSettingsBottomSheet : CreatePostIntent
     data object CloseSettingsBottomSheet : CreatePostIntent
     data class SetIsSecret(val isSecret: Boolean) : CreatePostIntent
@@ -79,7 +78,7 @@ sealed interface CreatePostIntent {
 
 sealed interface CreatePostSideEffect {
     data object NavigateBack : CreatePostSideEffect
-    data object PostSubmitted : CreatePostSideEffect  // 업로드 큐 추가됨
-    data object PostUpdated : CreatePostSideEffect    // 수정 완료
+    data object PostSubmitted : CreatePostSideEffect
+    data object PostUpdated : CreatePostSideEffect
     data class ShowToast(val message: String) : CreatePostSideEffect
 }

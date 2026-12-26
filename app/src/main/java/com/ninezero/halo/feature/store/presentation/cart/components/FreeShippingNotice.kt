@@ -44,7 +44,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloGradientEnd
 import com.ninezero.halo.core.ui.theme.HaloGradientMid1
@@ -53,7 +52,7 @@ import com.ninezero.halo.core.ui.theme.HaloGradientStart
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.core.ui.theme.LocalIsDarkTheme
 import com.ninezero.halo.core.util.Constants
-import java.text.NumberFormat
+import com.ninezero.halo.core.util.toFormattedPrice
 
 private const val SHINE_DURATION = 1100
 private val TextShineColors = listOf(
@@ -75,7 +74,6 @@ private val BandShineColors = listOf(
 @Composable
 fun FreeShippingNotice(
     subtotal: Long,
-    numberFormat: NumberFormat,
     modifier: Modifier = Modifier
 ) {
     val threshold = Constants.Commerce.FREE_SHIPPING_THRESHOLD.toLong()
@@ -89,7 +87,7 @@ fun FreeShippingNotice(
     val primary = MaterialTheme.colorScheme.primary
     val barStartColor = lerp(primary, Color.White, if (LocalIsDarkTheme.current) 0.3f else 0.45f)
 
-    // 1이면 쉬는 상태, 처음부터 달성이면 재생 안 함
+    // 1 = 멈춤, 처음부터 무료배송이면 효과 없음
     val shine = remember { Animatable(1f) }
     var wasReached by remember { mutableStateOf(isReached) }
     LaunchedEffect(isReached) {
@@ -125,7 +123,7 @@ fun FreeShippingNotice(
                     append("무료배송 조건 달성")
                 } else {
                     withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                        append("${numberFormat.format(remaining)}원")
+                        append(remaining.toFormattedPrice())
                     }
                     append(" 더 담으면 ")
                     withStyle(SpanStyle(color = primary, fontWeight = FontWeight.SemiBold)) {
@@ -136,7 +134,7 @@ fun FreeShippingNotice(
             style = MaterialTheme.typography.bodySmall,
             fontWeight = if (isReached) FontWeight.SemiBold else null,
             color = if (isReached) primary else MaterialTheme.colorScheme.onSurface,
-            // 글자 모양에만 그라데이션 빛을 입힘
+            // 글자에만 빛 효과 적용
             modifier = Modifier
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
@@ -167,7 +165,6 @@ fun FreeShippingNotice(
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                // 채운 길이 안에서 옅은 파랑 → 파랑
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
@@ -193,8 +190,8 @@ private fun FreeShippingNoticePreview() {
     HaloTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column {
-                FreeShippingNotice(subtotal = 14_000L, numberFormat = rememberKoreanNumberFormat())
-                FreeShippingNotice(subtotal = 52_000L, numberFormat = rememberKoreanNumberFormat())
+                FreeShippingNotice(subtotal = 14_000L)
+                FreeShippingNotice(subtotal = 52_000L)
             }
         }
     }

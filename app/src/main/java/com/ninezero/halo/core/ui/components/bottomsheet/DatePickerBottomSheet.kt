@@ -23,13 +23,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -48,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
 import com.ninezero.halo.core.ui.components.picker.WheelPicker
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import dev.chrisbanes.haze.HazeState
@@ -56,7 +54,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
 
-/** 날짜 선택 시트 */
 @Composable
 fun DatePickerBottomSheet(
     initialDate: LocalDateTime,
@@ -67,7 +64,7 @@ fun DatePickerBottomSheet(
     title: String = "날짜 선택",
     includeTime: Boolean = false
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberHaloSheetState()
 
     var selectedDate by remember { mutableStateOf(initialDate.toLocalDate()) }
     var selectedHour by remember { mutableIntStateOf(initialDate.hour) }
@@ -117,9 +114,7 @@ private fun DatePickerBottomSheetContent(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val density = LocalDensity.current
     val hazeState = remember { HazeState() }
-    val backgroundColor = MaterialTheme.colorScheme.surface
     var headerHeight by remember { mutableStateOf(0.dp) }
 
     Box(
@@ -140,11 +135,7 @@ private fun DatePickerBottomSheetContent(
             )
 
             if (includeTime) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
+                HaloDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 TimeWheelSection(
                     selectedHour = selectedHour,
                     selectedMinute = selectedMinute,
@@ -187,12 +178,10 @@ private fun CustomCalendar(
             targetState = isWheelPickerMode,
             transitionSpec = {
                 if (targetState) {
-                    // 캘린더 → 휠: 캘린더는 위로, 휠은 아래에서
                     (fadeIn() + slideInVertically { it / 2 }) togetherWith
                             (fadeOut() + slideOutVertically { -it / 2 }) using
                             SizeTransform(clip = false)
                 } else {
-                    // 휠 → 캘린더: 휠은 아래로, 캘린더는 위에서
                     (fadeIn() + slideInVertically { -it / 2 }) togetherWith
                             (fadeOut() + slideOutVertically { it / 2 }) using
                             SizeTransform(clip = false)
@@ -455,33 +444,17 @@ private fun DateWheelPicker(
     val currentYear = LocalDate.now().year
     val startYear = minDate?.year ?: (currentYear - 50)
     val endYear = currentYear + 10
-    val years = (startYear..endYear).toList()
-    val months = (1..12).toList()
 
-    var selectedYear by remember { mutableIntStateOf(selectedDate.year) }
-    var selectedMonth by remember { mutableIntStateOf(selectedDate.monthValue) }
-    var selectedDay by remember { mutableIntStateOf(selectedDate.dayOfMonth) }
-
-    val daysInMonth = YearMonth.of(selectedYear, selectedMonth).lengthOfMonth()
-    val days = (1..daysInMonth).toList()
-
-    // 월·년 변경으로 일수가 줄면 일을 clamp
-    val clampedDay = selectedDay.coerceAtMost(daysInMonth)
-    if (clampedDay != selectedDay) {
-        selectedDay = clampedDay
+    var date by remember { mutableStateOf(selectedDate) }
+    val updateDate = { newDate: LocalDate ->
+        date = if (minDate != null && newDate.isBefore(minDate)) minDate else newDate
+        onDateChanged(date)
     }
 
-    // minDate 제약 강제
-    fun buildDate(year: Int, month: Int, day: Int): LocalDate {
-        val maxDay = YearMonth.of(year, month).lengthOfMonth()
-        val safeDay = day.coerceAtMost(maxDay)
-        val date = LocalDate.of(year, month, safeDay)
-        return if (minDate != null && date.isBefore(minDate)) minDate else date
-    }
-
-    val yearIndex = years.indexOf(selectedYear).coerceAtLeast(0)
-    val monthIndex = months.indexOf(selectedMonth).coerceAtLeast(0)
-    val dayIndex = days.indexOf(clampedDay).coerceAtLeast(0)
+    val yearLabels = remember(startYear, endYear) { (startYear..endYear).map { "${it}년" } }
+    val monthLabels = remember { (1..12).map { "${it}월" } }
+    val daysInMonth = date.lengthOfMonth()
+    val dayLabels = remember(daysInMonth) { (1..daysInMonth).map { "${it}일" } }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -497,7 +470,7 @@ private fun DateWheelPicker(
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Text(
-                text = "${selectedYear}년 ${selectedMonth}월 ${clampedDay}일",
+                text = "${date.year}년 ${date.monthValue}월 ${date.dayOfMonth}일",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -517,45 +490,25 @@ private fun DateWheelPicker(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // 없는 날짜면 말일로 맞춰짐
             WheelPicker(
-                items = years.map { "${it}년" },
-                selectedIndex = yearIndex,
-                onSelectedChanged = { index ->
-                    selectedYear = years[index]
-                    val newDate = buildDate(selectedYear, selectedMonth, selectedDay)
-                    selectedYear = newDate.year
-                    selectedMonth = newDate.monthValue
-                    selectedDay = newDate.dayOfMonth
-                    onDateChanged(newDate)
-                },
+                items = yearLabels,
+                selectedIndex = (date.year - startYear).coerceIn(yearLabels.indices),
+                onSelectedChanged = { index -> updateDate(date.withYear(startYear + index)) },
                 modifier = Modifier.weight(1f)
             )
 
             WheelPicker(
-                items = months.map { "${it}월" },
-                selectedIndex = monthIndex,
-                onSelectedChanged = { index ->
-                    selectedMonth = months[index]
-                    val newDate = buildDate(selectedYear, selectedMonth, selectedDay)
-                    selectedYear = newDate.year
-                    selectedMonth = newDate.monthValue
-                    selectedDay = newDate.dayOfMonth
-                    onDateChanged(newDate)
-                },
+                items = monthLabels,
+                selectedIndex = date.monthValue - 1,
+                onSelectedChanged = { index -> updateDate(date.withMonth(index + 1)) },
                 modifier = Modifier.weight(1f)
             )
 
             WheelPicker(
-                items = days.map { "${it}일" },
-                selectedIndex = dayIndex,
-                onSelectedChanged = { index ->
-                    selectedDay = days[index]
-                    val newDate = buildDate(selectedYear, selectedMonth, selectedDay)
-                    selectedYear = newDate.year
-                    selectedMonth = newDate.monthValue
-                    selectedDay = newDate.dayOfMonth
-                    onDateChanged(newDate)
-                },
+                items = dayLabels,
+                selectedIndex = date.dayOfMonth - 1,
+                onSelectedChanged = { index -> updateDate(date.withDayOfMonth(index + 1)) },
                 modifier = Modifier.weight(1f)
             )
         }

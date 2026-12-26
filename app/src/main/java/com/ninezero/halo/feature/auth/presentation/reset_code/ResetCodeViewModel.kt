@@ -1,8 +1,10 @@
 package com.ninezero.halo.feature.auth.presentation.reset_code
 
+import android.os.SystemClock
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import com.ninezero.halo.core.util.Constants
+import com.ninezero.halo.core.util.secondsUntil
 import com.ninezero.halo.feature.auth.domain.usecase.RequestPasswordResetUseCase
 import com.ninezero.halo.feature.auth.domain.usecase.VerifyResetCodeUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -30,7 +32,7 @@ class ResetCodeViewModel @Inject constructor(
     private var resendWaitJob: Job? = null
 
     init {
-        // 직전 화면에서 코드가 막 발송된 상태로 진입
+        // 이전 화면에서 코드를 이미 보냄
         startExpireTimer()
         startResendWait()
     }
@@ -105,20 +107,22 @@ class ResetCodeViewModel @Inject constructor(
 
     private fun startExpireTimer() {
         expireTimerJob?.cancel()
+        val endAt = SystemClock.elapsedRealtime() + ResetCodeState.CODE_EXPIRE_SECONDS * 1_000L
         expireTimerJob = intent {
             while (state.remainingSeconds > 0) {
                 delay(1_000)
-                reduce { state.copy(remainingSeconds = state.remainingSeconds - 1) }
+                reduce { state.copy(remainingSeconds = secondsUntil(endAt)) }
             }
         }
     }
 
     private fun startResendWait() {
         resendWaitJob?.cancel()
+        val endAt = SystemClock.elapsedRealtime() + ResetCodeState.RESEND_WAIT_SECONDS * 1_000L
         resendWaitJob = intent {
             while (state.resendWaitSeconds > 0) {
                 delay(1_000)
-                reduce { state.copy(resendWaitSeconds = state.resendWaitSeconds - 1) }
+                reduce { state.copy(resendWaitSeconds = secondsUntil(endAt)) }
             }
         }
     }

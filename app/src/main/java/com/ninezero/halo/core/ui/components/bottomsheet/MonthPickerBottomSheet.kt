@@ -7,25 +7,21 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import java.time.YearMonth
 
-/** 월 선택 시트 */
 @Composable
 fun MonthPickerBottomSheet(
     availableMonths: List<YearMonth>,
@@ -34,7 +30,7 @@ fun MonthPickerBottomSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberHaloSheetState()
 
     FloatingBottomSheet(
         onDismissRequest = onDismiss,
@@ -58,16 +54,14 @@ private fun MonthPickerContent(
     onMonthSelected: (YearMonth) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val density = LocalDensity.current
     val hazeState = remember { HazeState() }
-    val backgroundColor = MaterialTheme.colorScheme.surface
     var headerHeight by remember { mutableStateOf(0.dp) }
 
     Box(modifier = Modifier.fillMaxWidth()) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 320.dp)  // 4줄 반만 보여 아래 줄이 잘려 스크롤되는 게 보임
+                .heightIn(max = 320.dp)  // 더 있다는 게 보이도록 4줄 반 높이
                 .hazeSource(hazeState)
                 .blockSheetFling(),
             contentPadding = PaddingValues(
@@ -86,11 +80,7 @@ private fun MonthPickerContent(
                     onClick = { onMonthSelected(month) }
                 )
                 if (month != availableMonths.last()) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
+                    HaloDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 }
             }
         }

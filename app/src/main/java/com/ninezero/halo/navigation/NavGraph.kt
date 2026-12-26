@@ -74,7 +74,6 @@ import com.ninezero.halo.feature.subscription.presentation.membership_manage.Mem
 import com.ninezero.halo.feature.subscription.presentation.my_subscriptions.MySubscriptionsScreen
 import com.ninezero.halo.feature.subscription.presentation.subscription_sheet.SubscriptionSheetHost
 
-// 콘텐츠 딥링크 패턴, 필수 인자는 path로 매핑
 private inline fun <reified T : Screen> contentDeepLinks(path: String) = listOf(
     navDeepLink<T>(basePath = "${DeepLinks.SCHEME}://$path"),
     navDeepLink<T>(basePath = "${DeepLinks.WEB_BASE}/$path")
@@ -88,11 +87,11 @@ fun HaloNavGraph(
     SubscriptionSheetHost(
         onNavigateToMySubscriptions = { navController.navigateUnlessOnTop(Screen.MySubscriptions) }
     ) {
-        // 뒤로는 dropUnlessStarted, 연타로 빈 화면 방지
+        // 뒤로가기를 연타해도 빈 화면이 되지 않게 dropUnlessStarted 사용
         NavHost(
             navController = navController,
             startDestination = startDestination,
-            // 예측형 뒤로 가기는 일반 화면만, 모달은 기존 전환
+            // 모달 화면은 예측형 뒤로가기 대신 기존 전환 사용
             predictivePopEnterTransition = {
                 if (initialState.isModalDestination()) pushPopEnter() else EnterTransition.None
             },
@@ -102,8 +101,8 @@ fun HaloNavGraph(
         ) {
             // 인증
             screen<Screen.Welcome>(
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter
+                enterTransition = null,
+                popExitTransition = pushExit
             ) {
                 WelcomeScreen(
                     onNavigateToHome = {
@@ -124,12 +123,7 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.Login>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.Login> {
                 LoginScreen(
                     onNavigateToHome = {
                         navController.navigate(Screen.Main) {
@@ -146,12 +140,7 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.Register>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.Register> {
                 RegisterScreen(
                     onNavigateToLogin = {
                         navController.navigate(Screen.Login) {
@@ -165,16 +154,11 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.VerifyEmail>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.VerifyEmail> {
                 VerifyEmailScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToHome = {
-                        // 코드 검증이 곧 로그인이라 인증 스택 비움
+                        // 인증하면 바로 로그인되므로 인증 화면 제거
                         navController.navigate(Screen.Main) {
                             popUpTo<Screen.Welcome> { inclusive = true }
                         }
@@ -182,12 +166,7 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.ForgotPassword>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.ForgotPassword> {
                 ForgotPasswordScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToResetCode = { email ->
@@ -196,16 +175,11 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.ResetCode>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.ResetCode> {
                 ResetCodeScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToResetPassword = { resetToken ->
-                        // 코드 화면으로 못 돌아가게 스택 정리
+                        // 코드 입력 화면으로 돌아가지 않게
                         navController.navigate(Screen.ResetPassword(resetToken)) {
                             popUpTo<Screen.Login>()
                         }
@@ -213,27 +187,17 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.ResetPassword>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.ResetPassword> {
                 ResetPasswordScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToLogin = {
-                        // 재설정 플로우 전부 제거 후 로그인
+                        // 비밀번호 재설정 화면을 모두 닫고 로그인으로
                         navController.popBackStack(Screen.Login, inclusive = false)
                     }
                 )
             }
 
-            screen<Screen.SocialUsername>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.SocialUsername> {
                 SocialUsernameScreen(
                     onNavigateToHome = {
                         navController.navigate(Screen.Main) {
@@ -246,8 +210,8 @@ fun HaloNavGraph(
 
             // 메인
             screen<Screen.Main>(
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter
+                enterTransition = null,
+                popExitTransition = pushExit
             ) {
                 MainScreen(
                     onNavigateToCreatePost = {
@@ -290,7 +254,8 @@ fun HaloNavGraph(
                     onNavigateToCreateCommunityPost = { creatorId ->
                         navController.navigateUnlessOnTop(Screen.CreateCommunityPost(creatorId))
                     },
-                    onNavigateToFollowList = { userId, displayName, initialTab, followerCount, followingCount, subscriberCount, showSubscribers ->
+                    onNavigateToFollowList = { userId, displayName, initialTab, followerCount, followingCount,
+                                               subscriberCount, showSubscribers ->
                         navController.navigateUnlessOnTop(
                             Screen.FollowList(
                                 userId = userId,
@@ -346,12 +311,7 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.Notifications>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.Notifications> {
                 NotificationScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToPostDetail = { postId, highlightCommentId ->
@@ -403,11 +363,7 @@ fun HaloNavGraph(
 
             // 피드
             screen<Screen.PostDetail>(
-                deepLinks = contentDeepLinks<Screen.PostDetail>(DeepLinks.PATH_POST),
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
+                deepLinks = contentDeepLinks<Screen.PostDetail>(DeepLinks.PATH_POST)
             ) {
                 PostDetailScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
@@ -429,12 +385,7 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.CommentDetail>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.CommentDetail> {
                 CommentDetailScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToUserProfile = { userId ->
@@ -455,45 +406,25 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.CreatePost>(
-                enterTransition = { slideInUp() },
-                exitTransition = { slideOutUp() },
-                popEnterTransition = { slideInDown() },
-                popExitTransition = { slideOutDown() }
-            ) {
+            modalScreen<Screen.CreatePost> {
                 CreatePostScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() }
                 )
             }
 
-            screen<Screen.EditPost>(
-                enterTransition = { slideInUp() },
-                exitTransition = { slideOutUp() },
-                popEnterTransition = { slideInDown() },
-                popExitTransition = { slideOutDown() }
-            ) {
+            modalScreen<Screen.EditPost> {
                 CreatePostScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() }
                 )
             }
 
-            screen<Screen.CreateCommunityPost>(
-                enterTransition = { slideInUp() },
-                exitTransition = { slideOutUp() },
-                popEnterTransition = { slideInDown() },
-                popExitTransition = { slideOutDown() }
-            ) {
+            modalScreen<Screen.CreateCommunityPost> {
                 CreatePostScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() }
                 )
             }
 
-            screen<Screen.Reply>(
-                enterTransition = { slideInUp() },
-                exitTransition = { slideOutUp() },
-                popEnterTransition = { slideInDown() },
-                popExitTransition = { slideOutDown() }
-            ) {
+            modalScreen<Screen.Reply> {
                 ReplyScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToProfile = { userId ->
@@ -504,11 +435,7 @@ fun HaloNavGraph(
 
             // 프로필
             screen<Screen.UserProfile>(
-                deepLinks = contentDeepLinks<Screen.UserProfile>(DeepLinks.PATH_PROFILE),
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
+                deepLinks = contentDeepLinks<Screen.UserProfile>(DeepLinks.PATH_PROFILE)
             ) {
                 UserProfileScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
@@ -557,7 +484,8 @@ fun HaloNavGraph(
                     onNavigateToCreateCommunityPost = { creatorId ->
                         navController.navigateUnlessOnTop(Screen.CreateCommunityPost(creatorId))
                     },
-                    onNavigateToFollowList = { userId, displayName, initialTab, followerCount, followingCount, subscriberCount, showSubscribers ->
+                    onNavigateToFollowList = { userId, displayName, initialTab, followerCount, followingCount,
+                                               subscriberCount, showSubscribers ->
                         navController.navigateUnlessOnTop(
                             Screen.FollowList(
                                 userId = userId,
@@ -567,7 +495,7 @@ fun HaloNavGraph(
                                 followingCount = followingCount,
                                 subscriberCount = subscriberCount,
                                 showSubscribers = showSubscribers,
-                                isMyProfile = showSubscribers  // showSubscribers는 내 프로필 구독자 탭만 true
+                                isMyProfile = showSubscribers  // 구독자 탭은 내 프로필에만 있음
                             )
                         )
                     },
@@ -577,12 +505,7 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.FollowList>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.FollowList> {
                 FollowListScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToUserProfile = { userId ->
@@ -603,21 +526,10 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.SectionDetail>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) { backStackEntry ->
+            screen<Screen.SectionDetail> { backStackEntry ->
                 val route = backStackEntry.toRoute<Screen.SectionDetail>()
-                val sectionType = try {
-                    SectionType.valueOf(route.sectionType)
-                } catch (e: Exception) {
-                    SectionType.PINNED_POST
-                }
-
                 SectionDetailScreen(
-                    sectionType = sectionType,
+                    sectionType = SectionType.valueOf(route.sectionType),
                     creatorId = route.creatorId,
                     tagId = route.tagId,
                     title = route.title,
@@ -632,19 +544,14 @@ fun HaloNavGraph(
             }
 
             screen<Screen.EditProfile>(
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter
+                enterTransition = null,
+                popExitTransition = pushExit
             ) {
                 EditProfileScreen(onNavigateBack = dropUnlessStarted { navController.popBackStack() })
             }
 
             // 채팅
-            screen<Screen.ChatRoom>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.ChatRoom> {
                 ChatRoomScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToUserProfile = { userId ->
@@ -659,12 +566,7 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.ArchivedChats>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.ArchivedChats> {
                 ArchivedChatsScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToChatRoom = { roomId ->
@@ -675,11 +577,7 @@ fun HaloNavGraph(
 
             // 상품
             screen<Screen.ProductDetail>(
-                deepLinks = contentDeepLinks<Screen.ProductDetail>(DeepLinks.PATH_PRODUCT),
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
+                deepLinks = contentDeepLinks<Screen.ProductDetail>(DeepLinks.PATH_PRODUCT)
             ) {
                 ProductDetailScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
@@ -704,12 +602,7 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.Wishlist>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.Wishlist> {
                 WishlistScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToCart = {
@@ -722,12 +615,7 @@ fun HaloNavGraph(
             }
 
             // 장바구니·주문
-            screen<Screen.Cart>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.Cart> {
                 CartScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToCheckout = { selectedItemIds ->
@@ -742,12 +630,7 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.Checkout>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) { backStackEntry ->
+            screen<Screen.Checkout> { backStackEntry ->
                 val isDirect = backStackEntry.toRoute<Screen.Checkout>().directProductId != null
                 CheckoutScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
@@ -755,7 +638,7 @@ fun HaloNavGraph(
                         navController.navigateUnlessOnTop(Screen.AddressManage)
                     },
                     onNavigateToOrderComplete = { orderId, orderNumber ->
-                        // 결제 끝난 화면이 다시 뜨지 않게 플로우 제거
+                        // 결제한 화면으로 돌아가지 않게
                         navController.navigate(Screen.OrderComplete(orderId, orderNumber)) {
                             if (isDirect) {
                                 popUpTo<Screen.Checkout> { inclusive = true }
@@ -767,12 +650,7 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.OrderComplete>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) { backStackEntry ->
+            screen<Screen.OrderComplete> { backStackEntry ->
                 val route = backStackEntry.toRoute<Screen.OrderComplete>()
                 OrderCompleteScreen(
                     orderId = route.orderId,
@@ -790,12 +668,7 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.OrderDetail>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.OrderDetail> {
                 OrderDetailScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToProductDetail = { productId ->
@@ -817,12 +690,7 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.MyOrders>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.MyOrders> {
                 OrderListScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToOrderDetail = { orderId ->
@@ -845,12 +713,7 @@ fun HaloNavGraph(
             }
 
             // 리뷰
-            screen<Screen.ReviewList>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.ReviewList> {
                 ReviewListScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToEditReview = { productId, orderId, productName, productImageUrl, reviewId, rating, content ->
@@ -869,12 +732,7 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.MyReviews>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.MyReviews> {
                 MyReviewsScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToProductDetail = { productId ->
@@ -896,12 +754,7 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.CreateReview>(
-                enterTransition = { slideInUp() },
-                exitTransition = { slideOutUp() },
-                popEnterTransition = { slideInDown() },
-                popExitTransition = { slideOutDown() }
-            ) {
+            modalScreen<Screen.CreateReview> {
                 CreateReviewScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onReviewSaved = { navController.popBackStack() }
@@ -909,23 +762,13 @@ fun HaloNavGraph(
             }
 
             // 멤버십·구독
-            screen<Screen.MembershipManage>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.MembershipManage> {
                 MembershipManageScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() }
                 )
             }
 
-            screen<Screen.MySubscriptions>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.MySubscriptions> {
                 MySubscriptionsScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToCreatorProfile = { creatorId ->
@@ -935,35 +778,20 @@ fun HaloNavGraph(
             }
 
             // 포인트·쿠폰
-            screen<Screen.Point>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.Point> {
                 PointScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() }
                 )
             }
 
-            screen<Screen.MyCoupons>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.MyCoupons> {
                 MyCouponsScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() }
                 )
             }
 
             // 주소
-            screen<Screen.AddressManage>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.AddressManage> {
                 AddressManageScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToCreate = { zipCode, address ->
@@ -980,12 +808,7 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.AddressDetail>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.AddressDetail> {
                 AddressDetailScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onSaveSuccess = { navController.popBackStack() }
@@ -993,23 +816,13 @@ fun HaloNavGraph(
             }
 
             // 크리에이터
-            screen<Screen.CreatorApplication>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.CreatorApplication> {
                 CreatorApplicationScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() }
                 )
             }
 
-            screen<Screen.MyProducts>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.MyProducts> {
                 MyProductsScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToCreateProduct = {
@@ -1024,36 +837,21 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.CreateProduct>(
-                enterTransition = { slideInUp() },
-                exitTransition = { slideOutUp() },
-                popEnterTransition = { slideInDown() },
-                popExitTransition = { slideOutDown() }
-            ) {
+            modalScreen<Screen.CreateProduct> {
                 CreateProductScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onSaveSuccess = { navController.popBackStack() }
                 )
             }
 
-            screen<Screen.SalesManage>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.SalesManage> {
                 SalesManageScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToSalesStats = { navController.navigateUnlessOnTop(Screen.SalesStats) }
                 )
             }
 
-            screen<Screen.SalesStats>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.SalesStats> {
                 SalesStatsScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToProductDetail = { productId ->
@@ -1062,24 +860,14 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.CouponManage>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.CouponManage> {
                 CouponManageScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() }
                 )
             }
 
             // 설정
-            screen<Screen.Settings>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.Settings> {
                 SettingsScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToNotificationSettings = {
@@ -1107,42 +895,24 @@ fun HaloNavGraph(
                         navController.navigate(Screen.Welcome) {
                             popUpTo(navController.graph.id) { inclusive = true }
                         }
-                    },
-                    onNavigateToCreatorApplication = {
-                        navController.navigateUnlessOnTop(Screen.CreatorApplication)
                     }
                 )
             }
 
-            screen<Screen.NotificationSettings>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.NotificationSettings> {
                 NotificationSettingsScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToCreatorNotifications = { navController.navigateUnlessOnTop(Screen.CreatorNotifications) }
                 )
             }
 
-            screen<Screen.CreatorNotifications>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.CreatorNotifications> {
                 CreatorNotificationsScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() }
                 )
             }
 
-            screen<Screen.SavedPosts>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.SavedPosts> {
                 SavedPostsScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToPostDetail = { postId ->
@@ -1163,12 +933,7 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.LikedPosts>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.LikedPosts> {
                 LikedPostsScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToPostDetail = { postId ->
@@ -1189,12 +954,7 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.BlockedProfiles>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.BlockedProfiles> {
                 BlockedProfilesScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToUserProfile = { userId ->
@@ -1203,23 +963,13 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.PaymentMethods>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.PaymentMethods> {
                 PaymentMethodsScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() }
                 )
             }
 
-            screen<Screen.Info>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.Info> {
                 InfoScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() },
                     onNavigateToOpenSourceLicenses = {
@@ -1228,12 +978,7 @@ fun HaloNavGraph(
                 )
             }
 
-            screen<Screen.OpenSourceLicenses>(
-                enterTransition = { slideInLeft() },
-                exitTransition = pushExit,
-                popEnterTransition = pushPopEnter,
-                popExitTransition = { slideOutRight() }
-            ) {
+            screen<Screen.OpenSourceLicenses> {
                 OpenSourceLicensesScreen(
                     onNavigateBack = dropUnlessStarted { navController.popBackStack() }
                 )
@@ -1242,7 +987,7 @@ fun HaloNavGraph(
     }
 }
 
-/** 포스트·댓글 미디어 뷰어 반응 레이어, 화면 이동은 뷰어 위로 */
+/** 뷰어의 반응 버튼과 상세 시트 */
 @Composable
 fun rememberViewerContentLayer(navController: NavHostController): ViewerContentLayer = remember(navController) {
     FeedViewerLayer(
@@ -1257,15 +1002,13 @@ fun rememberViewerContentLayer(navController: NavHostController): ViewerContentL
     )
 }
 
-/** 예측형 뒤로 가기 미리 보기를 얹는 composable 래퍼 */
+/** 예측형 뒤로가기가 되는 일반 화면 */
 private inline fun <reified T : Any> NavGraphBuilder.screen(
     deepLinks: List<NavDeepLink> = emptyList(),
-    noinline enterTransition: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition?)? = null,
-    noinline exitTransition: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition?)? = null,
-    noinline popEnterTransition: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition?)? =
-        enterTransition,
-    noinline popExitTransition: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition?)? =
-        exitTransition,
+    noinline enterTransition: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition?)? = { slideInLeft() },
+    noinline exitTransition: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition?)? = pushExit,
+    noinline popEnterTransition: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition?)? = pushPopEnter,
+    noinline popExitTransition: (AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition?)? = { slideOutRight() },
     noinline content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit
 ) = composable<T>(
     deepLinks = deepLinks,
@@ -1277,8 +1020,19 @@ private inline fun <reified T : Any> NavGraphBuilder.screen(
     PredictiveBackLayer(entry) { content(entry) }
 }
 
-/** 맨 위가 같은 화면·같은 인자면 스킵 */
-fun NavHostController.navigateUnlessOnTop(route: Screen) {  // 연타 중복 이동 방지
+/** 아래에서 올라오는 모달 화면 */
+private inline fun <reified T : Any> NavGraphBuilder.modalScreen(
+    noinline content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit
+) = screen<T>(
+    enterTransition = { slideInUp() },
+    exitTransition = { slideOutUp() },
+    popEnterTransition = { slideInDown() },
+    popExitTransition = { slideOutDown() },
+    content = content
+)
+
+/** 같은 화면이 연달아 열리지 않게 */
+fun NavHostController.navigateUnlessOnTop(route: Screen) {
     val top = currentBackStackEntry
     val isSameOnTop = top != null &&
         top.destination.hasRoute(route::class) &&

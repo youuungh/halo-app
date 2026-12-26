@@ -53,7 +53,7 @@ fun ProductImageGallery(
     val imageCornerShape = MaterialTheme.shapes.medium
     val totalImageCount = existingImageUrls.size + selectedImageUris.size
 
-    // 사진 줄 맨 앞이 추가 칸, 첫 사진은 대표
+    // 맨 앞은 추가 버튼, 첫 사진이 대표
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -87,7 +87,7 @@ fun ProductImageGallery(
     }
 }
 
-/** 카메라 아이콘 + 'N / 10' 추가 칸 */
+/** 사진 추가 버튼 */
 @Composable
 private fun AddImageTile(count: Int, onClick: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)

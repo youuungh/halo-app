@@ -40,7 +40,7 @@ class RegisterViewModel @Inject constructor(
     private fun onEmailChanged(email: String) = blockingIntent {
         reduce {
             state.copy(
-                email = email,
+                email = email.trim(),
                 emailError = null
             )
         }
@@ -49,7 +49,7 @@ class RegisterViewModel @Inject constructor(
     private fun onUsernameChanged(username: String) = blockingIntent {
         reduce {
             state.copy(
-                username = username.lowercase(),  // 서버처럼 소문자로 표시
+                username = username.lowercase(),  // 서버와 같게 소문자로
                 usernameError = null
             )
         }
@@ -134,7 +134,6 @@ class RegisterViewModel @Inject constructor(
             password = state.password,
             confirmPassword = state.confirmPassword
         ).onSuccess {
-            // 안내는 인증 화면이 담당
             reduce { state.copy(isLoading = false) }
             postSideEffect(RegisterSideEffect.NavigateToVerifyEmail(state.email))
         }.onFailure { error ->

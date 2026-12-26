@@ -179,7 +179,8 @@ private fun OrderListPreviewContent(
 ) {
     HaloScreenPreview {
         OrderListScreenContent(
-            state = state
+            state = state,
+            onIntent = {}
         )
     }
 }

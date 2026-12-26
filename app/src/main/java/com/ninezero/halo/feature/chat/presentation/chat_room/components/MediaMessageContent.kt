@@ -1,6 +1,7 @@
 package com.ninezero.halo.feature.chat.presentation.chat_room.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -52,8 +53,6 @@ import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import com.ninezero.halo.R
 import com.ninezero.halo.core.media.MediaUtils
-import com.ninezero.halo.core.ui.components.loading.LoadingIndicator
-import com.ninezero.halo.core.ui.components.loading.LoadingIndicatorSize
 import com.ninezero.halo.core.ui.components.media.rememberAnimatedImage
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
 import com.ninezero.halo.core.ui.components.modifiers.cardBorder
@@ -61,14 +60,13 @@ import com.ninezero.halo.core.util.toReadableFileSize
 import com.ninezero.halo.core.util.toVideoDuration
 import com.ninezero.halo.feature.chat.domain.model.Message
 import com.ninezero.halo.feature.chat.domain.model.MessageStatus
-import com.ninezero.halo.feature.chat.presentation.chat_room.AttachmentUploadStatus
 
 private const val CHAT_SINGLE_MEDIA_MIN_RATIO = 3f / 4f
 private const val CHAT_SINGLE_MEDIA_MAX_RATIO = 16f / 9f
 private const val CHAT_SINGLE_IMAGE_DEFAULT_RATIO = 1f
 private const val CHAT_SINGLE_VIDEO_DEFAULT_RATIO = 16f / 9f
-private val CHAT_SINGLE_MEDIA_MAX_WIDTH = 240.dp
-private val CHAT_SINGLE_MEDIA_MAX_HEIGHT = 220.dp
+private val ChatSingleMediaMaxWidth = 240.dp
+private val ChatSingleMediaMaxHeight = 220.dp
 
 private fun clampChatSingleRatio(ratio: Float): Float =
     ratio.coerceIn(CHAT_SINGLE_MEDIA_MIN_RATIO, CHAT_SINGLE_MEDIA_MAX_RATIO)
@@ -80,7 +78,7 @@ private fun calcChatSingleMediaSize(
     val clampedRatio = clampChatSingleRatio(ratio)
     val safeWidth = availableWidth.coerceAtLeast(1.dp)
     val rawHeight = safeWidth / clampedRatio
-    val targetHeight = rawHeight.coerceAtMost(CHAT_SINGLE_MEDIA_MAX_HEIGHT)
+    val targetHeight = rawHeight.coerceAtMost(ChatSingleMediaMaxHeight)
     val targetWidth = (targetHeight * clampedRatio).coerceAtMost(safeWidth)
     return targetWidth to targetHeight
 }
@@ -110,7 +108,6 @@ internal fun ImageMessageContent(
             return@Box
         }
 
-        // 칸 사이 2dp, 모서리는 묶음 바깥만
         Box(modifier = Modifier.clip(MaterialTheme.shapes.medium)) {
             when (displayCount) {
                 2 -> {
@@ -242,20 +239,20 @@ private fun SingleImageMessageItem(
     width: Int? = null,
     height: Int? = null
 ) {
-    // 서버가 준 크기가 있으면 로드 전부터 정확한 비율로 자리 예약
+    // 크기를 알면 로드 전에 자리 확보
     val initialRatio = if (width != null && height != null && width > 0 && height > 0) {
         clampChatSingleRatio(width.toFloat() / height.toFloat())
     } else CHAT_SINGLE_IMAGE_DEFAULT_RATIO
-    // 알게 된 비율은 화면 밖에 나갔다 와도 유지
+    // 화면 밖에 나갔다 와도 비율 유지
     var aspectRatio by rememberSaveable(url) { mutableFloatStateOf(initialRatio) }
-    // 전송 뒤 서버 주소로 바뀌어도 띄우던 사진 유지
+    // 전송 후 주소가 바뀌어도 같은 사진 유지
     var shownKey by remember { mutableStateOf<MemoryCache.Key?>(null) }
 
     BoxWithConstraints(
-        modifier = modifier.widthIn(max = CHAT_SINGLE_MEDIA_MAX_WIDTH)
+        modifier = modifier.widthIn(max = ChatSingleMediaMaxWidth)
     ) {
-        val availableWidth = maxWidth.coerceAtMost(CHAT_SINGLE_MEDIA_MAX_WIDTH)
-        val (targetWidth, targetHeight) = calcChatSingleMediaSize(
+        val availableWidth = maxWidth.coerceAtMost(ChatSingleMediaMaxWidth)
+        val [targetWidth, targetHeight] = calcChatSingleMediaSize(
             availableWidth = availableWidth,
             ratio = aspectRatio
         )
@@ -304,7 +301,7 @@ private fun ImageGridItem(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    // 전송 뒤 서버 주소로 바뀌어도 띄우던 사진 유지
+    // 전송 후 주소가 바뀌어도 같은 사진 유지
     var shownKey by remember { mutableStateOf<MemoryCache.Key?>(null) }
 
     Box(
@@ -343,13 +340,13 @@ internal fun VideoMessageContent(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    // 서버가 준 크기가 있으면 로드 전부터 정확한 비율로 자리 예약
+    // 크기를 알면 로드 전에 자리 확보
     val initialRatio = if (width != null && height != null && width > 0 && height > 0) {
         clampChatSingleRatio(width.toFloat() / height.toFloat())
     } else CHAT_SINGLE_VIDEO_DEFAULT_RATIO
-    // 알게 된 비율은 화면 밖에 나갔다 와도 유지
+    // 화면 밖에 나갔다 와도 비율 유지
     var aspectRatio by rememberSaveable(thumbnailUrl) { mutableFloatStateOf(initialRatio) }
-    // 전송 뒤 서버 썸네일로 바뀌어도 띄우던 장면 유지
+    // 전송 후 주소가 바뀌어도 같은 장면 유지
     val context = LocalPlatformContext.current
     var shownKey by remember { mutableStateOf<MemoryCache.Key?>(null) }
     val thumbnailRequest = remember(thumbnailUrl) {
@@ -357,10 +354,10 @@ internal fun VideoMessageContent(
     }
 
     BoxWithConstraints(
-        modifier = modifier.widthIn(max = CHAT_SINGLE_MEDIA_MAX_WIDTH)
+        modifier = modifier.widthIn(max = ChatSingleMediaMaxWidth)
     ) {
-        val availableWidth = maxWidth.coerceAtMost(CHAT_SINGLE_MEDIA_MAX_WIDTH)
-        val (targetWidth, targetHeight) = calcChatSingleMediaSize(
+        val availableWidth = maxWidth.coerceAtMost(ChatSingleMediaMaxWidth)
+        val [targetWidth, targetHeight] = calcChatSingleMediaSize(
             availableWidth = availableWidth,
             ratio = aspectRatio
         )
@@ -376,7 +373,7 @@ internal fun VideoMessageContent(
             if (thumbnailUrl != null) {
                 AsyncImage(
                     model = thumbnailRequest,
-                    contentDescription = "비디오 썸네일",
+                    contentDescription = "동영상 썸네일",
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
                     onSuccess = { success ->
@@ -391,7 +388,7 @@ internal fun VideoMessageContent(
                 )
             }
 
-            // 재생 버튼, 업로드 완료 전 숨김
+            // 재생 버튼
             if (showPlayButton) {
                 Box(
                     modifier = Modifier
@@ -451,11 +448,10 @@ internal fun FileMessageContent(
 
     Row(
         modifier = modifier
-            .width(200.dp)
+            .width(224.dp)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surface)
             .cardBorder(shape)
-            // 카드를 눌러도 받기, 받을 때마다 새로 저장
             .combinedClickable(enabled = enabled && !isDownloading, onClick = onDownload, onLongClick = onLongClick)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -494,7 +490,7 @@ internal fun FileMessageContent(
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
@@ -507,7 +503,6 @@ internal fun FileMessageContent(
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 10.sp,
                 maxLines = 1
             )
         }
@@ -528,7 +523,7 @@ internal fun FileMessageContent(
                     modifier = Modifier.matchParentSize(),
                     color = MaterialTheme.colorScheme.primary,
                     strokeWidth = 2.5.dp,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
                     strokeCap = StrokeCap.Round,
                     gapSize = 0.dp
                 )
@@ -545,7 +540,6 @@ internal fun FileMessageContent(
 
 @Composable
 internal fun BoxScope.MediaUploadOverlay(message: Message) {
-    // 전송이 완료되면 흐려지며 사라짐
     AnimatedVisibility(
         visible = message.status != MessageStatus.SENT,
         enter = fadeIn(),
@@ -553,27 +547,20 @@ internal fun BoxScope.MediaUploadOverlay(message: Message) {
         modifier = Modifier.matchParentSize()
     ) {
         UploadOverlay(
-            uploadStatus = if (message.status == MessageStatus.FAILED) {
-                AttachmentUploadStatus.FAILED
-            } else {
-                AttachmentUploadStatus.UPLOADING
-            },
+            isFailed = message.status == MessageStatus.FAILED,
             modifier = Modifier.fillMaxSize()
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                LoadingIndicator(
-                    size = LoadingIndicatorSize.Medium,
-                    color = Color.White
-                )
+                UploadRing(progress = message.uploadProgress)
                 if (message.uploadProgress > 0f) {
                     Text(
                         text = "${(message.uploadProgress * 100).toInt()}%",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = Color.White,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
@@ -581,14 +568,33 @@ internal fun BoxScope.MediaUploadOverlay(message: Message) {
     }
 }
 
+/** 업로드 진행률 원, 진행률을 모르면 회전 */
+@Composable
+private fun UploadRing(progress: Float) {
+    val modifier = Modifier.size(26.dp)
+    val trackColor = Color.White.copy(alpha = 0.3f)
+    if (progress > 0f) {
+        val filled by animateFloatAsState(progress, label = "uploadProgress")
+        CircularProgressIndicator(
+            progress = { filled },
+            modifier = modifier,
+            color = Color.White,
+            strokeWidth = 2.5.dp,
+            trackColor = trackColor,
+            strokeCap = StrokeCap.Round,
+            gapSize = 0.dp
+        )
+    } else {
+        CircularProgressIndicator(modifier = modifier, color = Color.White, strokeWidth = 2.5.dp, trackColor = trackColor)
+    }
+}
+
 @Composable
 private fun UploadOverlay(
-    uploadStatus: AttachmentUploadStatus,
+    isFailed: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit = {}
 ) {
-    val isFailed = uploadStatus == AttachmentUploadStatus.FAILED
-    // 실패는 옅게만 덮고 표시는 오른쪽 ! 가 맡음
     Box(
         modifier = modifier.background(Color.Black.copy(alpha = if (isFailed) 0.25f else 0.4f)),
         contentAlignment = Alignment.Center

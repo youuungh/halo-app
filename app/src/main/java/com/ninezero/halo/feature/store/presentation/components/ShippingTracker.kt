@@ -23,16 +23,14 @@ import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.feature.store.domain.model.ShippingStatus
 
-/** 배송 단계와 짧은 이름 */
 internal val SHIPPING_STEPS = listOf(
-    ShippingStatus.PREPARING to "준비중",
+    ShippingStatus.PREPARING to "준비 중",
     ShippingStatus.SHIPPED to "발송",
-    ShippingStatus.IN_TRANSIT to "배송중",
-    ShippingStatus.OUT_FOR_DELIVERY to "배송출발",
-    ShippingStatus.DELIVERED to "배송완료"
+    ShippingStatus.IN_TRANSIT to "배송 중",
+    ShippingStatus.OUT_FOR_DELIVERY to "배송 출발",
+    ShippingStatus.DELIVERED to "배송 완료"
 )
 
-/** 배송 단계 */
 @Composable
 fun ShippingTracker(
     shippingStatus: ShippingStatus,
@@ -76,7 +74,7 @@ fun ShippingTracker(
         }
         Spacer(modifier = Modifier.height(6.dp))
         StepRow {
-            SHIPPING_STEPS.forEachIndexed { index, (_, label) ->
+            SHIPPING_STEPS.forEachIndexed { index, [_, label] ->
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
@@ -89,7 +87,7 @@ fun ShippingTracker(
     }
 }
 
-/** 첫 칸은 왼쪽 끝, 끝 칸은 오른쪽 끝 */
+/** 첫 단계는 왼쪽 끝, 마지막 단계는 오른쪽 끝에 정렬 */
 @Composable
 private fun StepRow(content: @Composable () -> Unit) {
     Layout(content = content, modifier = Modifier.fillMaxWidth()) { measurables, constraints ->

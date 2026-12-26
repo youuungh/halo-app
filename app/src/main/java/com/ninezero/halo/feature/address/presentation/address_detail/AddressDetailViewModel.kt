@@ -11,6 +11,8 @@ import org.orbitmvi.orbit.blockingIntent
 import org.orbitmvi.orbit.viewmodel.orbitContainer
 import javax.inject.Inject
 
+private const val MAX_PHONE_DIGITS = 11
+
 @HiltViewModel
 class AddressDetailViewModel @Inject constructor(
     private val addressRepository: AddressRepository,
@@ -27,7 +29,6 @@ class AddressDetailViewModel @Inject constructor(
                 addressId = addressId,
                 zipCode = zipCode,
                 address = address,
-                // 편집 모드는 서버에서 값을 받아 채우므로 로딩으로 시작
                 isLoading = addressId != null
             )
         )
@@ -66,18 +67,17 @@ class AddressDetailViewModel @Inject constructor(
                         address = savedAddress.address,
                         addressDetail = savedAddress.addressDetail ?: "",
                         recipientName = savedAddress.recipientName,
-                        // 서버는 하이픈 포함, 입력창엔 숫자만
-                        recipientPhone = savedAddress.recipientPhone.filter { it.isDigit() },
+                        recipientPhone = savedAddress.recipientPhone.filter { it.isDigit() },  // 서버 값에서 하이픈 제거
                         memo = savedAddress.memo ?: "",
                         isDefault = savedAddress.isDefault
                     )
                 }
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(
                         isLoading = false,
-                        snackbarState = SnackbarState(e.message ?: "배송지 정보를 불러올 수 없습니다")
+                        snackbarState = SnackbarState(error.message ?: "배송지 정보를 불러올 수 없습니다")
                     )
                 }
             }
@@ -89,6 +89,7 @@ class AddressDetailViewModel @Inject constructor(
 
     private fun updateRecipientPhone(phone: String) = blockingIntent {
         val digits = phone.filter { it.isDigit() }
+        if (digits.length > MAX_PHONE_DIGITS) return@blockingIntent  // 잘라서 넣으면 틀린 번호가 되므로 무시
         reduce { state.copy(recipientPhone = digits, recipientPhoneError = null) }
     }
 
@@ -145,8 +146,7 @@ class AddressDetailViewModel @Inject constructor(
                 address = state.address,
                 addressDetail = state.addressDetail.ifBlank { null },
                 memo = state.memo.ifBlank { null },
-                // 미전송 시 기본 배송지 해제됨
-                isDefault = state.isDefault
+                isDefault = state.isDefault  // 보내지 않으면 기본 배송지가 해제됨
             )
         } else {
             addressRepository.createAddress(
@@ -165,12 +165,12 @@ class AddressDetailViewModel @Inject constructor(
                 reduce { state.copy(isSaving = false) }
                 postSideEffect(AddressDetailSideEffect.SaveSuccess)
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(
                         isSaving = false,
                         snackbarState = SnackbarState(
-                            e.message
+                            error.message
                                 ?: if (state.isEditMode) "배송지 수정에 실패했습니다" else "배송지 등록에 실패했습니다"
                         )
                     )
@@ -207,7 +207,7 @@ class AddressDetailViewModel @Inject constructor(
     }
 }
 
-private fun String.isValidPhoneLength(): Boolean {  // 서버 전화번호 형식과 같은 기준
+private fun String.isValidPhoneLength(): Boolean {  // 서버와 같은 기준
     val onlyDigits = filter { it.isDigit() }
     return if (onlyDigits.startsWith("02")) onlyDigits.length in 9..10 else onlyDigits.length in 10..11
 }

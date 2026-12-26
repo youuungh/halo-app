@@ -31,13 +31,11 @@ fun RecommendedCreatorsSection(
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
-    // 새로고침하면 넘겨 둔 자리 대신 맨 앞부터
-    // 끝날 때도 맞춤, 보던 카드를 따라가 멈춤
+    // 새로고침하면 맨 앞으로 스크롤
     LaunchedEffect(isRefreshing) {
         listState.scrollToItem(0)
     }
 
-    // 로딩 중이 아니고 크리에이터가 없으면 섹션 숨김
     if (!isLoading && creators.isEmpty()) return
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -56,7 +54,6 @@ fun RecommendedCreatorsSection(
             )
         }
 
-        // 크리에이터 목록 또는 로딩
         if (isLoading) {
             CenteredLoadingIndicator(
                 modifier = Modifier

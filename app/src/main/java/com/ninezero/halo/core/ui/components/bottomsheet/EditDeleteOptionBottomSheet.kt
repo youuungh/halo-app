@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SheetState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -15,14 +13,12 @@ import com.ninezero.halo.core.deeplink.copyCodeToClipboard
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 
-/** 수정·삭제 옵션 시트 */
 @Composable
 fun EditDeleteOptionBottomSheet(
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState(),
     isActive: Boolean = false,
     onToggleActive: (() -> Unit)? = null,
     copyCode: String? = null
@@ -32,7 +28,6 @@ fun EditDeleteOptionBottomSheet(
 
     FloatingBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
         modifier = modifier
     ) {
         Column {

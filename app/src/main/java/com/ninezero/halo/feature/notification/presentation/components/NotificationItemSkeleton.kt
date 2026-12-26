@@ -28,7 +28,7 @@ fun NotificationItemSkeleton(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 18.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),  // 실제 줄의 읽음 점 자리만큼
+            .padding(start = 18.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),  // 읽지 않음 점 자리 포함
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(

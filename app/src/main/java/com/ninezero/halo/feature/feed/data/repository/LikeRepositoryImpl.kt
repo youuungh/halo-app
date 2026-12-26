@@ -8,7 +8,9 @@ import com.ninezero.halo.feature.feed.domain.model.LikeResult
 import com.ninezero.halo.feature.feed.domain.model.LikedItem
 import com.ninezero.halo.feature.feed.domain.repository.LikeRepository
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class LikeRepositoryImpl @Inject constructor(
     private val api: LikeApi
 ) : LikeRepository {

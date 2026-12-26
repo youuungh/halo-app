@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -20,11 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import coil3.SingletonImageLoader
@@ -37,6 +31,7 @@ import com.ninezero.halo.core.ui.components.bottomsheet.CommentOptionBottomSheet
 import com.ninezero.halo.core.ui.components.bottomsheet.PostOptionBottomSheet
 import com.ninezero.halo.core.ui.components.bottomsheet.ProfileOptionBottomSheet
 import com.ninezero.halo.core.ui.components.button.GlassIconButton
+import com.ninezero.halo.core.ui.components.button.PillButtonTone
 import com.ninezero.halo.core.ui.components.dialog.AlertDialog
 import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
 import com.ninezero.halo.core.ui.components.list.InfiniteScrollTrigger
@@ -44,19 +39,21 @@ import com.ninezero.halo.core.ui.components.popup.ProfilePopupData
 import com.ninezero.halo.core.ui.components.popup.ProfilePopupHost
 import com.ninezero.halo.core.ui.components.popup.rememberProfilePopupHostState
 import com.ninezero.halo.core.ui.components.post.LocalReportRequester
-import com.ninezero.halo.core.ui.components.post.PostCardSkeleton
+import com.ninezero.halo.core.ui.components.section.ProfileHomeSkeleton
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.core.ui.components.viewer.ViewerMediaItem
+import com.ninezero.halo.core.util.Constants
 import com.ninezero.halo.core.util.showToast
 import com.ninezero.halo.feature.profile.domain.model.SectionType
 import com.ninezero.halo.feature.profile.presentation.components.ProfileScreenShell
 import com.ninezero.halo.feature.profile.presentation.components.ProfileTab
-import com.ninezero.halo.feature.profile.presentation.components.UserProfileHeaderSkeleton
-import com.ninezero.halo.feature.profile.presentation.user_profile.components.CollapsingToolbarLayout
+import com.ninezero.halo.feature.profile.presentation.user_profile.components.UserProfileHeaderLayout
+import com.ninezero.halo.feature.profile.presentation.user_profile.components.UserProfileHeaderSkeleton
 import com.ninezero.halo.feature.share.presentation.ShareIntent
 import com.ninezero.halo.feature.share.presentation.ShareSheetHost
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
 
@@ -65,22 +62,28 @@ fun UserProfileScreen(
     onNavigateBack: () -> Unit,
     onNavigateToEditPost: (Int) -> Unit,
     onNavigateToCommentDetail: (Int) -> Unit,
-    onNavigateToPostDetail: (Int) -> Unit = {},
-    onNavigateToUserProfile: (Int) -> Unit = {},
-    onNavigateToMessage: (Int) -> Unit = {},
-    onNavigateToNewChat: (targetUserId: Int, username: String, displayName: String, avatarUrl: String, role: String, isBlockedByMe: Boolean, isBlockedByOther: Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
-    onNavigateToProductDetail: (Int) -> Unit = {},
-    onNavigateToSectionDetail: (SectionType, Int, Int?, String) -> Unit = { _, _, _, _ -> },
-    onNavigateToCreateCommunityPost: (Int) -> Unit = {},
-    onNavigateToFollowList: (userId: Int, displayName: String, initialTab: Int, followerCount: Int, followingCount: Int, subscriberCount: Int, showSubscribers: Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
-    onNavigateToEditProfile: () -> Unit = {},
+    onNavigateToPostDetail: (Int) -> Unit,
+    onNavigateToUserProfile: (Int) -> Unit,
+    onNavigateToMessage: (Int) -> Unit,
+    onNavigateToNewChat: (
+        targetUserId: Int, username: String, displayName: String, avatarUrl: String, role: String,
+        isBlockedByMe: Boolean, isBlockedByOther: Boolean
+    ) -> Unit,
+    onNavigateToProductDetail: (Int) -> Unit,
+    onNavigateToSectionDetail: (SectionType, Int, Int?, String) -> Unit,
+    onNavigateToCreateCommunityPost: (Int) -> Unit,
+    onNavigateToFollowList: (
+        userId: Int, displayName: String, initialTab: Int, followerCount: Int, followingCount: Int,
+        subscriberCount: Int, showSubscribers: Boolean
+    ) -> Unit,
+    onNavigateToEditProfile: () -> Unit,
     viewModel: UserProfileViewModel = hiltViewModel()
 ) {
     val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
 
-    // 아바타 원본 preload
+    // 프로필 사진 원본 미리 받기
     LaunchedEffect(state.profile?.avatarUrl) {
         val url = state.profile?.avatarUrl
         if (!url.isNullOrBlank()) {
@@ -137,9 +140,9 @@ fun UserProfileScreen(
         ) { callbacks ->
             UserProfileScreenContent(
                 state = state,
+                onIntent = viewModel::onIntent,
                 snackbarHostState = snackbarHostState,
                 onShowMediaViewer = callbacks.onShowMediaViewer,
-                onShowProfileImageViewer = callbacks.onShowProfileImageViewer,
                 onCreateCommunityPost = { viewModel.onIntent(UserProfileIntent.CreateCommunityPost) },
                 onFollowerClick = {
                     state.profile?.let { profile ->
@@ -180,8 +183,7 @@ fun UserProfileScreen(
                         )
                     }
                 },
-                onEditProfileClick = onNavigateToEditProfile,
-                onIntent = viewModel::onIntent
+                onEditProfileClick = onNavigateToEditProfile
             )
         }
     }
@@ -206,13 +208,13 @@ fun UserProfileScreen(
         hostState = snackbarHostState,
         onAction = {
             when (state.snackbarState?.actionLabel) {
-                "채팅 열기" -> {
+                Constants.SnackbarAction.OPEN_CHAT -> {
                     state.navigateRoomId?.let { roomId ->
                         viewModel.onIntent(UserProfileIntent.NavigateToChatRoom(roomId))
                     }
                 }
 
-                "재시도" -> viewModel.onIntent(UserProfileIntent.LoadProfile)
+                Constants.SnackbarAction.RETRY -> viewModel.onIntent(UserProfileIntent.LoadProfile)
             }
         },
         onDismiss = { viewModel.onIntent(UserProfileIntent.SnackbarDismissed) }
@@ -222,18 +224,16 @@ fun UserProfileScreen(
 @Composable
 internal fun UserProfileScreenContent(
     state: UserProfileState,
+    onIntent: (UserProfileIntent) -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onShowMediaViewer: (List<ViewerMediaItem>, Int, String?) -> Unit = { _, _, _ -> },
-    onShowProfileImageViewer: (String?) -> Unit = {},
     onCreateCommunityPost: () -> Unit = {},
     onFollowerClick: () -> Unit = {},
     onFollowingClick: () -> Unit = {},
     onSubscriberClick: () -> Unit = {},
-    onEditProfileClick: () -> Unit = {},
-    onIntent: (UserProfileIntent) -> Unit
+    onEditProfileClick: () -> Unit = {}
 ) {
     val profilePopupState = rememberProfilePopupHostState()
-    // 탭 내용 위에 뜨는 팝업도 같은 블러를 씀
     val tabHazeState = remember { HazeState() }
 
     val isCreator = state.profile?.isCreator == true
@@ -271,7 +271,6 @@ internal fun UserProfileScreenContent(
         }
     }
 
-    // 포스트 무한 스크롤
     InfiniteScrollTrigger(
         listState = postsListState,
         isLoading = state.isPostsLoading,
@@ -280,7 +279,6 @@ internal fun UserProfileScreenContent(
         onIntent(UserProfileIntent.LoadMorePosts)
     }
 
-    // 답글 무한 스크롤
     InfiniteScrollTrigger(
         listState = repliesListState,
         isLoading = state.isRepliesLoading,
@@ -289,9 +287,8 @@ internal fun UserProfileScreenContent(
         onIntent(UserProfileIntent.LoadMoreCommentThreads)
     }
 
-
     Scaffold(
-        snackbarHost = { DefaultSnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = { DefaultSnackbarHost(hostState = snackbarHostState, hazeState = tabHazeState) },
         contentWindowInsets = WindowInsets(0)
     ) { paddingValues ->
         when {
@@ -300,21 +297,24 @@ internal fun UserProfileScreenContent(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
+                            .hazeSource(tabHazeState)
                             .padding(paddingValues),
                         contentPadding = PaddingValues(bottom = 16.dp)
                     ) {
                         item(key = "profile_header_skeleton") {
                             UserProfileHeaderSkeleton()
                         }
-                        items(5) {
-                            PostCardSkeleton()
+                        // 크리에이터는 홈 탭이 먼저 열림
+                        item(key = "home_skeleton") {
+                            ProfileHomeSkeleton()
                         }
                     }
 
                     GlassIconButton(
                         onClick = { onIntent(UserProfileIntent.NavigateBack) },
-                        icon = painterResource(R.drawable.ic_chevron_left),
+                        icon = R.drawable.ic_chevron_left,
                         contentDescription = "뒤로가기",
+                        hazeState = tabHazeState,
                         modifier = Modifier
                             .statusBarsPadding()
                             .padding(start = 12.dp, top = 12.dp)
@@ -323,7 +323,7 @@ internal fun UserProfileScreenContent(
             }
 
             else -> {
-                CollapsingToolbarLayout(
+                UserProfileHeaderLayout(
                     state = state,
                     pagerState = pagerState,
                     hazeState = tabHazeState,
@@ -335,7 +335,6 @@ internal fun UserProfileScreenContent(
                     tabs = tabs,
                     profilePopupState = profilePopupState,
                     onShowMediaViewer = onShowMediaViewer,
-                    onShowProfileImageViewer = onShowProfileImageViewer,
                     onCreateCommunityPost = onCreateCommunityPost,
                     onFollowerClick = onFollowerClick,
                     onFollowingClick = onFollowingClick,
@@ -403,13 +402,7 @@ internal fun UserProfileScreenContent(
     // 알림 벨
     if (state.showNotifyFollowDialog && state.profile != null) {
         ConfirmDialog(
-            annotatedMessage = buildAnnotatedString {
-                append("알림을 받아보려면\n")
-                withStyle(style = SpanStyle(fontWeight = FontWeight.Bold)) {
-                    append(state.profile.displayName)
-                }
-                append("님을\n팔로우하세요")
-            },
+            title = "알림을 받아보려면 ${state.profile.displayName}님을 팔로우하세요",
             confirmText = "팔로우",
             dismissText = "취소",
             onConfirm = { onIntent(UserProfileIntent.ConfirmNotifyFollow) },
@@ -436,12 +429,12 @@ internal fun UserProfileScreenContent(
 
     if (state.showBlockConfirmDialog && state.profile != null) {
         ConfirmDialog(
-            profileImageUrl = state.profile.avatarUrl,
+            profileImageUrl = state.profile.smallAvatarUrl,
             title = "${state.profile.displayName}님을 차단하시겠어요?",
             message = "차단하면 서로의 포스트와 프로필을 볼 수 없습니다.",
             confirmText = "차단",
             dismissText = "취소",
-            confirmColor = MaterialTheme.colorScheme.error,
+            confirmTone = PillButtonTone.Destructive,
             onConfirm = { onIntent(UserProfileIntent.ConfirmBlockUser) },
             onDismiss = { onIntent(UserProfileIntent.DismissBlockConfirmDialog) }
         )
@@ -456,7 +449,7 @@ internal fun UserProfileScreenContent(
 
     if (state.showUnblockConfirmDialog && state.profile != null) {
         ConfirmDialog(
-            profileImageUrl = state.profile.avatarUrl,
+            profileImageUrl = state.profile.smallAvatarUrl,
             title = "${state.profile.displayName}님을 차단 해제하시겠어요?",
             confirmText = "차단 해제",
             dismissText = "취소",

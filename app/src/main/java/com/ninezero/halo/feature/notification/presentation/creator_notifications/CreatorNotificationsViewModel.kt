@@ -81,7 +81,7 @@ class CreatorNotificationsViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         isLoadingMore = false,
-                        snackbarState = SnackbarState(error.message ?: "더 불러오기 실패")
+                        snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")
                     )
                 }
             }
@@ -108,7 +108,7 @@ class CreatorNotificationsViewModel @Inject constructor(
                             creators = state.creators.map {
                                 if (it.id == creator.id) it.copy(isNotifyEnabled = creator.isNotifyEnabled) else it
                             },
-                            snackbarState = SnackbarState(error.message ?: "알림 설정 실패")
+                            snackbarState = SnackbarState(error.message ?: "알림 설정에 실패했습니다")
                         )
                     }
                 }

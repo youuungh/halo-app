@@ -32,7 +32,6 @@ private val previewCreator = previewUserSummary(
     role = "CREATOR",
 )
 
-// 프리뷰 전용 이미지
 private val testImageUrl = "android.resource://com.ninezero.halo/${R.drawable.ic_image_placeholder}"
 
 private val previewProduct = Product(

@@ -30,6 +30,15 @@ class ChatMediaRepositoryImpl @Inject constructor(
     @param:ApplicationContext private val context: Context
 ) : ChatMediaRepository {
 
+    private companion object {
+        /** 기기끼리 겹치지 않게 만든 시각을 붙인 임시 id */
+        fun clientTempIdOf(pendingId: Long, createdAt: Long) = "pending-$createdAt-$pendingId"
+
+        /** 임시 id에 담긴 대기 기록 번호 */
+        fun pendingIdOf(clientTempId: String): Long? =
+            clientTempId.takeIf { it.startsWith("pending-") }?.substringAfterLast('-')?.toLongOrNull()
+    }
+
     override val uploadEvents: SharedFlow<ChatUploadEvent> = uploadEventBus.uploadResults
     override val downloadEvents: SharedFlow<ChatDownloadEvent> = downloadEventBus.downloadResults
 
@@ -57,7 +66,7 @@ class ChatMediaRepositoryImpl @Inject constructor(
         val actualUris = if (copied.size == mediaUris.size) {
             copied.map { it.toString() }
         } else {
-            // 일부 실패 시 원본 URI 폴백
+            // 하나라도 실패하면 원본 URI 사용
             mediaCopyStore.cleanupOwner(MediaCopyStore.OwnerType.PENDING_CHAT, pendingId)
             mediaUris
         }
@@ -95,14 +104,5 @@ class ChatMediaRepositoryImpl @Inject constructor(
 
     override fun cancelFileDownload(fileUrl: String) {
         ChatFileDownloadWorker.cancel(context, fileUrl)
-    }
-
-    private companion object {
-        /** 만든 시각을 붙여 기기 간에 안 겹치는 임시 id */
-        fun clientTempIdOf(pendingId: Long, createdAt: Long) = "pending-$createdAt-$pendingId"
-
-        /** 임시 id에 담긴 대기 기록 번호 */
-        fun pendingIdOf(clientTempId: String): Long? =
-            clientTempId.takeIf { it.startsWith("pending-") }?.substringAfterLast('-')?.toLongOrNull()
     }
 }

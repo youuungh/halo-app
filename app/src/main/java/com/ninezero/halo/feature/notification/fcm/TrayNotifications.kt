@@ -23,7 +23,6 @@ class TrayNotifications @Inject constructor(
                 payloadId = notification.id
             )
         )
-        // 마지막 알림을 지웠으면 묶음 요약도 함께 정리
         FcmNotificationHelper.pruneOrphanSummaries(context)
     }
 

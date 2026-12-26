@@ -2,7 +2,6 @@ package com.ninezero.halo.feature.store.presentation.wishlist.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -21,7 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -31,7 +29,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.badge.MembershipBadge
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.core.ui.theme.LocalIsDarkTheme
@@ -39,13 +36,14 @@ import com.ninezero.halo.core.ui.theme.SoldOutBgDark
 import com.ninezero.halo.core.ui.theme.SoldOutBgLight
 import com.ninezero.halo.core.ui.theme.SoldOutTextDark
 import com.ninezero.halo.core.ui.theme.SoldOutTextLight
+import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.store.domain.model.Wishlist
 import com.ninezero.halo.feature.store.domain.model.WishlistProduct
 import com.ninezero.halo.feature.store.domain.model.WishlistPurchaseState
 import com.ninezero.halo.feature.store.presentation.components.CartCircleButton
 import com.ninezero.halo.feature.store.presentation.components.ProductStatusImage
 
-private const val THUMB_SIZE_DP = 80
+private val ThumbSize = 80.dp
 
 @Composable
 fun WishlistItem(
@@ -56,19 +54,18 @@ fun WishlistItem(
     modifier: Modifier = Modifier
 ) {
     val product = wishlist.product
-    val numberFormat = rememberKoreanNumberFormat()
     val isEntryBlocked = product.purchaseState == WishlistPurchaseState.NO_ACCESS ||
             product.purchaseState == WishlistPurchaseState.DISCONTINUED
     val hasDiscount = product.originalPrice != null && product.discountRate != null && product.discountRate > 0
-    val formattedPrice = numberFormat.format(product.price)
-    val formattedOriginalPrice = product.originalPrice?.let { numberFormat.format(it) }
+    val formattedPrice = product.price.toFormattedPrice()
+    val formattedOriginalPrice = product.originalPrice?.toFormattedPrice()
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clickable(
                 enabled = !isEntryBlocked,
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = null,
                 indication = null,
                 onClick = onClick
             )
@@ -81,17 +78,17 @@ fun WishlistItem(
             contentDescription = product.name,
             isMembersOnly = product.purchaseState == WishlistPurchaseState.NO_ACCESS,
             isUnavailable = product.purchaseState != WishlistPurchaseState.PURCHASABLE,
-            size = THUMB_SIZE_DP.dp,
+            size = ThumbSize,
             lockIconSize = 22.dp
         )
 
         Spacer(modifier = Modifier.width(12.dp))
 
-        // 글자 칸을 사진 높이에 맞춤
+        // 글 영역 높이를 사진에 맞춤
         Column(
             modifier = Modifier
                 .weight(1f)
-                .heightIn(min = THUMB_SIZE_DP.dp)
+                .heightIn(min = ThumbSize)
                 .fillMaxHeight(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -115,7 +112,7 @@ fun WishlistItem(
                         )
                     }
                     Text(
-                        text = "${formattedPrice}원",
+                        text = formattedPrice,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -123,7 +120,7 @@ fun WishlistItem(
                     )
                     if (hasDiscount && formattedOriginalPrice != null) {
                         Text(
-                            text = "${formattedOriginalPrice}원",
+                            text = formattedOriginalPrice,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textDecoration = TextDecoration.LineThrough,
@@ -151,7 +148,7 @@ fun WishlistItem(
                 .padding(top = 2.dp)
                 .size(18.dp)
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = null,
                     indication = null,
                     onClick = onRemove
                 ),
@@ -173,7 +170,7 @@ private fun WishlistStatusTag(state: WishlistPurchaseState) {
         MembershipBadge(text = label)
         return
     }
-    val (textColor, backgroundColor) = if (isDark) SoldOutTextDark to SoldOutBgDark else SoldOutTextLight to SoldOutBgLight
+    val [textColor, backgroundColor] = if (isDark) SoldOutTextDark to SoldOutBgDark else SoldOutTextLight to SoldOutBgLight
     Text(
         text = label,
         style = MaterialTheme.typography.labelSmall,

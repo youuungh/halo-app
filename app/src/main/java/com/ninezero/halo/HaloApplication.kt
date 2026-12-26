@@ -10,9 +10,11 @@ import androidx.work.WorkManager
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import coil3.annotation.ExperimentalCoilApi
 import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.memory.MemoryCache
+import coil3.network.DeDupeConcurrentRequestStrategy
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import coil3.video.VideoFrameDecoder
@@ -107,11 +109,9 @@ class HaloApplication : Application(), Configuration.Provider, SingletonImageLoa
     @ApplicationScope
     lateinit var applicationScope: CoroutineScope
 
-    // FCM 토큰 서버 동기화 여부
     @Volatile
-    private var fcmSynced = false
+    private var fcmSynced = false  // FCM 토큰 서버 동기화 여부
 
-    // 포그라운드 전용 job, onStop에서 먼저 취소
     private var foregroundJob: Job? = null
 
     // 이미지 전용 OkHttp
@@ -134,12 +134,7 @@ class HaloApplication : Application(), Configuration.Provider, SingletonImageLoa
         }
 
         if (BuildConfig.NAVER_CLIENT_ID.isNotBlank()) {
-            NidOAuth.initialize(
-                this,
-                BuildConfig.NAVER_CLIENT_ID,
-                BuildConfig.NAVER_CLIENT_SECRET,
-                "Halo"
-            )
+            NidOAuth.initialize(this, BuildConfig.NAVER_CLIENT_ID, "Halo")
         }
 
         FcmNotificationHelper.createNotificationChannels(this)
@@ -150,9 +145,9 @@ class HaloApplication : Application(), Configuration.Provider, SingletonImageLoa
         // 실시간 WebSocket 수명 관리
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
-                // 포그라운드 플래그 먼저, 아니면 소켓 안 붙음
+                // 포그라운드 표시를 먼저 켜야 소켓이 연결됨
                 realtimeSocket.setForeground(true)
-                VideoPlayerHolder.resumeFromBackground()  // 백그라운드로 멈춰둔 영상 재개
+                VideoPlayerHolder.resumeFromBackground()  // 백그라운드로 멈춰둔 동영상 재개
                 // 복귀 시 남은 그룹 요약 정리
                 FcmNotificationHelper.pruneOrphanSummaries(this@HaloApplication)
                 foregroundJob?.cancel()
@@ -166,7 +161,7 @@ class HaloApplication : Application(), Configuration.Provider, SingletonImageLoa
                         }
                     }
 
-                    // 토큰 갱신 신호로 소켓 부활
+                    // 토큰이 갱신되면 소켓 재연결
                     launch {
                         tokenManager.tokenRefreshed.collect { realtimeSocket.onTokenRefreshed() }
                     }
@@ -174,15 +169,15 @@ class HaloApplication : Application(), Configuration.Provider, SingletonImageLoa
                     // 채팅 실시간 이벤트는 채팅 화면이 없어도 캐시에 반영
                     launch { chatRepository.applyRealtimeEvents() }
 
-                    // 별도 collectLatest, 등록이 느려 분리
+                    // 등록이 느려 다른 작업과 따로 수집
                     tokenManager.loggedIn.collectLatest { loggedIn ->
                         if (!loggedIn) {
                             fcmSynced = false
                             FcmNotificationHelper.clearUserNotifications(this@HaloApplication)  // 현재 계정의 트레이 알림 정리
-                            profileRepository.clearMyProfileCache()  // 다음 계정에 이전 계정 프로필이 쓰이지 않게
-                            postRepository.clearCachedPosts()  // 이전 계정 기준 글·댓글도
+                            profileRepository.clearMyProfileCache()  // 다음 계정에 이전 계정 정보가 보이지 않게 캐시 비우기
+                            postRepository.clearCachedPosts()
                             commentRepository.clearCachedComments()
-                            chatMessageMemoryCache.clear()  // 계정 사이 대화방 첫 화면 섞임 방지
+                            chatMessageMemoryCache.clear()
                             cartRepository.resetCartCount()
                             clearNaverSession()  // 다음 네이버 로그인에서 계정을 다시 고르게
                             return@collectLatest
@@ -198,18 +193,18 @@ class HaloApplication : Application(), Configuration.Provider, SingletonImageLoa
             }
 
             override fun onStop(owner: LifecycleOwner) {
-                // 플래그 먼저 닫음, cancel은 비동기
+                // 작업 취소를 기다리는 동안 다시 연결되지 않게 먼저 끔
                 realtimeSocket.setForeground(false)
-                VideoPlayerHolder.pauseForBackground()  // 백그라운드 영상 디코드·오디오 방지
-                foregroundJob?.cancel()  // 해제보다 먼저 취소, 순서 바뀌면 게이트 재개방
+                VideoPlayerHolder.pauseForBackground()
+                foregroundJob?.cancel()  // 연결 해제보다 먼저 취소, 순서가 바뀌면 소켓이 다시 연결됨
                 foregroundJob = null
                 realtimeSocket.disconnect()
             }
         })
 
-        // 임시저장 / 업로드 큐 사본 중 DB에 없는 미참조 파일 정리
+        // DB에 없는 임시 저장·업로드 사본 정리
         applicationScope.launch {
-            // 워커 없이 남은 대기 글·댓글, 사본은 아래에서 정리
+            // 워커가 사라진 대기 글·댓글 삭제
             runCatching {
                 val workManager = WorkManager.getInstance(this@HaloApplication)
                 pendingPostDao.getIdsWithoutWorker()
@@ -263,6 +258,7 @@ class HaloApplication : Application(), Configuration.Provider, SingletonImageLoa
             .setWorkerFactory(workerFactory)
             .build()
 
+    @OptIn(ExperimentalCoilApi::class)
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         return ImageLoader.Builder(context)
             .memoryCache {
@@ -273,7 +269,7 @@ class HaloApplication : Application(), Configuration.Provider, SingletonImageLoa
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(200L * 1024 * 1024)  // 200 MB
+                    .maxSizeBytes(200L * 1024 * 1024)  // 200MB
                     .build()
             }
             .components {
@@ -281,7 +277,9 @@ class HaloApplication : Application(), Configuration.Provider, SingletonImageLoa
                 add(VideoFrameDecoder.Factory())
                 add(
                     OkHttpNetworkFetcherFactory(
-                        callFactory = { imageOkHttpClient }
+                        callFactory = { imageOkHttpClient },
+                        // 같은 사진을 동시에 요청하면 한 번만 받음
+                        concurrentRequestStrategy = { DeDupeConcurrentRequestStrategy() }
                     )
                 )
             }

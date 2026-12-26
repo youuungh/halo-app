@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +23,8 @@ import com.ninezero.halo.core.ui.components.layout.HazeScreenHeader
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
 import com.ninezero.halo.core.ui.components.loading.CenteredLoadingIndicator
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicatorSize
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.feature.settings.presentation.open_source_licenses.components.LibraryItem
@@ -95,7 +96,7 @@ internal fun OpenSourceLicensesScreenContent(
                 else -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(top = headerHeight + 8.dp, bottom = 24.dp)
+                        contentPadding = PaddingValues(top = headerHeight + 8.dp, bottom = 24.dp + buttonNavigationHeight())
                     ) {
                         itemsIndexed(
                             items = state.libraries,
@@ -109,11 +110,7 @@ internal fun OpenSourceLicensesScreenContent(
                                 )
 
                                 if (index < state.libraries.lastIndex) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(start = 20.dp),
-                                        thickness = 0.5.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                    )
+                                    HaloDivider(modifier = Modifier.padding(start = 20.dp))
                                 }
                             }
                         }

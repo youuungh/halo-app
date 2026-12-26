@@ -101,7 +101,7 @@ private val previewRefundFashionItem = OrderItem(
     creatorId = 20, creatorName = "FashionLab", creatorAvatarUrl = null
 )
 
-// 멀티 판매자 부분 환불 프리뷰
+// 판매자가 여럿인 주문의 부분 환불
 private val previewOrderPartialRefund = Order(
     id = 105, orderNumber = "2026082710000685",
     items = listOf(previewRefundTechItem, previewRefundFashionItem),
@@ -145,7 +145,8 @@ private fun OrderDetailConfirmedPreview() {
                     shippingStatus = ShippingStatus.PREPARING,
                     trackingNumber = null, carrier = null,
                 )
-            )
+            ),
+            onIntent = {}
         )
     }
 }
@@ -162,7 +163,8 @@ private fun OrderDetailDeliveredPreview() {
                     shippingStatus = ShippingStatus.DELIVERED,
                     trackingNumber = "1234567890", carrier = "CJ대한통운",
                 )
-            )
+            ),
+            onIntent = {}
         )
     }
 }
@@ -179,7 +181,8 @@ private fun OrderDetailShippingPreview() {
                     shippingStatus = ShippingStatus.IN_TRANSIT,
                     trackingNumber = "9876543210", carrier = "한진택배",
                 )
-            )
+            ),
+            onIntent = {}
         )
     }
 }
@@ -192,7 +195,8 @@ private fun OrderDetailCancelledPreview() {
             state = OrderDetailState(
                 isLoading = false,
                 order = previewOrderCancelled
-            )
+            ),
+            onIntent = {}
         )
     }
 }
@@ -205,7 +209,8 @@ private fun OrderDetailPartialRefundPreview() {
             state = OrderDetailState(
                 isLoading = false,
                 order = previewOrderPartialRefund,
-            )
+            ),
+            onIntent = {}
         )
     }
 }
@@ -219,7 +224,8 @@ private fun OrderDetailCancelPreview() {
                 isLoading = false,
                 order = previewOrderConfirmed,
                 showCancelConfirm = true
-            )
+            ),
+            onIntent = {}
         )
     }
 }
@@ -234,7 +240,8 @@ private fun OrderDetailCancellingPreview() {
                 order = previewOrderConfirmed,
                 isCancelling = true,
                 cancelConfirmCreatorId = 10
-            )
+            ),
+            onIntent = {}
         )
     }
 }
@@ -244,7 +251,8 @@ private fun OrderDetailCancellingPreview() {
 private fun OrderDetailLoadingPreview() {
     HaloScreenPreview {
         OrderDetailScreenContent(
-            state = OrderDetailState(isLoading = true)
+            state = OrderDetailState(isLoading = true),
+            onIntent = {}
         )
     }
 }
@@ -257,7 +265,8 @@ private fun OrderDetailErrorPreview() {
             state = OrderDetailState(
                 isLoading = false,
                 error = "네트워크 연결을 확인해주세요"
-            )
+            ),
+            onIntent = {}
         )
     }
 }

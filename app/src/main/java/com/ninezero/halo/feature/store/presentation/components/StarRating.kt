@@ -10,7 +10,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -23,27 +22,20 @@ import com.ninezero.halo.core.ui.theme.StarYellow
 fun StarRating(
     rating: Double,
     modifier: Modifier = Modifier,
-    starSize: Dp = 16.dp,
-    filledColor: Color = StarYellow,
-    emptyColor: Color = MaterialTheme.colorScheme.outlineVariant,
-    maxStars: Int = 5
+    starSize: Dp = 16.dp
 ) {
     Row(modifier = modifier) {
-        for (i in 1..maxStars) {
+        for (i in 1..5) {
             val icon = when {
                 rating >= i -> painterResource(R.drawable.ic_star_filled)
                 rating >= i - 0.5 -> painterResource(R.drawable.ic_star_half)
                 else -> painterResource(R.drawable.ic_star_empty)
             }
-            val tint = when {
-                rating >= i - 0.5 -> filledColor
-                else -> emptyColor
-            }
             Icon(
                 painter = icon,
                 contentDescription = null,
                 modifier = Modifier.size(starSize),
-                tint = tint
+                tint = if (rating >= i - 0.5) StarYellow else MaterialTheme.colorScheme.outlineVariant
             )
         }
     }

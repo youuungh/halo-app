@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -22,6 +21,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 
@@ -35,7 +35,6 @@ data class BottomSheetMenuItemData(
     val iconTint: Color? = null
 )
 
-/** 시트 메뉴 그룹 */
 @Composable
 fun BottomSheetMenuItemGroup(
     items: List<BottomSheetMenuItemData>,
@@ -58,18 +57,13 @@ fun BottomSheetMenuItemGroup(
                     iconTint = item.iconTint ?: MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (index < items.lastIndex) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
+                    HaloDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 }
             }
         }
     }
 }
 
-/** 시트 메뉴 항목 */
 @Composable
 fun BottomSheetMenuItem(
     text: String,

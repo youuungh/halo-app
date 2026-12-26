@@ -7,19 +7,19 @@ import com.ninezero.halo.feature.creator.domain.model.CreatorApplicationStatus
 enum class MyAccountPage {
     ROOT,
     CHANGE_PASSWORD,
-    DEVICES
+    DEVICES,
+    CREATOR_APPLICATION
 }
 
 data class MyAccountState(
     val page: MyAccountPage = MyAccountPage.ROOT,
-    // 계정 정보, 받기 전엔 카드 스켈레톤
-    val isAccountLoaded: Boolean = false,
-    val displayName: String = "",
-    val username: String = "",
-    val avatarUrl: String? = null,
+    // 계정 정보
+    val email: String? = null,
+    val joinedAt: Long? = null,
     val hasPassword: Boolean = true,
     val socialProviders: List<String> = emptyList(),
-    // 크리에이터 배너
+    // 크리에이터
+    val isCreatorLoaded: Boolean = false,
     val isCreator: Boolean = false,
     val applicationStatus: CreatorApplicationStatus? = null,
     // 비밀번호 변경 폼
@@ -54,6 +54,7 @@ sealed interface MyAccountIntent {
     data object Load : MyAccountIntent
     // 페이지 전환
     data object ChangePasswordClick : MyAccountIntent
+    data object CreatorApplicationClick : MyAccountIntent
     data object BackToRoot : MyAccountIntent
     // 비밀번호 변경 폼
     data class CurrentPasswordChanged(val value: String) : MyAccountIntent

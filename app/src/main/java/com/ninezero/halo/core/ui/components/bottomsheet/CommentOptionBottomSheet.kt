@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SheetState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -13,7 +11,6 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 
-/** 댓글 옵션 시트 */
 @Composable
 fun CommentOptionBottomSheet(
     isOwnComment: Boolean,
@@ -24,14 +21,12 @@ fun CommentOptionBottomSheet(
     isBookmarked: Boolean = false,
     onDelete: () -> Unit = {},
     onBookmark: () -> Unit = {},
-    onBlock: () -> Unit = {},
-    sheetState: SheetState = rememberModalBottomSheetState()
+    onBlock: () -> Unit = {}
 ) {
     val errorColor = MaterialTheme.colorScheme.error
 
     FloatingBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
         modifier = modifier
     ) {
         Column {
@@ -148,7 +143,6 @@ private fun CommentOptionBottomSheetOtherPreview() {
 @Composable
 private fun CommentOptionBottomSheetDeletedPreview() {
     HaloTheme {
-        val errorColor = MaterialTheme.colorScheme.error
         Column {
             BottomSheetMenuItem(
                 text = "차단",

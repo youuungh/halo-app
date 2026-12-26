@@ -30,7 +30,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +49,7 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.bottomsheet.FloatingBottomSheet
 import com.ninezero.halo.core.ui.components.bottomsheet.SheetHeader
 import com.ninezero.halo.core.ui.components.bottomsheet.blockSheetFling
+import com.ninezero.halo.core.ui.components.bottomsheet.rememberHaloSheetState
 import com.ninezero.halo.core.ui.components.button.PrimaryButton
 import com.ninezero.halo.core.ui.components.input.FormTextField
 import com.ninezero.halo.core.ui.components.input.inputBorder
@@ -108,7 +108,7 @@ fun DeliveryMemoBottomSheet(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberHaloSheetState()
     val surface = MaterialTheme.colorScheme.surface
     val hazeState = remember { HazeState() }
     val density = LocalDensity.current
@@ -117,7 +117,7 @@ fun DeliveryMemoBottomSheet(
 
     val initialIsCustom = currentMemo.isNotBlank() && currentMemo !in DELIVERY_MEMO_PRESETS
     var isCustom by remember { mutableStateOf(initialIsCustom) }
-    // 직접입력 텍스트 분리, exit 애니메이션 잔상 방지
+    // 닫히는 동안 글자가 바뀌어 보이지 않게 직접 입력은 따로 보관
     var selectedPreset by remember {
         mutableStateOf(if (!initialIsCustom && currentMemo.isNotBlank()) currentMemo else null)
     }
@@ -194,7 +194,7 @@ fun DeliveryMemoBottomSheet(
                 modifier = Modifier.align(Alignment.TopCenter)
             )
 
-            // 바텀바
+            // 하단 바
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

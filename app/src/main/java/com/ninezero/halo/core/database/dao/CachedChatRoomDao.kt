@@ -33,7 +33,7 @@ interface CachedChatRoomDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun replaceAll(rooms: List<CachedChatRoomEntity>)
 
-    // 서버 행으로 갈아끼워도 처음까지 받음 표시는 유지
+    // 서버 값으로 바꿔도 대화를 처음까지 받았다는 표시는 유지
     @Transaction
     suspend fun upsertAll(rooms: List<CachedChatRoomEntity>) {
         val completeIds = getHistoryCompleteIds(rooms.map { it.id }).toSet()
@@ -57,6 +57,9 @@ interface CachedChatRoomDao {
 
     @Query("UPDATE cached_chat_rooms SET isArchived = :archived WHERE id = :roomId")
     suspend fun setArchived(roomId: Int, archived: Boolean)
+
+    @Query("UPDATE cached_chat_rooms SET isMuted = :muted WHERE id = :roomId")
+    suspend fun setMuted(roomId: Int, muted: Boolean)
 
     @Query("UPDATE cached_chat_rooms SET isBlockedByMe = :blocked WHERE otherUserId = :otherUserId")
     suspend fun setBlockedByMe(otherUserId: Int, blocked: Boolean)

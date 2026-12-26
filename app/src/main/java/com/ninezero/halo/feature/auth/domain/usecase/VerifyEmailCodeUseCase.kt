@@ -7,7 +7,7 @@ import com.ninezero.halo.feature.auth.domain.repository.AuthRepository
 import com.ninezero.halo.feature.auth.domain.repository.TokenStore
 import javax.inject.Inject
 
-class VerifyEmailCodeUseCase @Inject constructor(  // 검증 성공 시 세션 저장
+class VerifyEmailCodeUseCase @Inject constructor(
     private val repository: AuthRepository,
     private val tokenStore: TokenStore
 ) {

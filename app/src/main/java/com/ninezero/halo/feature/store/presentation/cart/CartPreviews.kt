@@ -111,7 +111,8 @@ private fun CartScreenPreview() {
                         isSubscribed = true
                     )
                 )
-            )
+            ),
+            onIntent = {}
         )
     }
 }
@@ -182,7 +183,8 @@ private fun CartOutOfStockPreview() {
                     items = sampleItems,
                 ),
                 selectedItemIds = setOf(1, 2)
-            )
+            ),
+            onIntent = {}
         )
     }
 }
@@ -253,7 +255,8 @@ private fun CartDiscontinuedPreview() {
                     items = sampleItems,
                 ),
                 selectedItemIds = setOf(1, 2)
-            )
+            ),
+            onIntent = {}
         )
     }
 }
@@ -324,7 +327,8 @@ private fun CartMembershipRestrictedPreview() {
                     items = sampleItems,
                 ),
                 selectedItemIds = setOf(1)
-            )
+            ),
+            onIntent = {}
         )
     }
 }
@@ -333,7 +337,7 @@ private fun CartMembershipRestrictedPreview() {
 @Composable
 private fun CartLoadingPreview() {
     HaloScreenPreview {
-        CartScreenContent(state = CartState(isLoading = true, cart = null))
+        CartScreenContent(state = CartState(isLoading = true, cart = null), onIntent = {})
     }
 }
 
@@ -344,7 +348,8 @@ private fun CartEmptyPreview() {
         CartScreenContent(
             state = CartState(
                 isLoading = false,
-            )
+            ),
+            onIntent = {}
         )
     }
 }
@@ -358,7 +363,8 @@ private fun CartErrorPreview() {
                 isLoading = false,
                 error = "장바구니를 불러올 수 없습니다",
                 cart = null
-            )
+            ),
+            onIntent = {}
         )
     }
 }

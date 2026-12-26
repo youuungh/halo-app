@@ -33,7 +33,7 @@ sealed interface MyReviewsIntent {
     data object NavigateBack : MyReviewsIntent
     data class NavigateToProductDetail(val review: Review) : MyReviewsIntent
     data class EditReview(val review: Review) : MyReviewsIntent
-    // Snackbar
+    // 스낵바
     data object SnackbarDismissed : MyReviewsIntent
 }
 

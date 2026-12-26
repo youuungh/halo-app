@@ -16,7 +16,7 @@ interface ReviewApi {
         @Path("productId") productId: Int,
         @Query("cursor") cursor: String? = null,
         @Query("limit") limit: Int = 20,
-        @Query("sortBy") sortBy: String = "RECENT"  // RECENT/RATING_HIGH/RATING_LOW
+        @Query("sortBy") sortBy: String = "RECENT"
     ): Response<ApiResponse<ReviewListResponseDto>>
 
     /** 리뷰 요약 조회 (공개) */

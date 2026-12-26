@@ -85,8 +85,8 @@ fun SearchResultsSection(
                 key = { _, creator -> creator.id }
             ) { index, creator ->
                 SearchResultItem(
-                    avatarUrl = creator.avatarThumbUrl ?: creator.avatarUrl,
-                    displayName = creator.displayName ?: creator.username,
+                    avatarUrl = creator.smallAvatarUrl,
+                    displayName = creator.name,
                     username = creator.username,
                     onClick = { onCreatorClick(creator.id) }
                 )

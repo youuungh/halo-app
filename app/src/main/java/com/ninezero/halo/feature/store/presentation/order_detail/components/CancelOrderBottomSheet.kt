@@ -5,7 +5,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,15 +23,10 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,25 +47,29 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.bottomsheet.FloatingBottomSheet
 import com.ninezero.halo.core.ui.components.bottomsheet.SheetHeader
 import com.ninezero.halo.core.ui.components.bottomsheet.blockSheetFling
+import com.ninezero.halo.core.ui.components.bottomsheet.rememberHaloSheetState
+import com.ninezero.halo.core.ui.components.button.PrimaryButton
+import com.ninezero.halo.core.ui.components.button.PrimaryButtonStyle
 import com.ninezero.halo.core.ui.components.input.FormTextField
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
-import com.ninezero.halo.core.ui.components.modifiers.bounceClick
+import com.ninezero.halo.core.ui.components.modifiers.cardBorder
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.components.toggle.SelectionRadio
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.GroupShape
 import com.ninezero.halo.core.ui.theme.HaloTheme
+import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.store.domain.model.Order
 import com.ninezero.halo.feature.store.domain.model.OrderItem
 import com.ninezero.halo.feature.store.domain.model.OrderStatus
 import com.ninezero.halo.feature.store.domain.model.PaymentStatus
 import com.ninezero.halo.feature.store.domain.model.ShippingStatus
+import com.ninezero.halo.feature.store.domain.model.calcCancelRefund
 import com.ninezero.halo.feature.store.domain.model.creatorGroupsOrFallback
 import com.ninezero.halo.feature.store.presentation.order_detail.CancelReason
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
-import java.text.NumberFormat
 
 private const val CANCEL_REASON_MAX_LENGTH = 50
 
@@ -82,14 +80,13 @@ fun CancelOrderBottomSheet(
     selectedReason: CancelReason,
     otherReason: String,
     isCancelling: Boolean,
-    numberFormat: NumberFormat,
     onSelectReason: (CancelReason) -> Unit,
     onUpdateOtherReason: (String) -> Unit,
     onProceed: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberHaloSheetState()
 
     FloatingBottomSheet(
         onDismissRequest = onDismiss,
@@ -104,7 +101,6 @@ fun CancelOrderBottomSheet(
             selectedReason = selectedReason,
             otherReason = otherReason,
             isCancelling = isCancelling,
-            numberFormat = numberFormat,
             onSelectReason = onSelectReason,
             onUpdateOtherReason = onUpdateOtherReason,
             onProceed = onProceed,
@@ -120,7 +116,6 @@ private fun CancelOrderContent(
     selectedReason: CancelReason,
     otherReason: String,
     isCancelling: Boolean,
-    numberFormat: NumberFormat,
     onSelectReason: (CancelReason) -> Unit,
     onUpdateOtherReason: (String) -> Unit,
     onProceed: () -> Unit,
@@ -132,35 +127,11 @@ private fun CancelOrderContent(
     var headerHeight by remember { mutableStateOf(0.dp) }
     var bottomBarHeight by remember { mutableStateOf(0.dp) }
 
-    val groups = remember(order) { order.creatorGroupsOrFallback() }
-    val group = remember(groups, creatorId) { groups.firstOrNull { it.creatorId == creatorId } }
-    val isSingleGroup = groups.size <= 1
-
-    val subtotal = group?.subtotal ?: 0L
-    val shippingFee = group?.shippingFee ?: 0L
-    // 단일 그룹은 주문 단위, 멀티는 그룹 귀속분
-    val pointsUsed: Long
-    val couponDiscount: Long
-    val refundEstimate: Long
-    if (isSingleGroup) {
-        pointsUsed = order.pointsUsed
-        couponDiscount = order.couponDiscount
-        refundEstimate = order.totalPrice
-    } else {
-        couponDiscount = group?.couponDiscount ?: 0L
-        // 포인트는 순액 비율 배분
-        val groupNet = (subtotal + shippingFee - couponDiscount).coerceAtLeast(0L)
-        val activeNet = groups
-            .filter { it.status != OrderStatus.CANCELLED }
-            .sumOf { g ->
-                (g.subtotal + g.shippingFee - g.couponDiscount).coerceAtLeast(0L)
-            }
-        // 서버 HALF_UP과 맞춰 반올림
-        pointsUsed = if (activeNet > 0L)
-            ((order.pointsUsed) * groupNet + activeNet / 2) / activeNet
-        else 0L
-        refundEstimate = (groupNet - pointsUsed).coerceAtLeast(0L)
+    val group = remember(order, creatorId) {
+        order.creatorGroupsOrFallback().firstOrNull { it.creatorId == creatorId }
     }
+    val refund = remember(order, group) { calcCancelRefund(order, group) }
+    val shippingFee = group?.shippingFee ?: 0L
 
     val canProceed = selectedReason != CancelReason.OTHER || otherReason.isNotBlank()
 
@@ -174,7 +145,7 @@ private fun CancelOrderContent(
                 .padding(top = headerHeight, bottom = bottomBarHeight)
                 .padding(horizontal = 16.dp)
         ) {
-            // 무엇을 취소하는지
+            // 취소할 상품
             val items = group?.items ?: order.items
             items.firstOrNull()?.let { first ->
                 CancelTargetRow(
@@ -187,15 +158,14 @@ private fun CancelOrderContent(
             }
 
             CancelSectionLabel("취소 사유")
-            val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(GroupShape)
-                    .border(0.5.dp, lineColor, GroupShape)
+                    .cardBorder(GroupShape)
             ) {
                 CancelReason.entries.forEachIndexed { index, reason ->
-                    if (index > 0) HorizontalDivider(thickness = 0.5.dp, color = lineColor)
+                    if (index > 0) HaloDivider()
                     ReasonOptionItem(
                         text = reason.label,
                         selected = reason == selectedReason,
@@ -222,27 +192,22 @@ private fun CancelOrderContent(
                 }
             }
 
-            // 환불 정보: 내역 → 예상 금액 → 수단
             CancelSectionLabel("환불 정보")
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(0.5.dp, lineColor, GroupShape)
+                    .cardBorder(GroupShape)
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
-                RefundRow("상품금액", "${numberFormat.format(subtotal)}원")
-                RefundRow("배송비", if (shippingFee > 0) "${numberFormat.format(shippingFee)}원" else "무료")
-                if (pointsUsed > 0) {
-                    RefundRow("포인트 사용", "-${numberFormat.format(pointsUsed)}원", isMinus = true)
+                RefundRow("상품금액", (group?.subtotal ?: 0L).toFormattedPrice())
+                RefundRow("배송비", if (shippingFee > 0) shippingFee.toFormattedPrice() else "무료")
+                if (refund.pointsUsed > 0) {
+                    RefundRow("포인트 사용", "-${refund.pointsUsed.toFormattedPrice()}", isMinus = true)
                 }
-                if (couponDiscount > 0) {
-                    RefundRow("쿠폰할인", "-${numberFormat.format(couponDiscount)}원", isMinus = true)
+                if (refund.couponDiscount > 0) {
+                    RefundRow("쿠폰할인", "-${refund.couponDiscount.toFormattedPrice()}", isMinus = true)
                 }
-                HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = lineColor,
-                    modifier = Modifier.padding(vertical = 8.dp)
-                )
+                HaloDivider(modifier = Modifier.padding(vertical = 8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -255,7 +220,7 @@ private fun CancelOrderContent(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "${numberFormat.format(refundEstimate)}원",
+                        text = refund.amount.toFormattedPrice(),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -293,25 +258,12 @@ private fun CancelOrderContent(
                     .padding(horizontal = 16.dp)
                     .padding(top = 12.dp, bottom = 16.dp)
             ) {
-                Button(
+                PrimaryButton(
+                    text = "주문 취소하기",
                     onClick = onProceed,
-                    enabled = canProceed && !isCancelling,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .bounceClick(enabled = canProceed && !isCancelling),
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    )
-                ) {
-                    Text(
-                        text = "주문 취소하기",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                    style = PrimaryButtonStyle.Destructive,
+                    enabled = canProceed && !isCancelling
+                )
             }
         }
     }
@@ -328,7 +280,7 @@ private fun CancelSectionLabel(text: String) {
     )
 }
 
-/** 취소할 상품 한 줄: 사진·크리에이터·상품 수·이름 */
+/** 취소할 상품 한 줄 */
 @Composable
 private fun CancelTargetRow(
     imageUrl: String?,
@@ -454,7 +406,6 @@ private fun CancelOrderContentPreview() {
                 selectedReason = CancelReason.CHANGED_MIND,
                 otherReason = "",
                 isCancelling = false,
-                numberFormat = rememberKoreanNumberFormat(),
                 onSelectReason = {},
                 onUpdateOtherReason = {},
                 onProceed = {},
@@ -475,7 +426,6 @@ private fun CancelOrderContentOtherPreview() {
                 selectedReason = CancelReason.OTHER,
                 otherReason = "배송이 너무 늦어서",
                 isCancelling = false,
-                numberFormat = rememberKoreanNumberFormat(),
                 onSelectReason = {},
                 onUpdateOtherReason = {},
                 onProceed = {},

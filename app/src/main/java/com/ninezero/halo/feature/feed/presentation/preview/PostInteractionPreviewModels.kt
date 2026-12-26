@@ -8,7 +8,7 @@ import com.ninezero.halo.feature.feed.domain.model.BookmarkTargetType
 import com.ninezero.halo.feature.feed.domain.model.LikeTargetType
 import com.ninezero.halo.feature.feed.domain.model.LikedItem
 
-private val author1 = previewAuthor(1, "test_user", "테스트 유저")
+private val author1 = previewAuthor(1, "test_user", "테스트 사용자")
 private val author2 = previewAuthor(2, "design_lover", "디자인러버")
 private val author3 = previewAuthor(3, "creator_test", "크리에이터 테스트")
 

@@ -8,5 +8,11 @@ data class Author(
     val avatarThumbUrl: String? = null,
     val role: String = "USER",
     val isFollowing: Boolean = false,
-    val isDeleted: Boolean = false  // 탈퇴한 사용자, 남은 글·댓글의 작성자
-)
+    val isDeleted: Boolean = false  // 탈퇴한 사용자
+) {
+    /** 표시 이름, 없으면 아이디 */
+    val name: String get() = displayName ?: username
+
+    /** 목록용 작은 프로필 사진 */
+    val smallAvatarUrl: String? get() = avatarThumbUrl ?: avatarUrl
+}

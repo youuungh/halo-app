@@ -20,7 +20,7 @@ interface ProfileRepository {
     suspend fun getMyProfile(): Result<UserProfile>
 
     /** 내 프로필 관찰 */
-    fun observeMyProfile(): Flow<UserProfile?>  // 조회·수정·아바타 업로드 성공 시 emit
+    fun observeMyProfile(): Flow<UserProfile?>  // 조회·수정·프로필 사진 업로드 성공 시 방출
 
     /** 캐시 내 프로필 조회 */
     fun getCachedMyProfile(): UserProfile?
@@ -31,7 +31,7 @@ interface ProfileRepository {
     /** 프로필 수정 */
     suspend fun updateProfile(request: UpdateProfileRequest): Result<UserProfile>
 
-    /** 프로필 이미지 업로드 */
+    /** 프로필 사진 업로드 */
     suspend fun uploadAvatar(avatarUri: Uri): Result<UserProfile>
 
     /** 사용자 댓글 스레드 조회 */
@@ -58,9 +58,6 @@ interface ProfileRepository {
         sort: String? = null
     ): Result<CreatorStoreSection>
 
-    /** 크리에이터 고정 포스트 조회 */
-    suspend fun getPinnedPosts(creatorId: Int): Result<PaginatedResult<Post>>
-
     /** 태그별 포스트 조회 */
     suspend fun getPostsByTag(
         tagId: Int,
@@ -82,7 +79,7 @@ interface ProfileRepository {
         content: String,
         isSecret: Boolean = false,
         mediaDraftIds: List<Int> = emptyList(),  // 표시 순서대로
-        clientRequestId: String? = null  // 같은 요청이 반복되면 서버가 만든 글을 그대로 응답
+        clientRequestId: String? = null  // 중복 게시 방지용 id
     ): Result<Post>
 
     /** 커뮤니티 글 삭제 */

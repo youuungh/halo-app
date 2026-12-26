@@ -5,8 +5,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
-import com.ninezero.halo.core.ui.components.overlay.CenterToast
+import androidx.compose.ui.unit.IntRect
+import com.ninezero.halo.core.ui.components.snackbar.LocalSnackbarRelay
+import com.ninezero.halo.core.ui.components.snackbar.showOrToast
 import dev.chrisbanes.haze.HazeState
 
 data class ProfilePopupData(
@@ -14,22 +19,17 @@ data class ProfilePopupData(
     val isFollowing: Boolean
 )
 
-/** 프로필 팝업 표시·위치 상태 */
 class ProfilePopupHostState {
     var showPopup by mutableStateOf(false)
         internal set
     var authorId by mutableStateOf<Int?>(null)
         internal set
-    var offset by mutableStateOf(IntOffset.Zero)
-        internal set
-    var showFollowToast by mutableStateOf(false)
-        internal set
-    var followToastMessage by mutableStateOf("")
+    var trigger by mutableStateOf(IntRect.Zero)
         internal set
 
-    fun show(authorId: Int, offset: IntOffset) {
+    fun show(authorId: Int, trigger: IntRect) {
         this.authorId = authorId
-        this.offset = offset
+        this.trigger = trigger
         this.showPopup = true
     }
 
@@ -37,39 +37,31 @@ class ProfilePopupHostState {
         showPopup = false
         authorId = null
     }
-
-    fun showToast(message: String) {
-        followToastMessage = message
-        showFollowToast = true
-    }
-
-    fun dismissToast() {
-        showFollowToast = false
-    }
 }
 
-/** 프로필 팝업 호스트 상태 */
 @Composable
 fun rememberProfilePopupHostState(): ProfilePopupHostState {
     return remember { ProfilePopupHostState() }
 }
 
-/** 프로필 팝업 호스트 */
 @Composable
 fun ProfilePopupHost(
     state: ProfilePopupHostState,
-    hazeState: HazeState?,
+    hazeState: HazeState,
     resolveAuthor: (Int) -> ProfilePopupData?,
     onNavigateToProfile: (Int) -> Unit,
     onFollow: (Int) -> Unit,
     onUnfollow: (Int) -> Unit
 ) {
+    val context = LocalContext.current
+    val snackbarRelay = LocalSnackbarRelay.current
     val author = state.authorId?.let { resolveAuthor(it) }
 
     if (state.showPopup && author != null) {
         ProfilePopupMenu(
             isFollowing = author.isFollowing,
             hazeState = hazeState,
+            trigger = state.trigger,
             onDismiss = { state.dismiss() },
             onVisitProfile = {
                 onNavigateToProfile(author.id)
@@ -78,19 +70,18 @@ fun ProfilePopupHost(
             onToggleFollow = {
                 if (author.isFollowing) {
                     onUnfollow(author.id)
-                    state.showToast("팔로우를 취소했습니다")
+                    snackbarRelay.showOrToast(context, "팔로우를 취소했습니다")
                 } else {
                     onFollow(author.id)
-                    state.showToast("팔로우")
+                    snackbarRelay.showOrToast(context, "팔로우했습니다")
                 }
-            },
-            offset = state.offset
+            }
         )
     }
+}
 
-    CenterToast(
-        visible = state.showFollowToast,
-        message = state.followToastMessage,
-        onDismiss = { state.dismissToast() }
-    )
+/** 팝업이 펼쳐질 버튼의 창 좌표 */
+fun LayoutCoordinates.windowRect(): IntRect {
+    val position = positionInWindow()
+    return IntRect(IntOffset(position.x.toInt(), position.y.toInt()), size)
 }

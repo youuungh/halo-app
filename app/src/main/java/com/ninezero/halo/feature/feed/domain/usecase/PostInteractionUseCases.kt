@@ -11,8 +11,8 @@ import com.ninezero.halo.feature.feed.domain.repository.PostRepository
 import com.ninezero.halo.feature.profile.domain.repository.FollowRepository
 import javax.inject.Inject
 
-/** 낙관적 갱신 공통 패턴 */
-private suspend fun <T : Any, R> applyMutation(  // 실패 시 previous로 롤백
+/** 먼저 바꾸고 실패하면 되돌리기 */
+private suspend fun <T : Any, R> applyMutation(
     getCurrent: () -> T?,
     save: (T) -> Unit,
     change: (T) -> T,
@@ -78,7 +78,7 @@ class ToggleCommentLikeUseCase @Inject constructor(
 ) {
     suspend operator fun invoke(commentId: Int, shouldLike: Boolean): Result<LikeResult> =
         applyMutation(
-            getCurrent = { commentRepository.getCachedComment(commentId) },
+            getCurrent = { commentRepository.getCachedCommentOrInlineReply(commentId) },
             save = { commentRepository.cacheComment(it) },
             change = { it.copy(
                 isLiked = shouldLike,
@@ -100,7 +100,7 @@ class ToggleCommentBookmarkUseCase @Inject constructor(
 ) {
     suspend operator fun invoke(commentId: Int, shouldBookmark: Boolean): Result<Boolean> =
         applyMutation(
-            getCurrent = { commentRepository.getCachedComment(commentId) },
+            getCurrent = { commentRepository.getCachedCommentOrInlineReply(commentId) },
             save = { commentRepository.cacheComment(it) },
             change = { it.copy(isBookmarked = shouldBookmark) },
             onSynced = { current, synced -> current.copy(isBookmarked = synced) },
@@ -120,7 +120,7 @@ class IncrementPostShareCountUseCase @Inject constructor(
     }
 }
 
-class ToggleAuthorFollowUseCase @Inject constructor(  // 포스트·댓글 캐시 동시 갱신
+class ToggleAuthorFollowUseCase @Inject constructor(
     private val followRepository: FollowRepository,
     private val postRepository: PostRepository,
     private val commentRepository: CommentRepository,
@@ -155,7 +155,7 @@ class ToggleAuthorFollowUseCase @Inject constructor(  // 포스트·댓글 캐�
     }
 }
 
-class BlockUserUseCase @Inject constructor(  // 작성자 캐시 일괄 제거
+class BlockUserUseCase @Inject constructor(
     private val repository: BlockRepository,
     private val postRepository: PostRepository,
     private val commentRepository: CommentRepository
@@ -170,7 +170,7 @@ class BlockUserUseCase @Inject constructor(  // 작성자 캐시 일괄 제거
     }
 }
 
-class HidePostUseCase @Inject constructor(  // 숨김 시 캐시 제거
+class HidePostUseCase @Inject constructor(
     private val repository: HiddenPostRepository,
     private val postRepository: PostRepository
 ) {

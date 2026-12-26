@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -38,12 +36,13 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.bottomsheet.DatePickerBottomSheet
 import com.ninezero.halo.core.ui.components.bottomsheet.FloatingBottomSheet
 import com.ninezero.halo.core.ui.components.bottomsheet.SheetHeader
+import com.ninezero.halo.core.ui.components.bottomsheet.rememberHaloSheetState
 import com.ninezero.halo.core.ui.components.dialog.LoadingDialog
 import com.ninezero.halo.core.ui.components.input.FormSection
 import com.ninezero.halo.core.ui.components.input.FormTextField
 import com.ninezero.halo.core.ui.components.input.inputBorder
 import com.ninezero.halo.core.ui.components.selector.SegmentedTabRow
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
+import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.store.domain.model.Product
 import com.ninezero.halo.feature.store.presentation.components.discountRatePercent
 import dev.chrisbanes.haze.HazeState
@@ -65,14 +64,13 @@ fun DealSetupBottomSheet(
     onDismiss: () -> Unit,
     onConfirm: (dealPrice: String, startAtMillis: Long, endAtMillis: Long) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val numberFormat = rememberKoreanNumberFormat()
+    val sheetState = rememberHaloSheetState()
     val zone = remember { ZoneId.systemDefault() }
 
-    // 딜 진행 중엔 price가 딜가라 basePrice 기준
+    // 타임딜 중에는 price가 할인가
     val sellingPrice = product.basePrice ?: product.price
 
-    // 만료된 딜 값은 안 채움
+    // 이미 끝난 타임딜이면 비워 둠
     val existingStart = remember(product.dealStartAt) {
         product.dealStartAt?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime() }
     }
@@ -86,7 +84,7 @@ fun DealSetupBottomSheet(
             if (dealNotExpired) product.dealPrice?.toString() ?: "" else ""
         )
     }
-    // 새 딜은 지금부터 1일, 분 단위
+    // 기본값은 지금부터 하루
     var startDateTime by remember {
         mutableStateOf(
             if (dealNotExpired && existingStart != null) existingStart
@@ -113,9 +111,7 @@ fun DealSetupBottomSheet(
         sheetState = sheetState,
         showDragHandle = false
     ) {
-        val density = LocalDensity.current
         val hazeState = remember { HazeState() }
-        val backgroundColor = MaterialTheme.colorScheme.surface
         var headerHeight by remember { mutableStateOf(0.dp) }
 
         val onSave: () -> Unit = {
@@ -142,7 +138,7 @@ fun DealSetupBottomSheet(
             ) {
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // 사진·이름·판매가
+                // 상품 정보
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AsyncImage(
                         model = product.imageUrls.firstOrNull(),
@@ -165,7 +161,7 @@ fun DealSetupBottomSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "판매가 ${numberFormat.format(sellingPrice)}원",
+                            text = "판매가 ${sellingPrice.toFormattedPrice()}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -187,7 +183,7 @@ fun DealSetupBottomSheet(
                     )
                 }
 
-                // 할인율 줄
+                // 할인율
                 sellingPrice.let { base ->
                     discountRatePercent(base.toString(), dealPrice)?.let { rate ->
                         Row(
@@ -248,7 +244,7 @@ fun DealSetupBottomSheet(
     }
 }
 
-/** 기간 탭 + 시작·종료 칸, 탭은 시작 + N일 */
+/** 기간 선택 */
 @Composable
 private fun DealPeriodField(
     startDate: LocalDateTime,
@@ -259,7 +255,7 @@ private fun DealPeriodField(
     val formatter = remember { DateTimeFormatter.ofPattern("MM.dd (E) HH:mm", Locale.KOREAN) }
     var showStartPicker by remember { mutableStateOf(false) }
     var showEndPicker by remember { mutableStateOf(false) }
-    // 차이가 딱 N일이면 그 탭, 아니면 직접
+    // 기간이 정확히 N일이 아니면 직접 설정
     val selectedIndex = DealPresetDays.indexOfFirst { endDate == startDate.plusDays(it) }
         .takeIf { it >= 0 } ?: DealPresetDays.size
 
@@ -294,7 +290,7 @@ private fun DealPeriodField(
             title = "시작 일시",
             includeTime = true,
             onConfirm = { dateTime ->
-                // 기간 탭을 고른 상태면 길이를 유지한 채 함께 옮김
+                // 시작일을 바꾸면 종료일도 같은 기간만큼 이동
                 DealPresetDays.getOrNull(selectedIndex)?.let { onEndDateChange(dateTime.plusDays(it)) }
                 onStartDateChange(dateTime)
                 showStartPicker = false
@@ -318,7 +314,7 @@ private fun DealPeriodField(
     }
 }
 
-/** 칸 안 작은 이름 + 일시 + 화살표 */
+/** 날짜와 시간 선택 칸 */
 @Composable
 private fun DealDateTimeBox(
     label: String,

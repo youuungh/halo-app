@@ -73,7 +73,8 @@ private fun ExploreScreenPreview() {
     HaloScreenPreview {
         ExploreScreenContent(
             state = previewExploreState(),
-            onIntent = {}
+            onIntent = {},
+            onNavigateToSearch = {}
         )
     }
 }
@@ -84,7 +85,8 @@ private fun ExploreScreenLoadingPreview() {
     HaloScreenPreview {
         ExploreScreenContent(
             state = previewExploreLoadingState(),
-            onIntent = {}
+            onIntent = {},
+            onNavigateToSearch = {}
         )
     }
 }
@@ -95,7 +97,8 @@ private fun ExploreScreenEmptyPreview() {
     HaloScreenPreview {
         ExploreScreenContent(
             state = previewExploreEmptyState(),
-            onIntent = {}
+            onIntent = {},
+            onNavigateToSearch = {}
         )
     }
 }
@@ -106,7 +109,8 @@ private fun ExploreScreenErrorPreview() {
     HaloScreenPreview {
         ExploreScreenContent(
             state = previewExploreErrorState(),
-            onIntent = {}
+            onIntent = {},
+            onNavigateToSearch = {}
         )
     }
 }

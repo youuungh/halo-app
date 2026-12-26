@@ -21,7 +21,7 @@ data class MyProfileState(
     val profile: UserProfile? = null,
     val error: String? = null,
     val snackbarState: SnackbarState? = null,
-    // 탭, 크리에이터 5탭·일반 2탭
+    // 크리에이터는 탭 5개, 일반 사용자는 2개
     val selectedTab: ProfileTab = ProfileTab.POSTS,
     // 포스트 탭
     val pendingPosts: List<Post> = emptyList(),
@@ -44,23 +44,22 @@ data class MyProfileState(
     // 댓글 옵션
     val showCommentOptionsSheet: Boolean = false,
     val selectedComment: ThreadComment? = null,
-    val selectedCommentThread: CommentThread? = null,
     // 스레드 포스트 옵션
     val showThreadPostOptionsSheet: Boolean = false,
     val selectedThreadPost: ThreadPost? = null,
-    // 홈 탭, Creator 전용
+    // 홈 탭, 크리에이터 전용
     val isHomeSectionsLoading: Boolean = false,
     val pinnedPosts: List<Post> = emptyList(),
     val postSections: List<PostTagSection> = emptyList(),
     val productSections: List<ProductTagSection> = emptyList(),
-    // 커뮤니티 탭, Creator 전용
+    // 커뮤니티 탭, 크리에이터 전용
     val communityPosts: List<Post> = emptyList(),
     val pendingCommunityPosts: List<Post> = emptyList(),
     val communityPinnedPosts: List<Post> = emptyList(),
     val isCommunityLoading: Boolean = false,
     val communityNextCursor: String? = null,
     val hasMoreCommunityPosts: Boolean = true,
-    // 스토어 탭, Creator 전용
+    // 스토어 탭, 크리에이터 전용
     val storeProducts: List<Product> = emptyList(),
     val storeProductSections: List<ProductTagSection> = emptyList(),
     val isStoreLoading: Boolean = false,
@@ -76,7 +75,7 @@ data class MyProfileState(
 sealed interface MyProfileIntent {
     data object LoadProfile : MyProfileIntent
     data object RefreshProfile : MyProfileIntent
-    data object RefreshOnResume : MyProfileIntent  // 표시 없이 현재 탭 갱신
+    data object RefreshOnResume : MyProfileIntent  // 로딩 표시 없이 현재 탭 새로고침
     data object NavigateToEditProfile : MyProfileIntent
     data object NavigateToSettings : MyProfileIntent
     data object NavigateToMembershipManage : MyProfileIntent
@@ -92,7 +91,7 @@ sealed interface MyProfileIntent {
     data object NavigateToMyProducts : MyProfileIntent
     data object NavigateToSalesManage : MyProfileIntent
     data object SnackbarDismissed : MyProfileIntent
-    // 탭 관련
+    // 탭
     data class SelectTab(val tab: ProfileTab) : MyProfileIntent
     // 포스트 탭
     data object LoadMorePosts : MyProfileIntent
@@ -106,7 +105,7 @@ sealed interface MyProfileIntent {
     data object DeletePost : MyProfileIntent
     data object EditPost : MyProfileIntent
     data object PinPost : MyProfileIntent
-    // 커뮤니티 탭 멤버 글
+    // 커뮤니티 탭의 다른 사용자 글
     data object BookmarkPost : MyProfileIntent
     data object BlockPostAuthor : MyProfileIntent
     // 답글 탭
@@ -124,7 +123,7 @@ sealed interface MyProfileIntent {
     data class FollowUser(val userId: Int) : MyProfileIntent
     data class UnfollowUser(val userId: Int) : MyProfileIntent
     // 댓글 옵션
-    data class ShowCommentOptions(val comment: ThreadComment, val thread: CommentThread) : MyProfileIntent
+    data class ShowCommentOptions(val comment: ThreadComment) : MyProfileIntent
     data object DismissCommentOptions : MyProfileIntent
     data object DeleteComment : MyProfileIntent
     data object BookmarkComment : MyProfileIntent
@@ -134,14 +133,14 @@ sealed interface MyProfileIntent {
     data object DismissThreadPostOptions : MyProfileIntent
     data object BookmarkThreadPost : MyProfileIntent
     data object BlockThreadPostAuthor : MyProfileIntent
-    // 홈 탭, Creator 전용
+    // 홈 탭, 크리에이터 전용
     data class NavigateToSectionDetail(
         val sectionType: SectionType,
         val tagId: Int? = null,
         val title: String
     ) : MyProfileIntent
     data class NavigateToProductDetail(val productId: Int) : MyProfileIntent
-    // 커뮤니티 탭, Creator 전용
+    // 커뮤니티 탭, 크리에이터 전용
     data object LoadCommunityPosts : MyProfileIntent
     data object LoadMoreCommunityPosts : MyProfileIntent
     data class LikeCommunityPost(val postId: Int) : MyProfileIntent
@@ -155,7 +154,7 @@ sealed interface MyProfileIntent {
     data object DismissShareSheet : MyProfileIntent
     data class ShareCompleted(val sharedRoomIds: List<Int>, val recipientCount: Int) : MyProfileIntent
     data class NavigateToChatRoom(val roomId: Int) : MyProfileIntent
-    // 스토어 탭, Creator 전용
+    // 스토어 탭, 크리에이터 전용
     data object LoadStoreProducts : MyProfileIntent
     data object LoadMoreStoreProducts : MyProfileIntent
     data class ChangeStoreSortType(val sortType: ProductSortType) : MyProfileIntent

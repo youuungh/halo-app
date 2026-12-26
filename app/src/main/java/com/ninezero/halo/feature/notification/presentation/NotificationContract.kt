@@ -11,8 +11,7 @@ data class NotificationState(
     val nextCursor: String? = null,
     val error: String? = null,
     val snackbarState: SnackbarState? = null,
-    val deletedNotification: Notification? = null,
-    val toastMessage: String? = null
+    val deletedNotification: Notification? = null
 )
 
 sealed interface NotificationIntent {
@@ -23,15 +22,14 @@ sealed interface NotificationIntent {
     data class DeleteNotification(val notificationId: Int) : NotificationIntent
     data object UndoDelete : NotificationIntent
     data object SnackbarDismissed : NotificationIntent
-    data object DismissToast : NotificationIntent
     data class NavigateToTarget(val notification: Notification) : NotificationIntent
     data object NavigateBack : NotificationIntent
 }
 
 sealed interface NotificationSideEffect {
     data object NavigateBack : NotificationSideEffect
-    data class NavigateToPost(val postId: Int, val highlightCommentId: Int? = null) : NotificationSideEffect  // null이면 일반 진입
-    data class NavigateToComment(val commentId: Int, val highlightReplyId: Int? = null) : NotificationSideEffect  // null이면 앵커만
+    data class NavigateToPost(val postId: Int, val highlightCommentId: Int? = null) : NotificationSideEffect
+    data class NavigateToComment(val commentId: Int, val highlightReplyId: Int? = null) : NotificationSideEffect
     data class NavigateToUser(val userId: Int) : NotificationSideEffect
     data class NavigateToOrder(val orderId: Int) : NotificationSideEffect
     data class NavigateToChatRoom(val roomId: Int) : NotificationSideEffect

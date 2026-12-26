@@ -6,8 +6,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -48,7 +45,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -67,6 +63,8 @@ import coil3.compose.AsyncImage
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.button.GlassActionButton
 import com.ninezero.halo.core.ui.components.button.GlassIconButton
+import com.ninezero.halo.core.ui.components.button.PillButtonTone
+import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicator
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicatorSize
@@ -75,7 +73,10 @@ import com.ninezero.halo.core.ui.components.media.MediaPreviewSizes
 import com.ninezero.halo.core.ui.components.media.SelectedMediaRow
 import com.ninezero.halo.core.ui.components.modifiers.BringIntoViewGap
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationPadding
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.feature.store.presentation.create_review.components.RatingSelector
@@ -94,33 +95,42 @@ fun CreateReviewScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    val handleBack: () -> Unit = {
-        keyboardController?.hide()
-        onNavigateBack()
-    }
-
-    BackHandler { handleBack() }
+    BackHandler { viewModel.onIntent(CreateReviewIntent.NavigateBack) }
 
     viewModel.collectSideEffect { sideEffect ->
         when (sideEffect) {
+            is CreateReviewSideEffect.NavigateBack -> {
+                keyboardController?.hide()
+                onNavigateBack()
+            }
             is CreateReviewSideEffect.ReviewSaved -> onReviewSaved()
         }
     }
 
     CreateReviewScreenContent(
         state = state,
-        snackbarHostState = snackbarHostState,
         onIntent = viewModel::onIntent,
-        onNavigateBack = onNavigateBack
+        snackbarHostState = snackbarHostState
     )
+
+    if (state.showExitConfirmDialog) {
+        ConfirmDialog(
+            title = if (state.isEditMode) "수정을 취소할까요?" else "작성을 취소할까요?",
+            message = if (state.isEditMode) "변경한 내용은 저장되지 않습니다" else "작성한 내용은 저장되지 않습니다",
+            confirmText = "나가기",
+            dismissText = if (state.isEditMode) "계속 수정" else "계속 작성",
+            confirmTone = PillButtonTone.Destructive,
+            onConfirm = { viewModel.onIntent(CreateReviewIntent.ConfirmExit) },
+            onDismiss = { viewModel.onIntent(CreateReviewIntent.DismissExitConfirm) }
+        )
+    }
 }
 
 @Composable
 internal fun CreateReviewScreenContent(
     state: CreateReviewState,
-    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onIntent: (CreateReviewIntent) -> Unit = {},
-    onNavigateBack: () -> Unit = {}
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     val scrollState = rememberScrollState()
     val hazeState = remember { HazeState() }
@@ -158,6 +168,7 @@ internal fun CreateReviewScreenContent(
                 .hazeSource(hazeState)
                 .imePadding()
                 .verticalScroll(scrollState)
+                .buttonNavigationPadding()
         ) {
             Spacer(modifier = Modifier.height(headerHeight + 16.dp))
 
@@ -205,10 +216,7 @@ internal fun CreateReviewScreenContent(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
+                HaloDivider()
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -236,7 +244,7 @@ internal fun CreateReviewScreenContent(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    // 커서-힌트 정렬
+                    // 힌트와 입력 글자의 높이를 맞춤
                     val contentTextStyle = MaterialTheme.typography.bodyMedium.copy(
                         lineHeightStyle = LineHeightStyle(
                             alignment = LineHeightStyle.Alignment.Center,
@@ -259,13 +267,13 @@ internal fun CreateReviewScreenContent(
                     val imeBottom = WindowInsets.ime.getBottom(density)
                     LaunchedEffect(isContentFocused, contentFieldValue.text, contentFieldValue.selection.start, imeBottom) {
                         if (!isContentFocused || imeBottom <= 0) return@LaunchedEffect
-                        // 텍스트 변경 직후엔 한 프레임 뒤 커서 사용
+                        // 글자가 바뀐 직후라 한 프레임 뒤에 계산
                         withFrameNanos {}
                         val cursorRect = contentLayoutResult?.let { layout ->
                             val offset = contentFieldValue.selection.start.coerceIn(0, layout.layoutInput.text.length)
                             runCatching { layout.getCursorRect(offset) }.getOrNull()
                         } ?: return@LaunchedEffect
-                        // 미디어 프리뷰가 끼어 있으면 커서만 보장
+                        // 첨부가 없으면 아래 버튼까지 보이게 여백 추가
                         val attachReserve = if (state.selectedMediaUris.isEmpty()) 36.dp else 0.dp
                         val reservePx = with(density) { (attachReserve + BringIntoViewGap).toPx() }
                         bringIntoViewRequester.bringIntoView(
@@ -304,7 +312,7 @@ internal fun CreateReviewScreenContent(
                 }
             }
 
-            // 수정 모드 기존 사진 받는 중·실패
+            // 기존 사진을 받는 중이거나 실패한 경우
             if (state.isImagesLoading) {
                 Spacer(modifier = Modifier.height(12.dp))
                 LoadingIndicator(
@@ -330,7 +338,7 @@ internal fun CreateReviewScreenContent(
                         modifier = Modifier
                             .clip(MaterialTheme.shapes.small)
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = null,
                                 indication = null
                             ) { onIntent(CreateReviewIntent.RetryLoadImages) }
                             .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -338,7 +346,7 @@ internal fun CreateReviewScreenContent(
                 }
             }
 
-            // 선택한 미디어 미리보기
+            // 첨부 미디어
             if (state.selectedMediaUris.isNotEmpty()) {
                 SelectedMediaRow(
                     uris = state.selectedMediaUris,
@@ -360,7 +368,7 @@ internal fun CreateReviewScreenContent(
                     .size(24.dp)
                     .clickable(
                         enabled = state.canEditImages,
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = null,
                         indication = null
                     ) {
                         imagePickerLauncher.launch(
@@ -379,9 +387,7 @@ internal fun CreateReviewScreenContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .haloBlur(hazeState, HaloBlurs.fadeDown(backgroundColor))
-                .pointerInput(Unit) {
-                    detectTapGestures { /* 터치 이벤트 소비 */ }
-                }
+                .blockTouches()
                 .onGloballyPositioned { coordinates ->
                     headerHeight = with(density) { coordinates.size.height.toDp() }
                 }
@@ -394,11 +400,10 @@ internal fun CreateReviewScreenContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 GlassIconButton(
-                    onClick = onNavigateBack,
-                    icon = painterResource(R.drawable.ic_close),
+                    onClick = { onIntent(CreateReviewIntent.NavigateBack) },
+                    icon = R.drawable.ic_close,
                     contentDescription = "닫기",
-                    hazeState = hazeState,
-                    backgroundColor = backgroundColor
+                    hazeState = hazeState
                 )
 
                 Spacer(modifier = Modifier.width(12.dp))
@@ -438,18 +443,19 @@ internal fun CreateReviewScreenContent(
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .imePadding()
         )
 
+        // 저장 중에는 뒤로가기 막음
+        BackHandler(enabled = state.isSubmitting) {}
         if (state.isSubmitting) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures { /* 터치 이벤트 소비 */ }
-                    }
+                    .blockTouches()
             )
         }
     }

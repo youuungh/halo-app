@@ -20,7 +20,6 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 
-/** 블라인드 포스트 안내 */
 @Composable
 fun BlindedPostNotice(modifier: Modifier = Modifier) {
     Row(

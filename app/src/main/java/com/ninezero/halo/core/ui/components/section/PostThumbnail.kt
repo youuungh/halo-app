@@ -1,8 +1,8 @@
 package com.ninezero.halo.core.ui.components.section
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,69 +14,64 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.ninezero.halo.R
-import com.ninezero.halo.core.ui.components.modifiers.HaloBlurStyle
-import com.ninezero.halo.core.ui.components.modifiers.haloBlur
+import com.ninezero.halo.core.ui.components.media.rememberImageTone
+import com.ninezero.halo.core.ui.components.modifiers.bounceClick
+import com.ninezero.halo.core.ui.components.overlay.LockedCover
+import com.ninezero.halo.core.ui.components.overlay.LockedCoverLabel
 import com.ninezero.halo.core.ui.components.post.LocalSubscribeRequester
 import com.ninezero.halo.core.ui.components.snackbar.LocalSnackbarRelay
 import com.ninezero.halo.core.ui.components.snackbar.showOrToast
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
+import com.ninezero.halo.core.ui.theme.LocalIsDarkTheme
+import com.ninezero.halo.core.util.toFormattedCount
 import com.ninezero.halo.core.util.toFormattedDate
-import com.ninezero.halo.core.util.toFormattedViewCount
 import com.ninezero.halo.feature.feed.domain.model.Author
 import com.ninezero.halo.feature.feed.domain.model.MediaType
 import com.ninezero.halo.feature.feed.domain.model.Post
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
-import kotlin.random.Random
 
 /** 가로 줄 포스트 썸네일 폭 */
-internal val PostThumbnailWidth = 256.dp
+private val PostThumbnailWidth = 256.dp
 private val PostCardHeight = 130.dp
 
-/** 포스트 썸네일 */
+// 일반 카드보다 조금 넓게
+internal val PinnedPostWidth = 288.dp
+internal val CardThumbnailSize = 64.dp
+
 @Composable
 fun PostThumbnail(
     post: Post,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    width: Dp = PostThumbnailWidth
+    modifier: Modifier = Modifier
 ) {
-    // 잠금 글은 공용 잠금 썸네일
     if (post.isRestricted) {
-        LockedPostThumbnail(post = post, modifier = modifier, width = width)
+        LockedPostThumbnail(post = post, modifier = modifier, width = PostThumbnailWidth)
         return
     }
-    PostTextCard(post = post, onClick = onClick, modifier = modifier.width(width))
+    PostTextCard(post = post, onClick = onClick, modifier = modifier.width(PostThumbnailWidth))
 }
 
-/** 목록용 포스트 썸네일 */
 @Composable
 fun PostThumbnailListItem(
     post: Post,
@@ -90,95 +85,165 @@ fun PostThumbnailListItem(
     PostTextCard(post = post, onClick = onClick, modifier = modifier.fillMaxWidth())
 }
 
+/** 사진 색을 배경에 옅게 쓰는 고정 포스트 카드 */
+@Composable
+fun PinnedPostThumbnail(
+    post: Post,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (post.isRestricted) {
+        LockedPostThumbnail(post = post, modifier = modifier, width = PinnedPostWidth)
+        return
+    }
+    val isDark = LocalIsDarkTheme.current
+    val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
+    val tone = rememberImageTone(post.cardThumbnailUrl())
+    val background by animateColorAsState(
+        targetValue = tone?.let { lerp(surfaceVariant, it, if (isDark) 0.24f else 0.14f) } ?: surfaceVariant,
+        label = "pinnedBackground"
+    )
+    val subColor by animateColorAsState(
+        targetValue = tone?.let { lerp(it, if (isDark) Color.White else Color.Black, if (isDark) 0.52f else 0.28f) }
+            ?: MaterialTheme.colorScheme.onSurfaceVariant,
+        label = "pinnedSub"
+    )
+    PostTextCard(
+        post = post,
+        onClick = onClick,
+        modifier = modifier.width(PinnedPostWidth),
+        background = background,
+        subColor = subColor,
+        label = label
+    )
+}
+
+/** 글 왼쪽, 사진 오른쪽 위인 카드 */
 @Composable
 private fun PostTextCard(
     post: Post,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    background: Color = MaterialTheme.colorScheme.surfaceVariant,
+    subColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    label: String? = null
 ) {
-    // 첫 이미지, 없으면 첫 비디오 포스터
-    val thumbnailUrl = post.mediaAttachments.firstOrNull { it.type == MediaType.IMAGE }?.let { it.thumbnailUrl ?: it.url }
-        ?: post.mediaAttachments.firstOrNull { it.type == MediaType.VIDEO }?.thumbnailUrl
-    val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
-    val hazeState = remember { HazeState() }
-    val density = LocalDensity.current
-    val imageTextShadow = remember(density) {
-        with(density) { Shadow(Color.Black.copy(alpha = 0.4f), Offset(0f, 1.dp.toPx()), 6.dp.toPx()) }
-    }
+    val thumbnailUrl = post.cardThumbnailUrl()
     val typography = MaterialTheme.typography
-    val contentStyle = if (thumbnailUrl != null) {
-        typography.bodyMedium.copy(color = Color.White, fontWeight = FontWeight.SemiBold, shadow = imageTextShadow)
-    } else {
-        typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface)
-    }
-    val metaStyle = if (thumbnailUrl != null) {
-        typography.labelSmall.copy(color = Color.White.copy(alpha = 0.9f), shadow = imageTextShadow)
-    } else {
-        typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    val contentLines = 4 - (if (thumbnailUrl != null) 1 else 0) - (if (label != null) 1 else 0)
 
-    Box(
+    Column(
         modifier = modifier
             .height(PostCardHeight)
+            .bounceClick()
             .clip(MaterialTheme.shapes.medium)
-            .background(surfaceVariant)
+            .background(background)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = true)
+                interactionSource = null,
+                indication = null
             ) { onClick() }
+            .padding(12.dp)
     ) {
-        if (thumbnailUrl != null) {
-            // 배경 이미지
-            AsyncImage(
-                model = thumbnailUrl,
-                contentDescription = null,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeSource(state = hazeState),
-                contentScale = ContentScale.Crop
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .haloBlur(
-                        hazeState,
-                        HaloBlurStyle(
-                            backgroundColor = surfaceVariant,
-                            tint = Color.Black.copy(alpha = 0.5f),
-                            blurRadius = 16.dp,
-                            noiseFactor = 0f
-                        )
-                    )
+        if (label != null) {
+            Text(
+                text = label,
+                style = typography.labelSmall,
+                color = subColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = 3.dp)
             )
         }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp)
-        ) {
+        Row {
             Text(
                 text = post.content,
-                style = contentStyle,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis
+                style = typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = contentLines,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
-            Spacer(modifier = Modifier.weight(1f))
-            PostMetaRow(post = post, textStyle = metaStyle)
+            if (thumbnailUrl != null) {
+                CardThumbnail(
+                    url = thumbnailUrl,
+                    isVideo = post.mediaAttachments.none { it.type == MediaType.IMAGE },
+                    mediaCount = post.mediaAttachments.size,
+                    modifier = Modifier.padding(start = 10.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        PostMetaRow(post = post, textStyle = typography.labelSmall.copy(color = subColor))
+    }
+}
+
+/** 첫 이미지, 없으면 첫 동영상 포스터 */
+internal fun Post.cardThumbnailUrl(): String? =
+    mediaAttachments.firstOrNull { it.type == MediaType.IMAGE }?.let { it.thumbnailUrl ?: it.url }
+        ?: mediaAttachments.firstOrNull { it.type == MediaType.VIDEO }?.thumbnailUrl
+
+/** 카드 오른쪽 위 사진, 재생 표시나 남은 장수 */
+@Composable
+internal fun CardThumbnail(
+    url: String,
+    isVideo: Boolean,
+    mediaCount: Int,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(CardThumbnailSize)
+            .clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        AsyncImage(
+            model = url,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop
+        )
+        val badgeModifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(4.dp)
+            .height(18.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.45f))
+        if (isVideo) {
+            Box(modifier = badgeModifier.width(18.dp), contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_play),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(9.dp)
+                )
+            }
+        } else if (mediaCount > 1) {
+            Box(modifier = badgeModifier.padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    text = "+${mediaCount - 1}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun PostMetaRow(post: Post, textStyle: TextStyle, modifier: Modifier = Modifier) {
-    val numberFormat = rememberKoreanNumberFormat()
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        MetaCount(iconRes = R.drawable.ic_post_heart, text = numberFormat.format(post.likeCount), textStyle = textStyle)
-        MetaCount(iconRes = R.drawable.ic_post_comment, text = numberFormat.format(post.commentCount), textStyle = textStyle)
-        MetaCount(iconRes = R.drawable.ic_chart_column, text = post.viewCount.toFormattedViewCount(), textStyle = textStyle)
+        MetaCount(
+            iconRes = if (post.isLiked) R.drawable.ic_post_heart_filled else R.drawable.ic_post_heart,
+            text = post.likeCount.toFormattedCount(),
+            textStyle = textStyle
+        )
+        MetaCount(iconRes = R.drawable.ic_post_comment, text = post.commentCount.toFormattedCount(), textStyle = textStyle)
+        MetaCount(iconRes = R.drawable.ic_chart_column, text = post.viewCount.toFormattedCount(), textStyle = textStyle)
         Spacer(modifier = Modifier.weight(1f))
         Text(
             text = post.createdAt.toFormattedDate("MM.dd"),
@@ -215,126 +280,32 @@ private fun LockedPostThumbnail(
     val context = LocalContext.current
     val snackbarRelay = LocalSnackbarRelay.current
     val subscribeRequester = LocalSubscribeRequester.current
-    val previewUrl = post.mediaAttachments.firstOrNull()?.url
-    val surfaceColor = MaterialTheme.colorScheme.surface
-    val hazeState = remember { HazeState() }
 
-    Box(
+    LockedCover(
+        photoUrl = post.mediaAttachments.firstOrNull()?.url,
+        colorUrl = post.author.smallAvatarUrl.takeUnless { post.isSecret },
+        shape = MaterialTheme.shapes.medium,
         modifier = modifier
             .then(if (width == null) Modifier.fillMaxWidth() else Modifier.width(width))
             .height(PostCardHeight)
-            .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = true)
+                interactionSource = null,
+                indication = null
             ) {
                 if (post.isSecret) {
                     snackbarRelay.showOrToast(context, "크리에이터만 볼 수 있습니다")
                 } else {
-                    subscribeRequester(post.author.id, post.author.displayName ?: post.author.username)
+                    subscribeRequester(post.author.id, post.author.name)
                 }
-            },
-        contentAlignment = Alignment.Center
+            }
     ) {
-        // 텍스트 카드와 같은 프레임
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .hazeSource(state = hazeState)
-        ) {
-            if (previewUrl != null) {
-                AsyncImage(
-                    model = previewUrl,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                // 실제 카드의 실루엣
-                val lineWidths = remember(post.id) {
-                    val random = Random(post.id)
-                    List(4) { index ->
-                        if (index == 3) 0.3f + random.nextFloat() * 0.25f
-                        else 0.72f + random.nextFloat() * 0.24f
-                    }
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(12.dp)
-                ) {
-                    lineWidths.forEach { fraction ->
-                        Box(
-                            modifier = Modifier
-                                .padding(vertical = 4.dp)
-                                .fillMaxWidth(fraction)
-                                .height(12.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f))
-                        )
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    // 메타줄 실루엣
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        repeat(3) {
-                            Box(
-                                modifier = Modifier
-                                    .width(28.dp)
-                                    .height(10.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f))
-                            )
-                        }
-                        Spacer(modifier = Modifier.weight(1f))
-                        Box(
-                            modifier = Modifier
-                                .width(32.dp)
-                                .height(10.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f))
-                        )
-                    }
-                }
-            }
-        }
-        // 스크림 + 라벨
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .haloBlur(
-                    hazeState,
-                    HaloBlurStyle(
-                        backgroundColor = surfaceColor,
-                        tint = Color.Black.copy(alpha = 0.5f),
-                        blurRadius = 14.dp,
-                        noiseFactor = 0f
-                    )
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_lock),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = if (post.isSecret) "비밀글" else "${post.requiredTier.label} 이상 멤버십 전용",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White
-                )
-            }
-        }
+        LockedCoverLabel(
+            title = if (post.isSecret) "비밀글" else "${post.requiredTier.label} 이상 멤버십 전용",
+            iconSize = 18.dp
+        )
     }
 }
 
-/** 포스트 썸네일 스켈레톤 */
 @Composable
 fun PostThumbnailSkeleton(
     modifier: Modifier = Modifier,

@@ -2,7 +2,6 @@ package com.ninezero.halo.feature.store.presentation.sales_manage.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,11 +27,11 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.modifiers.cardBorder
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.CardShape
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.core.util.toFormattedDate
+import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.store.domain.model.Order
 import com.ninezero.halo.feature.store.domain.model.OrderItem
 import com.ninezero.halo.feature.store.domain.model.OrderStatus
@@ -45,7 +43,7 @@ import com.ninezero.halo.feature.store.presentation.components.OrderStatusBadge
 
 private val ProductImageSize = 60.dp
 
-/** 멤버십 관리 카드 틀 + 글자 버튼 바 */
+/** 판매 주문 카드 */
 @Composable
 fun SalesOrderCard(
     order: Order,
@@ -59,7 +57,6 @@ fun SalesOrderCard(
     isStatusUpdating: Boolean = false,
     isCancelling: Boolean = false,
 ) {
-    val numberFormat = rememberKoreanNumberFormat()
 
     Column(
         modifier = modifier
@@ -85,7 +82,7 @@ fun SalesOrderCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 대표 상품, '배송 정보 ›'를 사진 밑단에
+            // 대표 상품
             val firstItem = order.items.firstOrNull()
             val hasImage = firstItem?.productImageUrl != null
             Row(
@@ -111,7 +108,7 @@ fun SalesOrderCard(
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     if (firstItem != null) {
-                        // 이름·값은 위에 붙이고 '배송 정보 ›'만 아래 끝으로
+                        // 배송 정보 버튼은 사진 아래쪽에 맞춤
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
@@ -132,7 +129,7 @@ fun SalesOrderCard(
                                 }
                             }
                             Text(
-                                text = "${numberFormat.format(firstItem.price)}원 × ${firstItem.quantity}개",
+                                text = "${firstItem.price.toFormattedPrice()} × ${firstItem.quantity}개",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -141,7 +138,7 @@ fun SalesOrderCard(
                     Row(
                         modifier = Modifier
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = null,
                                 indication = null,
                                 onClick = onShowDeliveryInfo
                             ),
@@ -164,7 +161,6 @@ fun SalesOrderCard(
             }
         }
 
-        // 할 일이 없으면 바도 없음
         OrderGroupActionBar(
             salesActions(
                 order = order,
@@ -180,7 +176,7 @@ fun SalesOrderCard(
     }
 }
 
-/** 판매 취소는 왼쪽 빨강, 할 일은 오른쪽 파랑 */
+/** 판매 취소는 왼쪽, 다음 단계는 오른쪽 */
 @Composable
 private fun salesActions(
     order: Order,
@@ -201,7 +197,7 @@ private fun salesActions(
         enabled = enabled,
         onClick = onCancel
     )
-    // 결제가 확정되지 않았거나 환불된 주문은 처리할 일이 없음
+    // 결제 확인 중이거나 환불된 주문은 버튼 없음
     val isNotPaid = order.paymentStatus == PaymentStatus.PENDING || order.paymentStatus == PaymentStatus.REFUNDED
 
     return when {
@@ -222,12 +218,11 @@ private fun salesActions(
             order.shippingStatus == ShippingStatus.PREPARING &&
             order.trackingNumber == null -> listOf(
             cancel,
-            OrderGroupAction("송장번호 입력", colors.primary, enabled = enabled, onClick = onRegisterShipping)
+            OrderGroupAction("운송장번호 입력", colors.primary, enabled = enabled, onClick = onRegisterShipping)
         )
 
         order.trackingNumber != null -> listOfNotNull(
-            // SHIPPED까지만 수정
-            OrderGroupAction("송장 수정", colors.onSurface, enabled = enabled, onClick = onEditShipping)
+            OrderGroupAction("운송장 수정", colors.onSurface, enabled = enabled, onClick = onEditShipping)
                 .takeIf { order.shippingStatus == ShippingStatus.SHIPPED },
             OrderGroupAction("배송 조회", colors.primary, onClick = onTrackShipping)
         )

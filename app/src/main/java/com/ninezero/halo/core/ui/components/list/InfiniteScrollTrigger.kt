@@ -10,25 +10,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 
-/** 무한 스크롤 트리거 */
+private const val LOAD_MORE_THRESHOLD = 3
+
 @Composable
 fun InfiniteScrollTrigger(
     listState: LazyListState,
     isLoading: Boolean,
     hasMore: Boolean,
-    threshold: Int = 3,
     onLoadMore: () -> Unit
 ) {
     val currentOnLoadMore by rememberUpdatedState(onLoadMore)
-    val nearEnd by remember(listState, threshold) {
+    val nearEnd by remember(listState) {
         derivedStateOf {
             val lastVisibleItem = listState.layoutInfo.visibleItemsInfo.lastOrNull()
-            lastVisibleItem != null && lastVisibleItem.index >= listState.layoutInfo.totalItemsCount - threshold
+            lastVisibleItem != null && lastVisibleItem.index >= listState.layoutInfo.totalItemsCount - LOAD_MORE_THRESHOLD
         }
     }
     val totalCount by remember(listState) { derivedStateOf { listState.layoutInfo.totalItemsCount } }
 
-    // 실패 뒤 끝을 벗어났다 돌아와야 재시도
+    // 실패하면 목록 끝을 벗어났다 와야 재시도
     var firedAtCount by remember(listState) { mutableStateOf<Int?>(null) }
     LaunchedEffect(nearEnd) {
         if (!nearEnd) firedAtCount = null

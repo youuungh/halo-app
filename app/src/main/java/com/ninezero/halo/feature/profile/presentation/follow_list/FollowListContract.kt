@@ -13,12 +13,11 @@ data class FollowListState(
     val displayName: String = "",
     val isMyProfile: Boolean = false,
     val selectedTab: FollowTab = FollowTab.FOLLOWERS,
-    // 탭 자리가 검색창으로 바뀐 상태
+    // 검색창이 열린 상태
     val isSearchMode: Boolean = false,
     val followerCount: Int = 0,
     val followingCount: Int = 0,
     val subscriberCount: Int = 0,
-    // 구독자 탭 노출 여부
     val showSubscribers: Boolean = false,
     // 팔로워 목록
     val followers: List<UserSummary> = emptyList(),
@@ -35,24 +34,23 @@ data class FollowListState(
     val isSubscribersLoading: Boolean = false,
     val hasMoreSubscribers: Boolean = true,
     val subscribersPage: Int = 1,
-    // 검색(탭별)
+    // 탭별 검색
     val followersSearchQuery: String = "",
     val followingSearchQuery: String = "",
     val subscribersSearchQuery: String = "",
     // 로딩 상태
     val isInitialLoading: Boolean = true,
-    // 첫 응답을 받은 탭, 그 전엔 빈 목록 문구 대신 로딩
+    // 첫 응답을 받은 탭
     val loadedTabs: Set<FollowTab> = emptySet(),
-    // 팔로우 요청 중인 사람, 두 번 누름 막기
+    // 중복 요청 방지
     val followInProgressIds: Set<Int> = emptySet(),
     // 팔로우 취소 확인 다이얼로그
     val showUnfollowConfirmDialog: Boolean = false,
     val unfollowTargetUser: UserSummary? = null,
-    // 오류(탭별)
+    // 탭별 오류
     val followersError: String? = null,
     val followingError: String? = null,
     val subscribersError: String? = null,
-    val toastMessage: String? = null,
     val snackbarState: SnackbarState? = null
 ) {
     fun usersOf(tab: FollowTab): List<UserSummary> = when (tab) {
@@ -61,7 +59,7 @@ data class FollowListState(
         FollowTab.SUBSCRIBERS -> subscribers
     }
 
-    // 첫 응답 전엔 빈 목록 문구 대신 로딩
+    // 첫 응답 전에는 빈 화면 대신 로딩
     fun isLoadingOf(tab: FollowTab): Boolean = tab !in loadedTabs || when (tab) {
         FollowTab.FOLLOWERS -> isFollowersLoading
         FollowTab.FOLLOWING -> isFollowingLoading
@@ -80,10 +78,16 @@ data class FollowListState(
         FollowTab.SUBSCRIBERS -> subscribersSearchQuery
     }
 
-    // 세 탭에서 그 사람의 팔로우 상태만 바꿈
+    // 모든 탭에서 이 사용자의 팔로우 상태 변경
     fun withFollowing(userId: Int, isFollowing: Boolean): FollowListState {
         fun List<UserSummary>.mark() = map { if (it.id == userId) it.copy(isFollowing = isFollowing) else it }
         return copy(followers = followers.mark(), following = following.mark(), subscribers = subscribers.mark())
+    }
+
+    // 내 목록이면 팔로잉 수도 변경
+    fun withMyFollowingCount(isFollowing: Boolean): FollowListState {
+        if (!isMyProfile) return this
+        return copy(followingCount = (followingCount + if (isFollowing) 1 else -1).coerceAtLeast(0))
     }
 }
 
@@ -104,7 +108,6 @@ sealed interface FollowListIntent {
     data object ConfirmUnfollow : FollowListIntent
     data object DismissUnfollowConfirmDialog : FollowListIntent
     data object Retry : FollowListIntent
-    data object DismissToast : FollowListIntent
     data object SnackbarDismissed : FollowListIntent
 }
 

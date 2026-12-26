@@ -29,11 +29,11 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.badge.VerifiedBadge
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
 import com.ninezero.halo.core.ui.components.toggle.HaloSwitch
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.core.ui.theme.Success
 import com.ninezero.halo.core.util.toFormattedDate
+import com.ninezero.halo.core.util.toFormattedNumber
 import com.ninezero.halo.feature.subscription.domain.model.Subscription
 import com.ninezero.halo.feature.subscription.domain.model.SubscriptionStatus
 
@@ -47,7 +47,6 @@ internal fun SubscriptionCard(
 ) {
     val isActive = subscription.status == SubscriptionStatus.ACTIVE
     val contentAlpha = if (isActive) 1f else 0.5f
-    val numberFormat = rememberKoreanNumberFormat()
 
     Row(
         modifier = modifier
@@ -56,7 +55,6 @@ internal fun SubscriptionCard(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 프로필 이미지
         AsyncImage(
             model = subscription.creatorAvatarUrl,
             contentDescription = "프로필 이미지",
@@ -75,7 +73,7 @@ internal fun SubscriptionCard(
 
         // 정보
         Column(modifier = Modifier.weight(1f)) {
-            // 크리에이터명 + 상태, 이용 중은 표시 없음
+            // 크리에이터 이름 + 상태
             Row {
                 Text(
                     text = subscription.creatorUsername,
@@ -106,7 +104,7 @@ internal fun SubscriptionCard(
             Spacer(modifier = Modifier.height(2.dp))
 
             // 플랜명·가격
-            val price = numberFormat.format(subscription.planPrice)
+            val price = subscription.planPrice.toFormattedNumber()
             Text(
                 text = "${subscription.planName} · ${price}원/월",
                 style = MaterialTheme.typography.bodySmall,
@@ -117,7 +115,7 @@ internal fun SubscriptionCard(
 
             Spacer(modifier = Modifier.height(2.dp))
 
-            // 자동 결제 켜짐은 다음 결제일, 아니면 끝나는 날
+            // 자동 갱신이면 다음 결제일, 아니면 만료일
             val dateText = subscription.expiresAt.toFormattedDate("yyyy.MM.dd")
             val infoText = when {
                 subscription.status == SubscriptionStatus.EXPIRED -> "$dateText 만료"
@@ -134,7 +132,7 @@ internal fun SubscriptionCard(
             )
         }
 
-        // Switch, 활성만
+        // 자동 갱신 스위치
         if (isActive) {
             HaloSwitch(
                 checked = subscription.autoRenew,
@@ -150,7 +148,7 @@ private fun StatusBadge(
     status: SubscriptionStatus,
     modifier: Modifier = Modifier
 ) {
-    val (text, color) = when (status) {
+    val [text, color] = when (status) {
         SubscriptionStatus.ACTIVE -> "활성" to Success
         SubscriptionStatus.CANCELLED -> "취소됨" to MaterialTheme.colorScheme.error
         SubscriptionStatus.EXPIRED -> "만료됨" to MaterialTheme.colorScheme.outline

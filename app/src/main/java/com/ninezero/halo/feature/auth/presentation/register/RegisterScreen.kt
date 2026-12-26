@@ -27,11 +27,13 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.ninezero.halo.core.ui.components.button.ActionButton
+import com.ninezero.halo.core.ui.components.button.PrimaryButton
 import com.ninezero.halo.core.ui.components.input.LabeledTextField
 import com.ninezero.halo.core.ui.components.layout.HazeScreenHeader
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationPadding
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import dev.chrisbanes.haze.HazeState
@@ -46,7 +48,7 @@ fun RegisterScreen(
     onNavigateBack: () -> Unit,
     viewModel: RegisterViewModel = hiltViewModel()
 ) {
-    val state = viewModel.collectAsState().value
+    val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     val focusManager = LocalFocusManager.current
@@ -107,6 +109,7 @@ internal fun RegisterScreenContent(
                 .fillMaxSize()
                 .hazeSource(hazeState)
                 .verticalScroll(rememberScrollState())
+                .buttonNavigationPadding()
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -169,7 +172,7 @@ internal fun RegisterScreenContent(
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            ActionButton(
+            PrimaryButton(
                 text = "등록",
                 onClick = { onIntent(RegisterIntent.RegisterClicked) },
                 isLoading = state.isLoading
@@ -209,6 +212,7 @@ internal fun RegisterScreenContent(
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
 
@@ -216,9 +220,7 @@ internal fun RegisterScreenContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures { /* 터치 이벤트 소비 */ }
-                    }
+                    .blockTouches()
             )
         }
     }

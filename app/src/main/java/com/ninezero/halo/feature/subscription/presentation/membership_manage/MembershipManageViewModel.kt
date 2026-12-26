@@ -94,7 +94,7 @@ class MembershipManageViewModel @Inject constructor(
             reduce {
                 state.copy(
                     isRefreshing = false,
-                    snackbarState = SnackbarState(error.message ?: "새로고침 실패")
+                    snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)
                 )
             }
         }
@@ -120,7 +120,7 @@ class MembershipManageViewModel @Inject constructor(
             reduce {
                 state.copy(
                     isLoading = false,
-                    snackbarState = SnackbarState(error.message ?: "더 불러오기 실패")
+                    snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")
                 )
             }
         }
@@ -219,7 +219,7 @@ class MembershipManageViewModel @Inject constructor(
     private fun confirmDeletePlan() = intent {
         val plan = state.deletingPlan ?: return@intent
 
-        // 요청 전에 닫음, 연타로 삭제 요청이 두 번 가지 않게
+        // 중복 요청을 막으려고 먼저 닫음
         reduce { state.copy(showDeleteDialog = false, deletingPlan = null) }
         subscriptionRepository.deletePlan(plan.id).onSuccess {
             val updatedPlans = state.plans.filter { it.id != plan.id }

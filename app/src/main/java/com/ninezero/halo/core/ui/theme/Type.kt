@@ -8,14 +8,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.ninezero.halo.R
 
-val Pretendard = FontFamily(
-    Font(R.font.pretendard_light, FontWeight.Light),
-    Font(R.font.pretendard_regular, FontWeight.Normal),
-    Font(R.font.pretendard_medium, FontWeight.Medium),
-    Font(R.font.pretendard_semi_bold, FontWeight.SemiBold),
-    Font(R.font.pretendard_bold, FontWeight.Bold)
-)
-
 val GodoRounded = FontFamily(
     Font(R.font.godo_rounded_light, FontWeight.Light),
     Font(R.font.godo_rounded_regular, FontWeight.Normal)

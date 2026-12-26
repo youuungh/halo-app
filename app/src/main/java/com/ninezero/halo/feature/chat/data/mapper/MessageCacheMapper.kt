@@ -5,6 +5,7 @@ import com.ninezero.halo.core.model.UserSummary
 import com.ninezero.halo.core.util.toAmountLong
 import com.ninezero.halo.core.util.toAmountLongOrNull
 import com.ninezero.halo.core.util.toEnumOrDefault
+import com.ninezero.halo.core.util.toJsonListOrNull
 import com.ninezero.halo.feature.chat.domain.model.ChatMessageType
 import com.ninezero.halo.feature.chat.domain.model.Message
 import com.ninezero.halo.feature.chat.domain.model.MessageStatus
@@ -84,20 +85,8 @@ object MessageCacheMapper {
             ),
             chatMessageType = ChatMessageType.from(chatMessageType),
             content = content,
-            mediaAttachments = mediaAttachments?.let {
-                try {
-                    json.decodeFromString<List<String>>(it)
-                } catch (e: Exception) {
-                    null
-                }
-            },
-            mediaThumbnails = mediaThumbnails?.let {
-                try {
-                    json.decodeFromString<List<String>>(it)
-                } catch (e: Exception) {
-                    null
-                }
-            },
+            mediaAttachments = mediaAttachments.toJsonListOrNull(),
+            mediaThumbnails = mediaThumbnails.toJsonListOrNull(),
             thumbnailUrl = thumbnailUrl,
             duration = duration,
             mediaWidth = mediaWidth,
@@ -124,29 +113,11 @@ object MessageCacheMapper {
                     content = postContent,
                     authorName = postAuthorName,
                     authorAvatarUrl = postAuthorAvatarUrl,
-                    mediaAttachments = postMediaAttachments?.let {
-                        try {
-                            json.decodeFromString<List<String>>(it)
-                        } catch (e: Exception) {
-                            emptyList()
-                        }
-                    } ?: emptyList(),
+                    mediaAttachments = postMediaAttachments.toJsonListOrNull() ?: emptyList(),
                     mediaType = postMediaType,
                     thumbnailUrl = postThumbnailUrl,
-                    mediaThumbnails = postMediaThumbnails?.let {
-                        try {
-                            json.decodeFromString<List<String>>(it)
-                        } catch (e: Exception) {
-                            emptyList()
-                        }
-                    } ?: emptyList(),
-                    mediaTypes = postMediaTypes?.let {
-                        try {
-                            json.decodeFromString<List<String>>(it)
-                        } catch (e: Exception) {
-                            emptyList()
-                        }
-                    } ?: emptyList(),
+                    mediaThumbnails = postMediaThumbnails.toJsonListOrNull() ?: emptyList(),
+                    mediaTypes = postMediaTypes.toJsonListOrNull() ?: emptyList(),
                     likeCount = postLikeCount ?: 0,
                     commentCount = postCommentCount ?: 0,
                     shareCount = postShareCount ?: 0,

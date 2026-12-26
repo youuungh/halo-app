@@ -12,23 +12,13 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import java.io.File
 
-/** 비디오 디스크 캐시(인라인·뷰어 공유) */
+/** 동영상 디스크 캐시, 인라인·뷰어 공유 */
 @OptIn(UnstableApi::class)
 object VideoCache {
     private const val MAX_BYTES = 200L * 1024 * 1024  // 200MB
 
     @Volatile
     private var cache: SimpleCache? = null
-
-    private fun cache(context: Context): SimpleCache {
-        return cache ?: synchronized(this) {
-            cache ?: SimpleCache(
-                File(context.applicationContext.cacheDir, "video_cache"),
-                LeastRecentlyUsedCacheEvictor(MAX_BYTES),
-                StandaloneDatabaseProvider(context.applicationContext)
-            ).also { cache = it }
-        }
-    }
 
     /** 캐시 DataSource 팩토리 */
     fun cacheDataSourceFactory(context: Context): CacheDataSource.Factory =
@@ -39,4 +29,14 @@ object VideoCache {
 
     fun mediaSourceFactory(context: Context): MediaSource.Factory =
         DefaultMediaSourceFactory(cacheDataSourceFactory(context))
+
+    private fun cache(context: Context): SimpleCache {
+        return cache ?: synchronized(this) {
+            cache ?: SimpleCache(
+                File(context.applicationContext.cacheDir, "video_cache"),
+                LeastRecentlyUsedCacheEvictor(MAX_BYTES),
+                StandaloneDatabaseProvider(context.applicationContext)
+            ).also { cache = it }
+        }
+    }
 }

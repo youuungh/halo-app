@@ -15,7 +15,6 @@ data class FeedState(
     val nextCursor: String? = null,
     val error: String? = null,
     val snackbarState: SnackbarState? = null,
-    val centerToastMessage: String? = null,
     // 현재 로그인한 사용자 정보
     val currentUserId: Int? = null,
     val isCurrentUserCreator: Boolean = false,
@@ -51,13 +50,12 @@ sealed interface FeedIntent {
     data class SharePost(val postId: Int) : FeedIntent
     data object DismissShareSheet : FeedIntent
     data class ShareCompleted(val sharedRoomIds: List<Int>, val recipientCount: Int) : FeedIntent
-    // 네비게이션
+    // 내비게이션
     data class NavigateToPostDetail(val postId: Int) : FeedIntent
     data class NavigateToUserProfile(val userId: Int) : FeedIntent
     data class NavigateToCreatorProfile(val creatorId: Int) : FeedIntent
-    // Snackbar
+    // 스낵바
     data object SnackbarDismissed : FeedIntent
-    data object DismissCenterToast : FeedIntent
 }
 
 sealed interface FeedSideEffect {

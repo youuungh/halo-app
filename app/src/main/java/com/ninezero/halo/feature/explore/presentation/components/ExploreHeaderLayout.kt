@@ -1,11 +1,7 @@
 package com.ninezero.halo.feature.explore.presentation.components
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,30 +11,24 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
-import com.ninezero.halo.core.ui.components.layout.CollapsingTabTravel
-import com.ninezero.halo.core.ui.components.layout.GestureStartFlag
+import com.ninezero.halo.core.ui.components.layout.CollapsibleHeaderState
 import com.ninezero.halo.core.ui.components.layout.ResetListsWhenHeaderShows
 import com.ninezero.halo.core.ui.components.layout.clipAboveCollapsingTab
-import com.ninezero.halo.core.ui.components.layout.markGestureStarts
+import com.ninezero.halo.core.ui.components.layout.collapsingTabDrag
+import com.ninezero.halo.core.ui.components.layout.rememberCollapsibleHeaderScroll
 import com.ninezero.halo.core.ui.components.viewer.ViewerMediaItem
 import com.ninezero.halo.feature.explore.presentation.ExploreIntent
 import com.ninezero.halo.feature.explore.presentation.ExploreState
@@ -48,9 +38,11 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlin.math.roundToInt
 
-private val TabCollapsedWidth = 216.dp
-private val TabCollapsedStart = 8.dp
+private val BannerFadeDistance = 96.dp
+private val TopBarRevealDistance = 56.dp
+private val TopBarBlurInDistance = 24.dp
 
+/** 배너가 올라가면 탭이 톱바 아래에 고정되는 헤더 */
 @Composable
 fun ExploreHeaderLayout(
     state: ExploreState,
@@ -58,19 +50,14 @@ fun ExploreHeaderLayout(
     trendingListState: LazyListState,
     popularListState: LazyListState,
     hazeState: HazeState,
-    bannerHeightState: MutableFloatState,
-    scrollOffsetState: MutableFloatState,
+    headerState: CollapsibleHeaderState,
     topBarHeight: Dp,
     onTabClick: (ExploreTab) -> Unit,
-    topBar: @Composable (collapseProgress: () -> Float) -> Unit,
+    topBar: @Composable (collapseReveal: () -> Float, blurAlpha: () -> Float) -> Unit,
     onShowMediaViewer: (List<ViewerMediaItem>, Int) -> Unit,
-    onProfileClick: (Author, IntOffset) -> Unit,
+    onProfileClick: (Author, IntRect) -> Unit,
     onIntent: (ExploreIntent) -> Unit
 ) {
-    // 배너 높이·오프셋은 상위 소유, 상단바와 공유
-    var bannerHeight by bannerHeightState
-    var scrollOffset by scrollOffsetState
-
     val density = LocalDensity.current
 
     val bannerPresent = state.isBannersLoading || state.banners.isNotEmpty()
@@ -78,127 +65,56 @@ fun ExploreHeaderLayout(
     val targetBannerHeightDp = if (bannerPresent) screenWidthDp + 16.dp else 0.dp
     val bannerHeightDp by animateDpAsState(targetValue = targetBannerHeightDp, label = "exploreBannerHeight")
     val bannerPx = with(density) { bannerHeightDp.toPx() }
-    val tabTravelPx = with(density) { CollapsingTabTravel.toPx() }
-    val minScrollOffset = { -(bannerHeight + tabTravelPx) }
-    // 접힘 쪽 맞춤에서 위치는 멈추고 폭만 살짝 넘치는 몫
-    // 0 = 탭이 아래 줄, 1 = 탭이 톱바 안
-    val collapseProgress = remember(tabTravelPx) {
-        { if (bannerHeight > 0f) ((-scrollOffset - bannerHeight) / tabTravelPx).coerceIn(0f, 1f) else 0f }
+    SideEffect { headerState.headerHeight = bannerPx }
+
+    val isCollapsed by remember(headerState) {
+        derivedStateOf { headerState.scrollOffset <= -headerState.headerHeight }
     }
+
+    // 배너가 톱바 뒤로 비치지 않게 미리 흐려짐
+    val bannerFadePx = with(density) { BannerFadeDistance.toPx() }
+    val bannerAlpha = { ((headerState.headerHeight + headerState.scrollOffset) / bannerFadePx).coerceIn(0f, 1f) }
+
+    // 다 접히기 전에 톱바 블러를 탭 뒤까지 늘림
+    val topBarRevealPx = with(density) { TopBarRevealDistance.toPx() }
+    val topBarReveal = {
+        (1f - (headerState.headerHeight + headerState.scrollOffset) / topBarRevealPx).coerceIn(0f, 1f)
+    }
+
+    // 맨 위에서는 톱바 블러 없음
+    val topBarBlurInPx = with(density) { TopBarBlurInDistance.toPx() }
+    val topBarBlurAlpha = {
+        if (headerState.headerHeight > 0f) (-headerState.scrollOffset / topBarBlurInPx).coerceIn(0f, 1f) else 1f
+    }
+
+    fun currentListState(): LazyListState = if (pagerState.currentPage == 0) trendingListState else popularListState
 
     ResetListsWhenHeaderShows(
         lists = listOf(trendingListState, popularListState),
-        activeList = { if (pagerState.currentPage == 0) trendingListState else popularListState },
-        isHeaderVisible = { bannerHeight > 0f && collapseProgress() < 1f }
+        activeList = { currentListState() },
+        isHeaderVisible = { !isCollapsed }
     )
 
-    // 상단바 blur·스크롤 클램프 공유 상태에 동기화
-    SideEffect { bannerHeight = bannerPx }
-
-    val bannerScrollableState = rememberScrollableState { delta ->
-        if (bannerHeight == 0f) return@rememberScrollableState 0f
-
-        // 위로 스크롤: 배너 접기
-        if (delta < 0) {
-            val newOffset = (scrollOffset + delta).coerceIn(minScrollOffset(), 0f)
-            val consumed = newOffset - scrollOffset
-            scrollOffset = newOffset
-            return@rememberScrollableState consumed
-        }
-
-        // 아래로 스크롤: 리스트가 맨 위일 때만 배너 펼치기
-        val listState = if (pagerState.currentPage == 0) trendingListState else popularListState
-        if (delta > 0 && listState.firstVisibleItemIndex == 0 &&
-            listState.firstVisibleItemScrollOffset == 0
-        ) {
-            val newOffset = (scrollOffset + delta).coerceIn(minScrollOffset(), 0f)
-            val consumed = newOffset - scrollOffset
-            scrollOffset = newOffset
-            return@rememberScrollableState consumed
-        }
-
-        0f
-    }
-
-    // 자식 리스트 스크롤 연동, 배너 먼저 소비
-    val gestureStart = remember { GestureStartFlag() }
-    val nestedScrollConnection = remember(bannerHeight) {
-        object : NestedScrollConnection {
-            // 이번 손짓을 시작한 위치
-            private var gestureStartOffset = Float.NaN
-
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (bannerHeight == 0f) return Offset.Zero
-
-                val delta = available.y
-                if (delta == 0f) return Offset.Zero
-                if (gestureStart.takeNew()) gestureStartOffset = scrollOffset
-
-                // 위로 스크롤: 배너 접기
-                if (delta < 0) {
-                    // 접히기 전 손짓은 접힘에서 멈춤, 목록은 다음 손짓부터
-                    val collapsedOffset = minScrollOffset()
-                    val newOffset = (scrollOffset + delta).coerceIn(collapsedOffset, 0f)
-                    val consumed = newOffset - scrollOffset
-                    scrollOffset = newOffset
-                    val staysCollapsed = collapsedOffset in newOffset..<gestureStartOffset
-                    return Offset(0f, if (staysCollapsed) delta else consumed)
-                }
-
-                // 아래로 스크롤: 리스트가 맨 위일 때만 배너 펼치기
-                val listState = if (pagerState.currentPage == 0) trendingListState else popularListState
-                if (delta > 0 && listState.firstVisibleItemIndex == 0 &&
-                    listState.firstVisibleItemScrollOffset == 0
-                ) {
-                    val newOffset = (scrollOffset + delta).coerceIn(minScrollOffset(), 0f)
-                    val consumed = newOffset - scrollOffset
-                    scrollOffset = newOffset
-                    return Offset(0f, consumed)
-                }
-
-                return Offset.Zero
-            }
-
-            // 탭 전환 구간에서 멈추면 가까운 쪽으로 맞춤
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                val progress = collapseProgress()
-                if (progress > 0f && progress < 1f) {
-                    val target = if (progress >= 0.5f) minScrollOffset() else -bannerHeight
-                    animate(
-                        initialValue = scrollOffset,
-                        targetValue = target,
-                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f)
-                    ) { value, _ ->
-                        scrollOffset = value.coerceIn(minScrollOffset(), -bannerHeight)
-                    }
-                }
-                return Velocity.Zero
-            }
-        }
-    }
+    val headerScroll = rememberCollapsibleHeaderScroll(headerState, maxCollapse = { headerState.headerHeight })
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .markGestureStarts(gestureStart)
-            .nestedScroll(nestedScrollConnection)
+            .nestedScroll(headerScroll)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .hazeSource(hazeState)
         ) {
-            // 페이저
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.layout { measurable, constraints ->
-                    // 탭과 함께 올라가는 만큼 아래가 비지 않게 키움
-                    val height = constraints.maxHeight + tabTravelPx.roundToInt()
-                    val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+                    val placeable = measurable.measure(constraints)
                     layout(constraints.maxWidth, constraints.maxHeight) {
-                        placeable.place(0, (bannerPx + scrollOffset).roundToInt())
+                        placeable.place(0, (bannerPx + headerState.scrollOffset).coerceAtLeast(0f).roundToInt())
                     }
-                }.clipAboveCollapsingTab(topBarHeight + ExploreTabRowHeight, collapseProgress)
+                }.clipAboveCollapsingTab(topBarHeight + ExploreTabRowHeight) { isCollapsed }
             ) { page ->
                 when (page) {
                     0 -> TrendingPostsContent(
@@ -226,13 +142,11 @@ fun ExploreHeaderLayout(
                     .offset(y = topBarHeight)
                     .fillMaxWidth()
                     .graphicsLayer {
-                        translationY = scrollOffset
-                        alpha = 1f - collapseProgress()
+                        translationY = headerState.scrollOffset
+                        alpha = bannerAlpha()
                     }
-                    .scrollable(
-                        state = bannerScrollableState,
-                        orientation = Orientation.Vertical
-                    )
+                    // 헤더에서 스크롤해도 현재 목록이 움직이게
+                    .scrollable(state = currentListState(), orientation = Orientation.Vertical, reverseDirection = true)
             ) {
                 BannerSection(
                     banners = state.banners,
@@ -244,30 +158,22 @@ fun ExploreHeaderLayout(
             }
         }
 
-        topBar(collapseProgress)
+        topBar(topBarReveal, topBarBlurAlpha)
 
-        // 탭 - 배너 끝부터 스크롤을 따라 톱바 자리로 올라가며 줄어듦
+        // 탭
         ExploreTabRow(
-            selectedTab = state.selectedTab,
             onTabSelected = onTabClick,
             hazeState = hazeState,
             scrollFraction = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
             modifier = Modifier
                 .layout { measurable, constraints ->
-                    val progress = collapseProgress()
-                    val width = lerp(constraints.maxWidth.toFloat(), TabCollapsedWidth.toPx(), progress).roundToInt()
-                    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+                    val placeable = measurable.measure(constraints)
                     layout(placeable.width, placeable.height) {
-                        placeable.place(
-                            x = (TabCollapsedStart.toPx() * progress).roundToInt(),
-                            y = (topBarHeight.toPx() + bannerPx + scrollOffset).roundToInt()
-                        )
+                        val bannerBottom = (bannerPx + headerState.scrollOffset).coerceAtLeast(0f)
+                        placeable.place(x = 0, y = (topBarHeight.toPx() + bannerBottom).roundToInt())
                     }
                 }
-                .scrollable(
-                    state = bannerScrollableState,
-                    orientation = Orientation.Vertical
-                )
+                .collapsingTabDrag(currentListState())
         )
     }
 }

@@ -53,26 +53,21 @@ class CartRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun updateCartItem(cartItemId: Int, quantity: Int): Result<CartItem> {
+    override suspend fun updateCartItem(cartItemId: Int, quantity: Int): Result<Cart> {
         return safeApiCall {
             api.updateCartItem(cartItemId, UpdateCartRequestDto(quantity))
-        }.mapCatching { cartDto ->
+        }.map { cartDto ->
             _cartCount.value = cartDto.totalItems
-            cartDto.items.find { it.id == cartItemId }?.toDomain()
-                ?: throw ApiException(code = 0, message = "수정한 장바구니 항목을 찾지 못했습니다")
+            cartDto.toDomain()
         }
     }
 
     override suspend fun removeFromCart(cartItemId: Int): Result<Unit> {
         return safeApiCallUnit { api.removeFromCart(cartItemId) }
-            .onSuccess { refreshCartCount() }
     }
 
     override suspend fun clearCart(): Result<Unit> {
         return safeApiCallUnit { api.clearCart() }
-            .onSuccess {
-                _cartCount.value = 0
-                refreshCartCount()
-            }
+            .onSuccess { _cartCount.value = 0 }
     }
 }

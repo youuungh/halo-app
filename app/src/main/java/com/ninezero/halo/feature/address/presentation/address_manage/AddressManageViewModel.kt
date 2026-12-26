@@ -34,7 +34,6 @@ class AddressManageViewModel @Inject constructor(
             is AddressManageIntent.DismissDeleteDialog -> dismissDeleteDialog()
             is AddressManageIntent.ConfirmDelete -> confirmDelete()
             is AddressManageIntent.SetDefault -> setDefault(intent.addressId)
-            is AddressManageIntent.DismissToast -> dismissToast()
             is AddressManageIntent.SnackbarDismissed -> dismissSnackbar()
         }
     }
@@ -50,11 +49,11 @@ class AddressManageViewModel @Inject constructor(
             .onSuccess { addresses ->
                 reduce { state.copy(isLoading = false, addresses = addresses) }
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(
                         isLoading = false,
-                        error = e.message ?: "배송지를 불러오는데 실패했습니다"
+                        error = error.message ?: "배송지를 불러오는데 실패했습니다"
                     )
                 }
             }
@@ -68,11 +67,11 @@ class AddressManageViewModel @Inject constructor(
                     state.copy(isRefreshing = false, addresses = addresses, error = null)
                 }
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(
                         isRefreshing = false,
-                        snackbarState = SnackbarState(e.message ?: "새로고침에 실패했습니다")
+                        snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)
                     )
                 }
             }
@@ -134,11 +133,11 @@ class AddressManageViewModel @Inject constructor(
                     )
                 }
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(
                         deleteTargetId = null,
-                        snackbarState = SnackbarState(e.message ?: "배송지 삭제에 실패했습니다")
+                        snackbarState = SnackbarState(error.message ?: "배송지 삭제에 실패했습니다")
                     )
                 }
             }
@@ -167,20 +166,16 @@ class AddressManageViewModel @Inject constructor(
                             else -> address
                         }
                     },
-                    toastMessage = if (newDefault) "기본 배송지로 설정되었습니다" else "기본 배송지가 해제되었습니다"
+                    snackbarState = SnackbarState(if (newDefault) "기본 배송지로 설정되었습니다" else "기본 배송지가 해제되었습니다")
                 )
             }
-        }.onFailure { e ->
+        }.onFailure { error ->
             reduce {
                 state.copy(
-                    snackbarState = SnackbarState(e.message ?: "기본 배송지 설정에 실패했습니다")
+                    snackbarState = SnackbarState(error.message ?: "기본 배송지 설정에 실패했습니다")
                 )
             }
         }
-    }
-
-    private fun dismissToast() = intent {
-        reduce { state.copy(toastMessage = null) }
     }
 
     private fun dismissSnackbar() = intent {

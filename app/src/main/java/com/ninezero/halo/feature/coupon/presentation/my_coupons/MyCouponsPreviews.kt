@@ -91,10 +91,6 @@ private val previewCoupons = listOf(
         type = CouponType.FIXED_AMOUNT,
         discountValue = 3000L,
         status = UserCouponStatus.USED,
-        useCount = 1,
-        remainingUseCount = 0,
-        claimedDaysAgo = 30,
-        usedDaysAgo = 5,
         expiresDaysFromNow = 10,
         daysRemaining = 10
     ),
@@ -106,10 +102,6 @@ private val previewCoupons = listOf(
         discountValue = 15L,
         minOrderAmount = 20000L,
         status = UserCouponStatus.USED,
-        useCount = 1,
-        remainingUseCount = 0,
-        claimedDaysAgo = 60,
-        usedDaysAgo = 10,
         expiresDaysFromNow = 5,
         daysRemaining = 5
     ),
@@ -121,8 +113,6 @@ private val previewCoupons = listOf(
         discountValue = 2000L,
         minOrderAmount = 15000L,
         status = UserCouponStatus.EXPIRED,
-        remainingUseCount = 0,
-        claimedDaysAgo = 90,
         expiresDaysFromNow = -1,
         daysRemaining = 0
     )
@@ -139,10 +129,6 @@ private fun previewCoupon(
     daysRemaining: Int,
     minOrderAmount: Long? = null,
     maxDiscountAmount: Long? = null,
-    useCount: Int = 0,
-    remainingUseCount: Int = 1,
-    claimedDaysAgo: Long = 0,
-    usedDaysAgo: Long? = null,
     now: Long = System.currentTimeMillis()
 ): Coupon {
     return Coupon(

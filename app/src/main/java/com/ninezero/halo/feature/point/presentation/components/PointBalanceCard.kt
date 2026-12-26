@@ -16,13 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.core.ui.theme.LocalIsDarkTheme
 import com.ninezero.halo.core.ui.theme.MembershipColors
 import com.ninezero.halo.core.util.toEpochMillis
 import com.ninezero.halo.core.util.toFormattedDate
+import com.ninezero.halo.core.util.toFormattedNumber
 import com.ninezero.halo.feature.point.domain.model.PointBalance
 import java.time.LocalDateTime
 
@@ -32,7 +32,6 @@ fun PointBalanceCard(
     modifier: Modifier = Modifier
 ) {
     val isDarkTheme = LocalIsDarkTheme.current
-    val numberFormat = rememberKoreanNumberFormat()
 
     Box(
         modifier = modifier
@@ -54,7 +53,7 @@ fun PointBalanceCard(
             )
 
             Text(
-                text = "${numberFormat.format(balance.totalPoints)}P",
+                text = "${balance.totalPoints.toFormattedNumber()}P",
                 style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -71,7 +70,7 @@ fun PointBalanceCard(
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        text = "${balance.expiresAt.toFormattedDate("yyyy.MM.dd")}까지 ${numberFormat.format(balance.expiringPoints)}P 소멸 예정",
+                        text = "${balance.expiresAt.toFormattedDate("yyyy.MM.dd")}까지 ${balance.expiringPoints.toFormattedNumber()}P 소멸 예정",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )

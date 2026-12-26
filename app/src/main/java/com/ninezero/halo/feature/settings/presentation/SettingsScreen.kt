@@ -1,6 +1,7 @@
 package com.ninezero.halo.feature.settings.presentation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -25,11 +25,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.ninezero.halo.R
+import com.ninezero.halo.core.ui.components.button.PillButtonTone
 import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
 import com.ninezero.halo.core.ui.components.dialog.LoadingDialog
 import com.ninezero.halo.core.ui.components.layout.HazeScreenHeader
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationPadding
+import com.ninezero.halo.core.ui.components.section.SettingsDivider
+import com.ninezero.halo.core.ui.components.section.SettingsGroup
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.feature.settings.presentation.components.SettingsMenuItem
@@ -41,18 +45,19 @@ import dev.chrisbanes.haze.hazeSource
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
 
+private val DividerStart = 52.dp  // 구분선은 아이콘 뒤 글자부터
+
 @Composable
 fun SettingsScreen(
     onNavigateBack: () -> Unit,
-    onNavigateToNotificationSettings: () -> Unit = {},
-    onNavigateToSavedPosts: () -> Unit = {},
-    onNavigateToLikedPosts: () -> Unit = {},
-    onNavigateToArchivedChats: () -> Unit = {},
-    onNavigateToBlockedProfiles: () -> Unit = {},
-    onNavigateToPaymentMethods: () -> Unit = {},
-    onNavigateToInfo: () -> Unit = {},
-    onNavigateToLogin: () -> Unit = {},
-    onNavigateToCreatorApplication: () -> Unit = {},
+    onNavigateToNotificationSettings: () -> Unit,
+    onNavigateToSavedPosts: () -> Unit,
+    onNavigateToLikedPosts: () -> Unit,
+    onNavigateToArchivedChats: () -> Unit,
+    onNavigateToBlockedProfiles: () -> Unit,
+    onNavigateToPaymentMethods: () -> Unit,
+    onNavigateToInfo: () -> Unit,
+    onNavigateToLogin: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val state by viewModel.collectAsState()
@@ -90,10 +95,6 @@ fun SettingsScreen(
             onAccountDeleted = {
                 viewModel.onIntent(SettingsIntent.DismissMyAccountSheet)
                 onNavigateToLogin()
-            },
-            onNavigateToCreatorApplication = {
-                viewModel.onIntent(SettingsIntent.DismissMyAccountSheet)
-                onNavigateToCreatorApplication()
             }
         )
     }
@@ -121,56 +122,59 @@ internal fun SettingsScreenContent(
                 .fillMaxSize()
                 .hazeSource(hazeState)
                 .verticalScroll(rememberScrollState())
+                .buttonNavigationPadding()
         ) {
-            Spacer(modifier = Modifier.height(headerHeight + 16.dp))
+            Spacer(modifier = Modifier.height(headerHeight + 8.dp))
 
-            SettingsMenuItem(
-                iconRes = R.drawable.ic_circle_user_round,
-                title = "내 계정",
-                onClick = { onIntent(SettingsIntent.MyAccountClick) }
-            )
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                SettingsGroup {
+                    SettingsMenuItem(
+                        iconRes = R.drawable.ic_circle_user_round,
+                        title = "내 계정",
+                        onClick = { onIntent(SettingsIntent.MyAccountClick) },
+                        inGroup = true
+                    )
+                }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 8.dp),
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant
-            )
-
-            val menuItems = listOf(
-                SettingsMenuItemData(R.drawable.ic_notification, "알림", SettingsIntent.NotificationClick),
-                SettingsMenuItemData(R.drawable.ic_saved, "저장됨", SettingsIntent.SavedPostsClick),
-                SettingsMenuItemData(R.drawable.ic_like, "좋아요", SettingsIntent.LikedPostsClick),
-                SettingsMenuItemData(R.drawable.ic_archive, "보관됨", SettingsIntent.ArchivedChatsClick),
-                SettingsMenuItemData(R.drawable.ic_user_block, "차단된 프로필", SettingsIntent.BlockedProfilesClick),
-                SettingsMenuItemData(R.drawable.ic_card, "결제수단", SettingsIntent.PaymentMethodsClick)
-            )
-
-            menuItems.forEach { item ->
-                SettingsMenuItem(
-                    iconRes = item.iconRes,
-                    title = item.title,
-                    onClick = { onIntent(item.intent) }
+                val menuItems = listOf(
+                    SettingsMenuItemData(R.drawable.ic_notification, "알림", SettingsIntent.NotificationClick),
+                    SettingsMenuItemData(R.drawable.ic_saved, "저장됨", SettingsIntent.SavedPostsClick),
+                    SettingsMenuItemData(R.drawable.ic_like, "좋아요", SettingsIntent.LikedPostsClick),
+                    SettingsMenuItemData(R.drawable.ic_archive, "보관됨", SettingsIntent.ArchivedChatsClick),
+                    SettingsMenuItemData(R.drawable.ic_user_block, "차단된 프로필", SettingsIntent.BlockedProfilesClick),
+                    SettingsMenuItemData(R.drawable.ic_card, "결제수단", SettingsIntent.PaymentMethodsClick)
                 )
+                SettingsGroup {
+                    menuItems.forEach { item ->
+                        SettingsMenuItem(
+                            iconRes = item.iconRes,
+                            title = item.title,
+                            onClick = { onIntent(item.intent) },
+                            inGroup = true
+                        )
+                        SettingsDivider(startPadding = DividerStart)
+                    }
+                    SettingsMenuItem(
+                        iconRes = R.drawable.ic_theme,
+                        title = "테마",
+                        trailingText = state.themeMode.label,
+                        onClick = { onIntent(SettingsIntent.ThemeClick) },
+                        inGroup = true
+                    )
+                }
+
+                SettingsGroup {
+                    SettingsMenuItem(
+                        iconRes = R.drawable.ic_circle_help,
+                        title = "정보",
+                        onClick = { onIntent(SettingsIntent.InfoClick) },
+                        inGroup = true
+                    )
+                }
             }
-
-            SettingsMenuItem(
-                iconRes = R.drawable.ic_theme,
-                title = "테마",
-                trailingText = state.themeMode.label,
-                onClick = { onIntent(SettingsIntent.ThemeClick) }
-            )
-
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 8.dp),
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant
-            )
-
-            SettingsMenuItem(
-                iconRes = R.drawable.ic_circle_help,
-                title = "정보",
-                onClick = { onIntent(SettingsIntent.InfoClick) }
-            )
 
             Spacer(modifier = Modifier.weight(1f))
 
@@ -202,15 +206,16 @@ internal fun SettingsScreenContent(
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
 
     if (state.showLogoutDialog) {
         ConfirmDialog(
-            title = "Halo에서\n로그아웃하시겠어요?",
+            title = "Halo에서 로그아웃하시겠어요?",
             confirmText = "로그아웃",
-            confirmColor = MaterialTheme.colorScheme.error,
+            confirmTone = PillButtonTone.Destructive,
             onConfirm = { onIntent(SettingsIntent.ConfirmLogout) },
             onDismiss = { onIntent(SettingsIntent.DismissLogoutDialog) }
         )

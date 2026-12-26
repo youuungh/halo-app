@@ -90,7 +90,7 @@ data class OrderItemDto(
     val creatorAvatarUrl: String? = null,
     val hasReview: Boolean = false,
     val reviewId: Int? = null,
-    val isProductActive: Boolean = true,  // 판매 가능 여부
+    val isProductActive: Boolean = true,
     val requiredTier: String = "FREE",
     val canAccess: Boolean = true  // 구매자 현재 구독 기준
 )

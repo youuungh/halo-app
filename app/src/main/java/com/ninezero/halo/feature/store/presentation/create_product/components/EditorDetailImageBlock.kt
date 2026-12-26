@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.ninezero.halo.R
 
-// 긴 이미지는 접힘 시 비율 상한, 펼쳐보기
+// 접었을 때 이미지 최대 높이, 폭 대비
 private const val COLLAPSED_MAX_HEIGHT_RATIO = 1.3f
 
 @Composable
@@ -45,8 +45,8 @@ fun EditorDetailImageBlock(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
     onTap: () -> Unit = {},
-    initialAspectRatio: Float? = null,  // 화면 비율 캐시, 재생성 시 높이 점프 방지
-    onAspectRatioResolved: (Float) -> Unit = {}  // 실제 비율을 화면 캐시로
+    initialAspectRatio: Float? = null,  // 다시 그릴 때 높이가 튀지 않게 저장해 둔 비율
+    onAspectRatioResolved: (Float) -> Unit = {}
 ) {
     val placeholderColor = MaterialTheme.colorScheme.surfaceVariant
     var aspectRatio by remember(model) { mutableStateOf(initialAspectRatio) }  // width / height
@@ -56,7 +56,6 @@ fun EditorDetailImageBlock(
     val isTall = heightPerWidth != null && heightPerWidth > COLLAPSED_MAX_HEIGHT_RATIO
     val showCollapsed = isTall && !expanded
 
-    // 로드 전·접힘은 상한 비율, 펼침은 실제 비율
     val boxRatio = if (showCollapsed) 1f / COLLAPSED_MAX_HEIGHT_RATIO else aspectRatio ?: (1f / COLLAPSED_MAX_HEIGHT_RATIO)
 
     Box(
@@ -65,7 +64,7 @@ fun EditorDetailImageBlock(
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .aspectRatio(boxRatio)
             .clip(MaterialTheme.shapes.medium)
-            // 이미지 탭은 아래 글칸 생성·포커스
+            // 이미지를 누르면 아래에 글 추가
             .pointerInput(Unit) { detectTapGestures { onTap() } }
     ) {
         AsyncImage(
@@ -86,7 +85,7 @@ fun EditorDetailImageBlock(
             error = ColorPainter(placeholderColor)
         )
 
-        // 세로로 긴 이미지에만 펼쳐보기·접기 오버레이
+        // 펼쳐보기·접기, 세로로 긴 이미지만
         if (isTall) {
             Box(
                 modifier = Modifier
@@ -133,7 +132,7 @@ fun EditorDetailImageBlock(
                 .size(24.dp)
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.5f))
-                .clickable { onRemove() },
+                .clickable(onClick = onRemove),
             contentAlignment = Alignment.Center
         ) {
             Icon(

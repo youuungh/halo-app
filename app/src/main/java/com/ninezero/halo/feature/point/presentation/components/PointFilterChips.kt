@@ -18,7 +18,7 @@ internal fun PointFilterChips(
     selectedType: PointType?,
     onFilterByType: (PointType?) -> Unit,
     modifier: Modifier = Modifier,
-    hazeState: HazeState? = null
+    hazeState: HazeState
 ) {
     Row(
         modifier = modifier

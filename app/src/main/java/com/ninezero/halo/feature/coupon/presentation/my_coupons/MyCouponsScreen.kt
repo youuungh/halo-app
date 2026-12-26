@@ -1,7 +1,6 @@
 package com.ninezero.halo.feature.coupon.presentation.my_coupons
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -27,12 +25,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -45,8 +41,10 @@ import com.ninezero.halo.core.ui.components.list.HaloPullToRefreshBox
 import com.ninezero.halo.core.ui.components.list.InfiniteScrollTrigger
 import com.ninezero.halo.core.ui.components.list.ListErrorState
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
-import com.ninezero.halo.core.ui.components.overlay.CenterToast
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.feature.coupon.presentation.my_coupons.components.CouponCard
@@ -97,7 +95,7 @@ internal fun MyCouponsScreenContent(
     val density = LocalDensity.current
     val listState = rememberLazyListState()
     var headerHeight by rememberSaveableDp()
-    // 칩이 톱바에 붙었을 때만 블러, 가장자리 얼룩 방지
+    // 칩이 톱바에 붙었을 때만 블러 적용
     val isChipsPinned by remember(listState, density) {
         derivedStateOf {
             val info = listState.layoutInfo
@@ -124,6 +122,8 @@ internal fun MyCouponsScreenContent(
         HaloPullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = { onIntent(MyCouponsIntent.RefreshCoupons) },
+            snackbarHostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.fillMaxSize(),
             indicatorPadding = PaddingValues(top = headerHeight)
         ) {
@@ -135,7 +135,7 @@ internal fun MyCouponsScreenContent(
                     .hazeSource(hazeState),
                 contentPadding = PaddingValues(
                     top = headerHeight,
-                    bottom = 16.dp
+                    bottom = 16.dp + buttonNavigationHeight()
                 )
             ) {
                 item {
@@ -150,12 +150,11 @@ internal fun MyCouponsScreenContent(
                     )
                 }
 
-                // 필터 칩 자리
                 item(key = CHIP_SLOT_KEY) {
                     Spacer(modifier = Modifier.height(chipsHeight))
                 }
 
-                // 에러 상태
+                // 오류 상태
                 if (state.error != null && state.coupons.isEmpty() && !state.isLoading) {
                     item {
                         Box(
@@ -204,14 +203,11 @@ internal fun MyCouponsScreenContent(
                         key = { it.id }
                     ) { coupon ->
                         CouponCard(coupon = coupon)
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
+                        HaloDivider()
                     }
 
                     // 추가 로딩 스켈레톤
-                    if (state.isLoading && state.coupons.isNotEmpty()) {
+                    if (state.isLoading) {
                         items(3) {
                             CouponCardSkeleton()
                         }
@@ -219,7 +215,7 @@ internal fun MyCouponsScreenContent(
                 }
             }
 
-            // 필터 칩, 플로팅. 새로고침 표시가 위에 오도록 박스 안
+            // 필터 칩, 새로고침 표시보다 아래에 그림
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -254,9 +250,7 @@ internal fun MyCouponsScreenContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .haloBlur(hazeState, HaloBlurs.floatingHeader(backgroundColor))
-                .pointerInput(Unit) {
-                    detectTapGestures { /* 터치 이벤트 소비 */ }
-                }
+                .blockTouches()
         ) {
             Box(
                 modifier = Modifier
@@ -269,10 +263,9 @@ internal fun MyCouponsScreenContent(
             ) {
                 GlassIconButton(
                     onClick = { onIntent(MyCouponsIntent.NavigateBack) },
-                    icon = painterResource(R.drawable.ic_chevron_left),
+                    icon = R.drawable.ic_chevron_left,
                     contentDescription = "뒤로가기",
                     hazeState = hazeState,
-                    backgroundColor = backgroundColor,
                     modifier = Modifier.align(Alignment.CenterStart)
                 )
 
@@ -287,20 +280,15 @@ internal fun MyCouponsScreenContent(
 
         }
 
-        CenterToast(
-            visible = state.toastMessage != null,
-            message = state.toastMessage ?: "",
-            onDismiss = { onIntent(MyCouponsIntent.DismissToast) }
-        )
-
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
 }
 
-// 위 입력칸과 칩만큼 줄여 내용이 없을 때 스크롤되지 않게
+// 내용이 없을 때 스크롤되지 않게 위쪽 높이를 뺌
 private fun Modifier.excludeHeightAbove(heightPx: Int): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     layout(placeable.width, (placeable.height - heightPx).coerceAtLeast(0)) {

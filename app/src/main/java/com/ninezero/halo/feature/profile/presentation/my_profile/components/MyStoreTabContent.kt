@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.components.navigation.LocalBottomBarPadding
 import com.ninezero.halo.core.ui.components.section.ProductThumbnail
 import com.ninezero.halo.core.ui.components.section.ProductThumbnailRow
+import com.ninezero.halo.core.ui.components.section.ProductThumbnailRowSkeleton
 import com.ninezero.halo.core.ui.components.section.ProductThumbnailSkeleton
 import com.ninezero.halo.core.ui.components.section.ProfileSectionHeader
 import com.ninezero.halo.feature.profile.domain.model.SectionType
@@ -60,19 +61,11 @@ fun MyStoreTabContent(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = topPadding + ProfileTabRowHeight + 16.dp, bottom = LocalBottomBarPadding.current)
+            contentPadding = PaddingValues(top = topPadding + ProfileTabRowHeight, bottom = LocalBottomBarPadding.current)
         ) {
-            items(3) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    ProductThumbnailSkeleton(modifier = Modifier.weight(1f))
-                    ProductThumbnailSkeleton(modifier = Modifier.weight(1f))
-                }
-                Spacer(modifier = Modifier.height(12.dp))
+            items(2) {
+                ProductThumbnailRowSkeleton()
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     } else if (products.isEmpty() && productSections.isEmpty()) {

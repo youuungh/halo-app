@@ -26,7 +26,9 @@ import com.ninezero.halo.feature.auth.domain.model.User
 import com.ninezero.halo.feature.auth.domain.repository.AuthRepository
 import com.ninezero.halo.feature.auth.domain.repository.DeviceRepository
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class AuthRepositoryImpl @Inject constructor(
     private val api: AuthApi,
     private val deviceIdProvider: DeviceIdProvider
@@ -201,8 +203,6 @@ class AuthRepositoryImpl @Inject constructor(
         }.map { }
     }
 
-    // ===== FcmRegistrationRepository =====
-
     override suspend fun registerFid(fid: String): Result<Unit> {
         return safeApiCallNoData {
             api.registerFid(
@@ -213,12 +213,9 @@ class AuthRepositoryImpl @Inject constructor(
 
     override suspend fun deleteFid(): Result<Unit> {
         return safeApiCallUnit {
-            // 이 기기 토큰만 삭제
             api.deleteFid(deviceId = deviceIdProvider.getDeviceId())
         }
     }
-
-    // ===== DeviceRepository =====
 
     override suspend fun getActiveDevices(): Result<List<Device>> {
         return safeApiCall {

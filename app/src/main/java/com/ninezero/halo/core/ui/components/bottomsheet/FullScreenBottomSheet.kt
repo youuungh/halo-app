@@ -12,7 +12,7 @@ import androidx.compose.material3.SheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
-/** 상태 바 아래까지 펼친 시트, 끌어서 닫지 않음 */
+/** 상태바 아래까지 펼친 시트, 끌어서 닫지 않음 */
 @Composable
 fun FullScreenBottomSheet(
     onDismissRequest: () -> Unit,

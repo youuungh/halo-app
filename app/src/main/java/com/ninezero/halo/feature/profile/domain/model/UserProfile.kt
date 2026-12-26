@@ -1,6 +1,5 @@
 package com.ninezero.halo.feature.profile.domain.model
 
-
 data class UserProfile(
     val userId: Int,
     val role: String,
@@ -16,9 +15,9 @@ data class UserProfile(
     val subscriberCount: Int?,
     val hasSubscriptionPlans: Boolean,
     val isCreator: Boolean,
-    val isBlocked: Boolean,  // 양방향
-    val isBlockedByMe: Boolean = false,  // 차단 해제 버튼 분기
-    val isBlockedByOther: Boolean = false,  // 안내 문구 분기
+    val isBlocked: Boolean,  // 어느 한쪽이라도 차단
+    val isBlockedByMe: Boolean = false,
+    val isBlockedByOther: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
     // 앱 전용 필드
@@ -27,7 +26,10 @@ data class UserProfile(
     val isSubscribed: Boolean = false,
     val isNotifyEnabled: Boolean = false,
     val isOwnProfile: Boolean = false
-)
+) {
+    /** 목록용 작은 프로필 사진 */
+    val smallAvatarUrl: String? get() = avatarThumbUrl ?: avatarUrl
+}
 
 data class UpdateProfileRequest(
     val displayName: String?,

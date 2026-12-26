@@ -1,6 +1,5 @@
 package com.ninezero.halo.feature.chat.presentation.chat_list
 
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,35 +9,36 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.ninezero.halo.core.ui.components.bottomsheet.rememberHaloSheetState
+import com.ninezero.halo.core.ui.components.button.PillButtonTone
 import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
 import com.ninezero.halo.core.ui.components.list.HaloPullToRefreshBox
 import com.ninezero.halo.core.ui.components.list.InfiniteScrollTrigger
 import com.ninezero.halo.core.ui.components.list.ListEmptyState
 import com.ninezero.halo.core.ui.components.list.ListErrorState
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
 import com.ninezero.halo.core.ui.components.navigation.BottomBarDefaults
 import com.ninezero.halo.core.ui.components.navigation.LocalBottomBarPadding
-import com.ninezero.halo.core.ui.components.overlay.CenterToast
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.feature.chat.presentation.chat_list.components.ChatListItemSkeleton
@@ -74,23 +74,23 @@ fun ChatListScreen(
 
     ChatListScreenContent(
         state = state,
+        onIntent = viewModel::onIntent,
         snackbarHostState = snackbarHostState,
-        tabReselectFlow = tabReselectFlow,
-        onIntent = viewModel::onIntent
+        tabReselectFlow = tabReselectFlow
     )
 }
 
 @Composable
 internal fun ChatListScreenContent(
     state: ChatListState,
+    onIntent: (ChatListIntent) -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    tabReselectFlow: Flow<Unit>? = null,
-    onIntent: (ChatListIntent) -> Unit
+    tabReselectFlow: Flow<Unit>? = null
 ) {
     val hazeState = remember { HazeState() }
     val topBarBlurColor = MaterialTheme.colorScheme.background
     val listState = rememberLazyListState()
-    val archiveSheetState = rememberModalBottomSheetState()
+    val archiveSheetState = rememberHaloSheetState()
 
     LaunchedEffect(tabReselectFlow, listState) {
         tabReselectFlow?.collect {
@@ -104,7 +104,12 @@ internal fun ChatListScreenContent(
         }
     }
 
-    // 다이얼로그 중엔 시트만 닫고 selectedChat 유지
+    // 맨 위에서 새 메시지를 받으면 위로 올라온 방까지 보이게 함
+    DisposableEffect(state.chatRooms.firstOrNull()?.id) {
+        if (!listState.canScrollBackward) listState.requestScrollToItem(0)
+        onDispose {}
+    }
+
     if (state.selectedChat != null && !state.showDeleteDialog) {
         ChatOptionsBottomSheet(
             sheetState = archiveSheetState,
@@ -121,7 +126,7 @@ internal fun ChatListScreenContent(
             message = "회원님의 계정에서 메시지 기록이 지워집니다.",
             confirmText = "삭제",
             dismissText = "취소",
-            confirmColor = MaterialTheme.colorScheme.error,
+            confirmTone = PillButtonTone.Destructive,
             onConfirm = { onIntent(ChatListIntent.DeleteSelectedChat) },
             onDismiss = { onIntent(ChatListIntent.DismissDeleteDialog) }
         )
@@ -139,6 +144,7 @@ internal fun ChatListScreenContent(
         snackbarHost = {
             DefaultSnackbarHost(
                 hostState = snackbarHostState,
+                hazeState = hazeState,
                 modifier = Modifier.padding(bottom = BottomBarDefaults.PillSpace)
             )
         },
@@ -156,9 +162,7 @@ internal fun ChatListScreenContent(
                     containerColor = Color.Transparent
                 ),
                 modifier = Modifier
-                    .pointerInput(Unit) {
-                        detectTapGestures { /* 터치 이벤트 소비 */ }
-                    }
+                    .blockTouches()
                     .haloBlur(hazeState, HaloBlurs.fadeDown(topBarBlurColor))
             )
         }
@@ -168,6 +172,8 @@ internal fun ChatListScreenContent(
         HaloPullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = { onIntent(ChatListIntent.RefreshChatRooms) },
+            snackbarHostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.fillMaxSize(),
             indicatorPadding = PaddingValues(top = topPadding)
         ) {
@@ -193,14 +199,14 @@ internal fun ChatListScreenContent(
                         }
                     }
 
-                    // 에러 상태
+                    // 오류 상태
                     state.error != null && state.chatRooms.isEmpty() -> {
                         LazyColumn(modifier = Modifier.fillMaxSize()) {
                             item {
                                 Box(
                                     modifier = Modifier
                                         .fillParentMaxSize()
-                                        // 헤더와 떠 있는 탭 바 사이의 가운데
+                                        // 헤더와 하단 바 사이 가운데
                                         .padding(top = topPadding, bottom = LocalBottomBarPadding.current),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -221,7 +227,7 @@ internal fun ChatListScreenContent(
                                 Box(
                                     modifier = Modifier
                                         .fillParentMaxSize()
-                                        // 헤더와 떠 있는 탭 바 사이의 가운데
+                                        // 헤더와 하단 바 사이 가운데
                                         .padding(top = topPadding, bottom = LocalBottomBarPadding.current),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -252,16 +258,12 @@ internal fun ChatListScreenContent(
                                     )
 
                                     if (index < state.chatRooms.lastIndex) {
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(start = 84.dp),
-                                            thickness = 0.5.dp,
-                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                        )
+                                        HaloDivider(modifier = Modifier.padding(start = 84.dp))
                                     }
                                 }
                             }
 
-                            if (state.isLoading && state.chatRooms.isNotEmpty()) {
+                            if (state.isLoading) {
                                 items(3) {
                                     ChatListItemSkeleton()
                                 }
@@ -272,11 +274,5 @@ internal fun ChatListScreenContent(
             }
         }
         }
-
-        CenterToast(
-            visible = state.showArchiveToast,
-            message = state.archiveToastMessage,
-            onDismiss = { onIntent(ChatListIntent.DismissArchiveToast) }
-        )
     }
 }

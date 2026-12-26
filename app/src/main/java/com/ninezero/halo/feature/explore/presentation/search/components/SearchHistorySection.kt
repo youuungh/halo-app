@@ -1,8 +1,5 @@
 package com.ninezero.halo.feature.explore.presentation.search.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,7 +50,7 @@ fun SearchHistorySection(
     onClearAll: () -> Unit,
     topPadding: Dp = 0.dp
 ) {
-    // 화면 배경색을 깔아 hazeSource가 투명해지지 않게 함
+    // 블러 소스가 비지 않게 배경색을 칠함
     if (history.isEmpty() && !isLoading) {
         Box(
             modifier = Modifier
@@ -66,7 +63,10 @@ fun SearchHistorySection(
 
     if (isLoading && history.isEmpty()) {
         SearchHistorySkeleton(
-            modifier = Modifier.hazeSource(hazeState)
+            modifier = Modifier
+                .hazeSource(hazeState)
+                .background(MaterialTheme.colorScheme.background)
+                .padding(top = topPadding)
         )
         return
     }
@@ -156,28 +156,22 @@ private fun SearchHistoryChip(
             color = MaterialTheme.colorScheme.onSurface
         )
 
-        AnimatedVisibility(
-            visible = isEditing,
-            enter = fadeIn(),
-            exit = fadeOut()
-        ) {
-            Row {
-                Spacer(modifier = Modifier.width(6.dp))
-                Box(
-                    modifier = Modifier
-                        .size(14.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
-                        .clickable(onClick = onDeleteClick),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close),
-                        contentDescription = "삭제",
-                        modifier = Modifier.size(8.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+        if (isEditing) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
+                    .clickable(onClick = onDeleteClick),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_close),
+                    contentDescription = "삭제",
+                    modifier = Modifier.size(8.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

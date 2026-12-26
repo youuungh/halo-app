@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,7 +40,9 @@ import com.ninezero.halo.core.ui.components.modifiers.cardBorder
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
 import com.ninezero.halo.core.ui.components.overlay.lockedOverlayStyle
 import com.ninezero.halo.core.ui.components.post.LocalSubscribeRequester
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
+import com.ninezero.halo.core.ui.components.section.HaloDivider
+import com.ninezero.halo.core.util.toFormattedCount
+import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.chat.domain.model.PostMessageInfo
 import com.ninezero.halo.feature.chat.domain.model.ProductMessageInfo
 import com.ninezero.halo.feature.subscription.domain.model.SubscriptionPlanTier
@@ -61,7 +62,6 @@ internal fun PostMessageContent(
     }
 
     val subscribeRequester = LocalSubscribeRequester.current
-    // 크리에이터 해제로 숨겨진 글, 잠금과 구분
     val isHidden = postInfo.isHidden
     val isRestricted = !postInfo.canAccess && !isHidden
     val isOverlayVisible = isHidden || isRestricted
@@ -86,15 +86,15 @@ internal fun PostMessageContent(
             .cardBorder(shape)
             .then(
                 when {
-                    isClickable -> Modifier.clickable { onClick() }
-                    // TIER 잠금만 구독 시트, FREE·null 잠금은 안내만
+                    isClickable -> Modifier.clickable(onClick = onClick)
+                    // 멤버십 글만 구독 시트 열기
                     isRestricted -> Modifier.clickable {
                         if (postInfo.requiredTier != SubscriptionPlanTier.FREE && postInfo.creatorId != null) {
                             subscribeRequester(postInfo.creatorId, postInfo.authorName)
                         } else {
                             onLockedInfo(
                                 if (postInfo.creatorId != null) "${postInfo.authorName} 팔로워 전용 포스트예요"
-                                else "차단한 유저의 포스트예요"
+                                else "차단한 사용자의 포스트예요"
                             )
                         }
                     }
@@ -154,7 +154,6 @@ internal fun PostMessageContent(
 
             if (hasMedia) {
                 if (mediaAttachments.size == 1) {
-                    // 공유 카드의 미디어는 프리뷰
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -190,7 +189,7 @@ internal fun PostMessageContent(
                         }
                     }
                 } else {
-                    // 여러 미디어는 가로로, 4개부터 +N
+                    // 최대 3개, 나머지는 +N
                     val displayCount = minOf(mediaAttachments.size, 3)
                     val remainingCount = mediaAttachments.size - 3
 
@@ -215,7 +214,6 @@ internal fun PostMessageContent(
                                     modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Crop
                                 )
-                                // 동영상 타일 재생 배지
                                 if (postInfo.mediaTypes.getOrNull(i) == "VIDEO" && !(i == 2 && remainingCount > 0)) {
                                     Box(
                                         modifier = Modifier
@@ -232,7 +230,6 @@ internal fun PostMessageContent(
                                         )
                                     }
                                 }
-                                // 3번째 이미지에 +N 오버레이
                                 if (i == 2 && remainingCount > 0) {
                                     Box(
                                         modifier = Modifier
@@ -271,7 +268,7 @@ internal fun PostMessageContent(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "${postInfo.likeCount}",
+                        text = postInfo.likeCount.toFormattedCount(),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -287,7 +284,7 @@ internal fun PostMessageContent(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "${postInfo.commentCount}",
+                        text = postInfo.commentCount.toFormattedCount(),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -303,17 +300,14 @@ internal fun PostMessageContent(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "${postInfo.shareCount}",
+                        text = postInfo.shareCount.toFormattedCount(),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
+            HaloDivider()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -339,14 +333,15 @@ internal fun PostMessageContent(
         if (isOverlayVisible) {
             val tier = postInfo.requiredTier
             LinkStatusOverlay(
-                // TIER1·2는 멤버십 잠금, FREE·null은 차단 안내
                 message = when {
                     isHidden -> "유효하지 않은 포스트"
                     tier != SubscriptionPlanTier.FREE -> "${tier.label} 이상 멤버십 전용"
                     postInfo.creatorId != null -> "팔로워 전용 포스트"
-                    else -> "차단한 유저의 포스트"
+                    else -> "차단한 사용자의 포스트"
                 },
-                creatorName = if (!isHidden && (tier != SubscriptionPlanTier.FREE || postInfo.creatorId != null)) postInfo.authorName else null,
+                creatorName = postInfo.authorName.takeIf {
+                    !isHidden && (tier != SubscriptionPlanTier.FREE || postInfo.creatorId != null)
+                },
                 iconRes = if (isHidden) R.drawable.ic_eye_off else R.drawable.ic_lock,
                 hazeState = hazeState,
                 modifier = Modifier.matchParentSize()
@@ -373,11 +368,10 @@ internal fun ProductMessageContent(
     val hazeState = remember { HazeState() }
     val hasImage = !productInfo.imageUrl.isNullOrBlank()
 
-    val numberFormat = rememberKoreanNumberFormat()
     val hasDiscount = productInfo.originalPrice != null
             && productInfo.discountRate != null
             && productInfo.discountRate > 0
-    val formattedPrice = numberFormat.format(productInfo.price)
+    val formattedPrice = productInfo.price.toFormattedPrice()
 
     val shape = MaterialTheme.shapes.medium
 
@@ -390,7 +384,7 @@ internal fun ProductMessageContent(
             .cardBorder(shape)
             .then(
                 when {
-                    isClickable -> Modifier.clickable { onClick() }
+                    isClickable -> Modifier.clickable(onClick = onClick)
 
                     else -> Modifier.clickable {
                         if (productInfo.requiredTier != SubscriptionPlanTier.FREE && productInfo.creatorId != null) {
@@ -410,7 +404,6 @@ internal fun ProductMessageContent(
                 .hazeSource(state = hazeState),
             contentAlignment = Alignment.Center
         ) {
-            // 플레이스홀더
             Icon(
                 painter = painterResource(R.drawable.ic_image),
                 contentDescription = null,
@@ -488,7 +481,7 @@ internal fun ProductMessageContent(
                             modifier = Modifier.alignByBaseline()
                         )
                         Text(
-                            text = "${formattedPrice}원",
+                            text = formattedPrice,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
@@ -497,7 +490,7 @@ internal fun ProductMessageContent(
                     }
                 } else {
                     Text(
-                        text = "${formattedPrice}원",
+                        text = formattedPrice,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
@@ -508,14 +501,13 @@ internal fun ProductMessageContent(
     }
 }
 
-/** 삭제된 공유, 카드 폭의 얇은 회색 줄 */
+/** 삭제된 포스트·상품 카드 */
 @Composable
 private fun DeletedShareCard(
     text: String,
     width: Dp,
     modifier: Modifier = Modifier
 ) {
-    // 공유 카드와 같은 테두리 한 줄, '볼 수 없음' 아이콘
     val shape = MaterialTheme.shapes.medium
     Row(
         modifier = modifier

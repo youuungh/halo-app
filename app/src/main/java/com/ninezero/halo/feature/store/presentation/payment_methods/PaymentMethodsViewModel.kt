@@ -72,11 +72,11 @@ class PaymentMethodsViewModel @Inject constructor(
                 val autoRenew = hasAutoRenew()
                 reduce { state.copy(isLoading = false, billingCard = card, hasAutoRenew = autoRenew) }
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(
                         isLoading = false,
-                        error = e.message ?: "결제수단을 불러오지 못했습니다"
+                        error = error.message ?: "결제수단을 불러오지 못했습니다"
                     )
                 }
             }
@@ -96,20 +96,19 @@ class PaymentMethodsViewModel @Inject constructor(
                     )
                 }
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(
                         isRefreshing = false,
-                        snackbarState = SnackbarState(e.message ?: "새로고침에 실패했습니다")
+                        snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)
                     )
                 }
             }
     }
 
     private fun addCard() = intent {
-        reduce { state.copy() }
-        val customerKey = billingRepository.getCustomerKey().getOrElse { e ->
-            reduce { state.copy(snackbarState = SnackbarState(e.message ?: "결제 준비에 실패했습니다")) }
+        val customerKey = billingRepository.getCustomerKey().getOrElse { error ->
+            reduce { state.copy(snackbarState = SnackbarState(error.message ?: "결제 준비에 실패했습니다")) }
             return@intent
         }
         reduce {
@@ -122,7 +121,7 @@ class PaymentMethodsViewModel @Inject constructor(
 
     private fun registerReturned(authKey: String) = intent {
         reduce { state.copy(showRegisterWebView = false, isRegistering = true) }
-        // 서버가 기존 카드를 비활성화하고 새 카드로 교체
+        // 이미 카드가 있으면 새 카드로 교체됨
         val replaced = state.billingCard?.registered == true
         billingRepository.issueBillingKey(authKey)
             .onSuccess { card ->
@@ -134,11 +133,11 @@ class PaymentMethodsViewModel @Inject constructor(
                     )
                 }
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(
                         isRegistering = false,
-                        snackbarState = SnackbarState(e.message ?: "카드 등록에 실패했습니다")
+                        snackbarState = SnackbarState(error.message ?: "카드 등록에 실패했습니다")
                     )
                 }
             }
@@ -150,7 +149,7 @@ class PaymentMethodsViewModel @Inject constructor(
         reduce { state.copy(snackbarState = SnackbarState(billingAuthFailMessage(message))) }
     }
 
-    /** 조회 실패는 칩만 숨김 */
+    /** 조회에 실패하면 false */
     private suspend fun hasAutoRenew(): Boolean =
         subscriptionRepository.getMySubscriptions(SubscriptionStatus.ACTIVE, page = 1, limit = 50)
             .getOrNull()
@@ -169,8 +168,8 @@ class PaymentMethodsViewModel @Inject constructor(
                     )
                 }
             }
-            .onFailure { e ->
-                reduce { state.copy(snackbarState = SnackbarState(e.message ?: "삭제에 실패했습니다")) }
+            .onFailure { error ->
+                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "삭제에 실패했습니다")) }
             }
     }
 }

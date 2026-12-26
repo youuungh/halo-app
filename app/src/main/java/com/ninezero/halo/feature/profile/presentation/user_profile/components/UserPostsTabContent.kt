@@ -12,25 +12,24 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.components.media.PrefetchUpcomingPostImages
-import com.ninezero.halo.core.ui.components.media.VideoPreloader
+import com.ninezero.halo.core.ui.components.media.PreloadNextVideos
 import com.ninezero.halo.core.ui.components.media.rememberSettledVideoPostId
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
 import com.ninezero.halo.core.ui.components.post.PostCard
 import com.ninezero.halo.core.ui.components.post.PostCardSkeleton
 import com.ninezero.halo.core.ui.components.viewer.ViewerMediaItem
 import com.ninezero.halo.core.ui.components.viewer.toViewerItems
 import com.ninezero.halo.feature.feed.domain.model.Author
 import com.ninezero.halo.feature.feed.domain.model.MediaType
-import com.ninezero.halo.feature.feed.domain.model.nextVideoUrlsAfter
+import com.ninezero.halo.feature.feed.domain.model.videoUrlsById
 import com.ninezero.halo.feature.profile.presentation.components.ProfileFilterChipsRow
 import com.ninezero.halo.feature.profile.presentation.components.ProfileTabRowHeight
 import com.ninezero.halo.feature.profile.presentation.user_profile.UserProfileIntent
@@ -42,26 +41,21 @@ fun UserPostsTabContent(
     topPadding: Dp,
     listState: LazyListState,
     onShowMediaViewer: (List<ViewerMediaItem>, Int) -> Unit,
-    onProfileClick: (Author, IntOffset) -> Unit,
+    onProfileClick: (Author, IntRect) -> Unit,
     onIntent: (UserProfileIntent) -> Unit
 ) {
     val isBlocked = state.profile?.isBlocked == true
 
-    // 자동재생 후보는 영상 포스트만
     val videoPostIds = remember(state.userPosts) {
         state.userPosts
             .filter { post -> post.mediaAttachments.any { it.type == MediaType.VIDEO } }
             .mapTo(HashSet()) { it.id }
     }
-    // 중앙 최근접 영상 1개만, 스크롤 정착 후 확정
+    // 가운데 동영상 하나만, 스크롤이 멈춘 뒤 확정
     val visiblePostId by rememberSettledVideoPostId(listState, videoPostIds) {
         (it as? String)?.removePrefix("post_")?.toIntOrNull()
     }
-    // 다음 영상 포스트 앞부분 미리 캐시 → 전환 지연 감소
-    val context = LocalContext.current
-    LaunchedEffect(visiblePostId, state.userPosts) {
-        VideoPreloader.prefetch(context, state.userPosts.nextVideoUrlsAfter(visiblePostId, count = 2))
-    }
+    PreloadNextVideos(visiblePostId, remember(state.userPosts) { state.userPosts.videoUrlsById() })
     PrefetchUpcomingPostImages(listState = listState, posts = state.userPosts) {
         (it as? String)?.removePrefix("post_")?.toIntOrNull()
     }
@@ -69,14 +63,14 @@ fun UserPostsTabContent(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = topPadding + ProfileTabRowHeight, bottom = 16.dp)
+        contentPadding = PaddingValues(top = topPadding + ProfileTabRowHeight, bottom = 16.dp + buttonNavigationHeight())
     ) {
         if (isBlocked) {
             item(key = "blocked_message") { BlockedUserPlaceholder() }
             return@LazyColumn
         }
 
-        // chip은 항상 상단 고정
+        // 필터 칩
         item(key = "posts_filter_chips") {
             ProfileFilterChipsRow(
                 selectedContextType = state.postsContextType,
@@ -139,7 +133,7 @@ fun UserPostsTabContent(
                         color = MaterialTheme.colorScheme.outlineVariant
                     )
                 }
-                if (state.isPostsLoading && state.userPosts.isNotEmpty()) {
+                if (state.isPostsLoading) {
                     items(3) { PostCardSkeleton() }
                 }
             }

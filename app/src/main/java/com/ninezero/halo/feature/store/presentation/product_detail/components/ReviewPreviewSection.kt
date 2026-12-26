@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.previewUserSummary
 import com.ninezero.halo.core.ui.theme.HaloTheme
@@ -83,10 +83,7 @@ fun ReviewPreviewSection(
 
         reviews.forEachIndexed { index, review ->
             if (index > 0) {
-                HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
+                HaloDivider()
             }
             ReviewPreviewItem(review = review)
         }
@@ -145,8 +142,8 @@ private fun ReviewPreviewItem(review: Review) {
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AsyncImage(
-                    model = review.user.avatarThumbUrl ?: review.user.avatarUrl,
-                    contentDescription = "${review.user.displayName} 프로필",
+                    model = review.user.smallAvatarUrl,
+                    contentDescription = "${review.user.name} 프로필",
                     modifier = Modifier
                         .size(18.dp)
                         .clip(CircleShape)
@@ -158,7 +155,7 @@ private fun ReviewPreviewItem(review: Review) {
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "${review.user.displayName ?: review.user.username} · ${review.createdAt.toFormattedDate("yyyy.MM.dd")}",
+                    text = "${review.user.name} · ${review.createdAt.toFormattedDate("yyyy.MM.dd")}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

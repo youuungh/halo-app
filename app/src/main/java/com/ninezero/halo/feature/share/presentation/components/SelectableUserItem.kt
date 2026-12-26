@@ -2,7 +2,6 @@ package com.ninezero.halo.feature.share.presentation.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +16,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,7 +41,7 @@ fun SelectableUserItem(
             .width(72.dp)
             .bounceClick()
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = null,
                 indication = null,
                 onClick = onToggle
             ),
@@ -51,9 +49,9 @@ fun SelectableUserItem(
     ) {
         Box(contentAlignment = Alignment.Center) {
             Avatar(
-                model = user.avatarThumbUrl ?: user.avatarUrl,
+                model = user.smallAvatarUrl,
                 size = 64.dp,
-                contentDescription = user.displayName ?: user.username
+                contentDescription = user.name
             )
             if (isSelected) {
                 Box(
@@ -65,7 +63,7 @@ fun SelectableUserItem(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_check),
-                        contentDescription = "Selected",
+                        contentDescription = "선택됨",
                         tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(28.dp)
                     )
@@ -79,7 +77,7 @@ fun SelectableUserItem(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                text = user.displayName ?: user.username,
+                text = user.name,
                 style = MaterialTheme.typography.labelSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

@@ -37,7 +37,7 @@ fun HaloCheckbox(
             if (onClick != null) {
                 Modifier
                     .size(48.dp)
-                    // toggleable: 접근성이 선택 상태까지 읽음
+                    // 접근성에서 선택 상태까지 읽음
                     .toggleable(
                         value = checked,
                         interactionSource = interactionSource,

@@ -6,12 +6,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,7 +29,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -41,9 +37,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -74,24 +70,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import coil3.compose.AsyncImage
 import com.ninezero.halo.R
+import com.ninezero.halo.core.ui.components.bottomsheet.rememberHaloSheetState
 import com.ninezero.halo.core.ui.components.button.GlassActionButton
-import com.ninezero.halo.core.ui.components.button.GlassIconButton
+import com.ninezero.halo.core.ui.components.button.PillButtonTone
 import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
 import com.ninezero.halo.core.ui.components.dialog.LoadingDialog
 import com.ninezero.halo.core.ui.components.input.FormSection
 import com.ninezero.halo.core.ui.components.input.FormTextField
+import com.ninezero.halo.core.ui.components.layout.HazeScreenHeader
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
 import com.ninezero.halo.core.ui.components.list.ListErrorState
 import com.ninezero.halo.core.ui.components.loading.CenteredLoadingIndicator
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicatorSize
-import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
-import com.ninezero.halo.core.ui.components.modifiers.haloBlur
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationPadding
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
+import com.ninezero.halo.core.util.toFormattedNumber
+import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.store.domain.model.RichTextBlockStyle
 import com.ninezero.halo.feature.store.presentation.components.discountRatePercent
 import com.ninezero.halo.feature.store.presentation.create_product.components.CollapsibleSectionHeader
@@ -116,12 +115,11 @@ fun CreateProductScreen(
     onSaveSuccess: () -> Unit,
     viewModel: CreateProductViewModel = hiltViewModel()
 ) {
-    val state = viewModel.collectAsState().value
+    val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    // 다른 작성 화면처럼 예측형 미리 보기 없이 아래로 닫힘
     BackHandler {
         viewModel.onIntent(CreateProductIntent.NavigateBack)
     }
@@ -148,11 +146,10 @@ fun CreateProductScreen(
         onDismiss = { viewModel.onIntent(CreateProductIntent.SnackbarDismissed) }
     )
 
-    // 로딩은 Content 안에서 본문만 덮음
     CreateProductScreenContent(
         state = state,
-        snackbarHostState = snackbarHostState,
-        onIntent = viewModel::onIntent
+        onIntent = viewModel::onIntent,
+        snackbarHostState = snackbarHostState
     )
 
     if (state.isSaving) {
@@ -165,7 +162,7 @@ fun CreateProductScreen(
             message = if (state.isEditMode) "변경한 내용은 저장되지 않습니다" else "작성한 내용은 저장되지 않습니다",
             confirmText = "나가기",
             dismissText = if (state.isEditMode) "계속 수정" else "계속 작성",
-            confirmColor = MaterialTheme.colorScheme.error,
+            confirmTone = PillButtonTone.Destructive,
             onConfirm = { viewModel.onIntent(CreateProductIntent.ConfirmExit) },
             onDismiss = { viewModel.onIntent(CreateProductIntent.DismissExitConfirm) }
         )
@@ -186,16 +183,15 @@ internal fun CreateProductScreenContent(
     var bottomContentHeight by remember { mutableStateOf(0.dp) }
     val focusManager = LocalFocusManager.current
     val haptic = LocalHapticFeedback.current
-    val numberFormat = rememberKoreanNumberFormat()
     val isImeVisible = WindowInsets.isImeVisible
-    // 포커스가 있는 상세 글 칸, 비면 하단 바를 바로 숨김
+    // 입력 중인 상세 글, 없으면 하단 바 숨김
     val focusedEditorIds = remember { mutableStateMapOf<String, Boolean>() }
-    // 병합·삭제된 칸은 빼고 지금 있는 칸만 셈
+    // 삭제된 블록은 제외
     val isEditorFocused = focusedEditorIds.keys.any { id -> state.detailBlocks.any { it.id == id } }
-    val tagSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val tagSheetState = rememberHaloSheetState()
     val blockSelections = remember { mutableStateMapOf<String, TextRange>() }
     val detailImageAspectCache = remember { mutableStateMapOf<String, Float>() }
-    // NUMBERED 연속 번호
+    // 번호 목록의 번호
     val numberedIndices = remember(state.detailBlocks) {
         buildMap {
             var n = 0
@@ -231,7 +227,7 @@ internal fun CreateProductScreenContent(
         contract = ActivityResultContracts.PickMultipleVisualMedia()
     ) { uris ->
         if (uris.isNotEmpty()) {
-            // 커서 위치 전달, 그 지점에 이미지 삽입
+            // 커서 위치에 이미지 추가
             val cursorOffset = state.focusedBlockId?.let { blockSelections[it]?.start }
             onIntent(CreateProductIntent.InsertDetailImages(uris, cursorOffset))
         }
@@ -248,6 +244,7 @@ internal fun CreateProductScreenContent(
                 .fillMaxSize()
                 .hazeSource(hazeState)
                 .verticalScroll(rememberScrollState())
+                .buttonNavigationPadding()
                 .pointerInput(Unit) {
                     detectTapGestures { focusManager.clearFocus() }
                 }
@@ -256,7 +253,6 @@ internal fun CreateProductScreenContent(
 
             val visibleImageCount = state.existingImageUrls.count { it !in state.removedImageUrls } + state.selectedImageUris.size
 
-            // 사진
             CollapsibleSectionHeader(
                 title = "사진",
                 isCollapsed = "images" in state.collapsedSections,
@@ -286,7 +282,6 @@ internal fun CreateProductScreenContent(
 
             SectionBand()
 
-            // 기본 정보
             CollapsibleSectionHeader(
                 title = "기본 정보",
                 isCollapsed = "basic" in state.collapsedSections,
@@ -311,8 +306,8 @@ internal fun CreateProductScreenContent(
                 isCollapsed = "sales" in state.collapsedSections,
                 onToggle = { onIntent(CreateProductIntent.ToggleSectionCollapse("sales")) },
                 summary = listOfNotNull(
-                    state.price.toLongOrNull()?.let { "${numberFormat.format(it)}원" },
-                    state.stock.toLongOrNull()?.let { "재고 ${numberFormat.format(it)}개" },
+                    state.price.toLongOrNull()?.toFormattedPrice(),
+                    state.stock.toLongOrNull()?.let { "재고 ${it.toFormattedNumber()}개" },
                     tierLabel
                 ).joinToString(" · ")
             )
@@ -327,7 +322,6 @@ internal fun CreateProductScreenContent(
 
             SectionBand()
 
-            // 상세 내용
             CollapsibleSectionHeader(
                 title = "상세 내용",
                 isCollapsed = "detail" in state.collapsedSections,
@@ -340,14 +334,14 @@ internal fun CreateProductScreenContent(
                 exit = shrinkVertically()
             ) {
                 Column {
-                    // 상세 블록 리스트, 영역 단위 재정렬
-                    // 드래그·변위·드롭은 ReorderableColumn에 위임
+                    // 상세 내용, 끌어서 순서 변경
                     var regions by remember(state.detailBlocks) {
                         mutableStateOf(state.detailBlocks.toDetailRegions())
                     }
                     ReorderableColumn(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .zIndex(1f)  // 끄는 블록을 맨 위에 그림
                             .padding(bottom = 8.dp),
                         list = regions,
                         onSettle = { fromIndex, toIndex ->
@@ -358,10 +352,10 @@ internal fun CreateProductScreenContent(
                     ) { _, regionBlocks, isDragging ->
                         val firstBlock = regionBlocks.first()
                         val isImageRegion = regionBlocks.size == 1 && firstBlock.type == EditorBlockType.IMAGE
-                        // 영역별 stable key로 커서 튐 방지
+                        // 커서가 튀지 않게 고정 key 사용
                         key(firstBlock.id) {
                             ReorderableItem {
-                                // 잡으면 작은 조각으로 줄어 따라옴
+                                // 끄는 동안 작은 조각으로 표시
                                 val dragShape = MaterialTheme.shapes.medium
                                 val chipLift = Modifier
                                     .padding(horizontal = 16.dp)
@@ -371,7 +365,7 @@ internal fun CreateProductScreenContent(
                                 if (isImageRegion) {
                                     val imageModel = firstBlock.imageUri ?: firstBlock.imageUrl
                                     val aspectKey = imageModel?.toString() ?: firstBlock.id
-                                    // 손잡이를 바깥 상자에 두어 끌기가 이어짐
+                                    // 손잡이를 바깥에 둬야 내용이 바뀌어도 끌기가 이어짐
                                     Box(
                                         modifier = Modifier.longPressDraggableHandle(
                                             onDragStarted = {
@@ -399,11 +393,12 @@ internal fun CreateProductScreenContent(
                                             .then(if (isDragging) chipLift else Modifier),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        // 내용만 조각으로 바꿔 끌기가 이어짐
+                                        // 끄는 동안 내용만 작은 조각으로 변경
                                         if (isDragging) {
                                             DragChip(
                                                 imageModel = null,
-                                                label = regionBlocks.firstOrNull { it.text.isNotBlank() }?.text?.lineSequence()?.first().orEmpty(),
+                                                label = regionBlocks.firstOrNull { it.text.isNotBlank() }
+                                                    ?.text?.lineSequence()?.first().orEmpty(),
                                                 modifier = Modifier.weight(1f)
                                             )
                                         } else Column(modifier = Modifier.weight(1f)) {
@@ -412,8 +407,6 @@ internal fun CreateProductScreenContent(
                                                     RichEditorTextField(
                                                         block = block,
                                                         isFocused = block.id == state.focusedBlockId,
-                                                        // 빈 텍스트 블록이면 hint 표시
-                                                        showPlaceholder = true,
                                                         pendingFocus = block.id == state.pendingFocusBlockId,
                                                         onRequestMergeBackward = {
                                                             onIntent(CreateProductIntent.MergeBlockBackward(block.id))
@@ -433,7 +426,11 @@ internal fun CreateProductScreenContent(
                                                         },
                                                         onFocus = { onIntent(CreateProductIntent.FocusBlock(block.id)) },
                                                         onFocusStateChange = { focused ->
-                                                            if (focused) focusedEditorIds[block.id] = true else focusedEditorIds.remove(block.id)
+                                                            if (focused) {
+                                                                focusedEditorIds[block.id] = true
+                                                            } else {
+                                                                focusedEditorIds.remove(block.id)
+                                                            }
                                                         },
                                                         modifier = Modifier.padding(start = 16.dp, end = 4.dp),
                                                         bottomReserve = bottomContentHeight,
@@ -444,7 +441,7 @@ internal fun CreateProductScreenContent(
                                                 }
                                             }
                                         }
-                                        // 텍스트 영역 핸들
+                                        // 순서 변경 손잡이
                                         Icon(
                                             painter = painterResource(R.drawable.ic_chart_no_axes_gantt),
                                             contentDescription = "영역 순서 이동",
@@ -488,7 +485,7 @@ internal fun CreateProductScreenContent(
             Spacer(modifier = Modifier.height(80.dp))
         }
 
-        // 로딩·에러 오버레이, 헤더는 위에
+        // 로딩·오류
         if (state.isLoading || state.error != null) {
             Box(
                 modifier = Modifier
@@ -509,41 +506,13 @@ internal fun CreateProductScreenContent(
             }
         }
 
-        // 헤더
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .haloBlur(hazeState, HaloBlurs.fadeDown(backgroundColor))
-                .pointerInput(Unit) {
-                    detectTapGestures { /* 터치 이벤트 소비 */ }
-                }
-                .onGloballyPositioned { coordinates ->
-                    headerHeight = with(density) { coordinates.size.height.toDp() }
-                }
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                GlassIconButton(
-                    onClick = { onIntent(CreateProductIntent.NavigateBack) },
-                    icon = painterResource(R.drawable.ic_chevron_left),
-                    contentDescription = "뒤로가기",
-                    hazeState = hazeState,
-                    backgroundColor = backgroundColor,
-                    modifier = Modifier.align(Alignment.CenterStart)
-                )
-
-                Text(
-                    text = if (state.isEditMode) "상품 수정" else "상품 등록",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-
+        HazeScreenHeader(
+            title = if (state.isEditMode) "상품 수정" else "상품 등록",
+            hazeState = hazeState,
+            backgroundColor = backgroundColor,
+            onNavigateBack = { onIntent(CreateProductIntent.NavigateBack) },
+            onHeightMeasured = { headerHeight = it },
+            actions = {
                 GlassActionButton(
                     onClick = { onIntent(CreateProductIntent.Save) },
                     modifier = Modifier.align(Alignment.CenterEnd),
@@ -557,7 +526,7 @@ internal fun CreateProductScreenContent(
                     )
                 }
             }
-        }
+        )
 
         Column(
             modifier = Modifier
@@ -566,7 +535,7 @@ internal fun CreateProductScreenContent(
                     bottomContentHeight = with(density) { coordinates.size.height.toDp() }
                 }
         ) {
-            // 하단 바는 상세 글을 쓰는 동안만
+            // 하단 바는 상세 글을 쓸 때만 표시
             if (focusedTextBlock != null && isEditorFocused && isImeVisible) {
                 CreateProductBottomBar(
                     hazeState = hazeState,
@@ -580,25 +549,35 @@ internal fun CreateProductScreenContent(
                     onTextFormatClick = { onIntent(CreateProductIntent.ToggleTextFormatBar) },
                     isFormatOpen = state.showTextFormatBar
                 ) {
-                    AnimatedVisibility(
-                        visible = state.showTextFormatBar,
-                        enter = expandHorizontally(expandFrom = Alignment.Start, animationSpec = tween(200)) + fadeIn(tween(200)),
-                        exit = shrinkHorizontally(shrinkTowards = Alignment.Start, animationSpec = tween(150)) + fadeOut(tween(150)),
-                        modifier = Modifier.weight(1f)
-                    ) {
+                    val formatProgress by animateFloatAsState(
+                        if (state.showTextFormatBar) 1f else 0f,
+                        spring(1f, 1100f),
+                        label = "formatBar"
+                    )
+                    val showsFormatBar by remember { derivedStateOf { formatProgress > 0f } }
+                    if (showsFormatBar) {
                         RichTextActionBar(
                             block = focusedTextBlock,
                             selection = focusedSelection,
                             typingFormat = state.typingFormats[focusedTextBlock.id],
                             hazeState = hazeState,
                             backgroundColor = backgroundColor,
+                            progress = { formatProgress },
+                            modifier = Modifier.weight(1f),
                             onToggleBold = { onIntent(CreateProductIntent.ToggleBold(focusedTextBlock.id, it.start, it.end)) },
                             onToggleItalic = { onIntent(CreateProductIntent.ToggleItalic(focusedTextBlock.id, it.start, it.end)) },
                             onToggleUnderline = { onIntent(CreateProductIntent.ToggleUnderline(focusedTextBlock.id, it.start, it.end)) },
-                            onToggleStrikethrough = { onIntent(CreateProductIntent.ToggleStrikethrough(focusedTextBlock.id, it.start, it.end)) },
+                            onToggleStrikethrough = {
+                                onIntent(CreateProductIntent.ToggleStrikethrough(focusedTextBlock.id, it.start, it.end))
+                            },
                             onSetTextColor = { colorHex ->
                                 onIntent(
-                                    CreateProductIntent.SetTextColor(focusedTextBlock.id, focusedSelection.start, focusedSelection.end, colorHex)
+                                    CreateProductIntent.SetTextColor(
+                                        focusedTextBlock.id,
+                                        focusedSelection.start,
+                                        focusedSelection.end,
+                                        colorHex
+                                    )
                                 )
                             },
                             onUpdateTextStyle = {
@@ -613,6 +592,7 @@ internal fun CreateProductScreenContent(
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = bottomContentHeight)
@@ -715,13 +695,12 @@ private fun SalesInfoFields(
                     }
                 }
             }
-            // 정가가 판매가보다 클 때만, 서버와 같은 반올림
+            // 정가가 판매가보다 클 때만 표시
             discountRatePercent(state.originalPrice, state.price)?.let { rate ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 2.dp),
-                    // 이름과 숫자를 붙이고 숫자는 상품 상세 할인율과 같은 빨강
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
@@ -761,7 +740,10 @@ private fun SalesInfoFields(
         TierSelector(
             selectedTier = state.requiredTier,
             planTiers = state.planTiers,
-            onTierSelected = { onIntent(CreateProductIntent.UpdateRequiredTier(it)) }
+            loadFailed = state.planTiersLoadFailed,
+            isRetrying = state.isRetryingPlanTiers,
+            onTierSelected = { onIntent(CreateProductIntent.UpdateRequiredTier(it)) },
+            onRetry = { onIntent(CreateProductIntent.RetryPlanTiers) }
         )
 
         ProductTagField(
@@ -775,7 +757,6 @@ private fun SalesInfoFields(
     }
 }
 
-/** 태그: 알약 줄 + 끝에 점선 추가 */
 @Composable
 private fun ProductTagField(
     sectionTagName: String?,
@@ -793,7 +774,7 @@ private fun ProductTagField(
         )
         FlowRow(
             modifier = Modifier.clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = null,
                 indication = null,
                 onClick = onClick
             ),
@@ -824,7 +805,7 @@ private fun TagPill(text: String, isSection: Boolean) {
     )
 }
 
-/** 회색 점선 알약, 빈 자리라는 느낌 */
+/** 태그 추가 버튼 */
 @Composable
 private fun AddTagPill(text: String) {
     val dashColor = MaterialTheme.colorScheme.outline
@@ -856,7 +837,7 @@ private fun AddTagPill(text: String) {
     }
 }
 
-/** 상세 내용 끝: 사진이면 점선 + 힌트 */
+/** 상세 내용 맨 아래, 글이나 사진 추가 */
 @Composable
 private fun DetailEndRow(
     lastImageId: String?,
@@ -883,13 +864,13 @@ private fun DetailEndRow(
                         )
                     }
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = null,
                         indication = null
                     ) { onAddText(lastImageId) }
                     .padding(vertical = 12.dp)
             )
         }
-        // 글을 쓰는 중엔 하단 바 사진 버튼과 겹쳐 숨김
+        // 글을 쓰는 중에는 하단 바 버튼을 쓰므로 숨김
         if (showAttach) {
             Icon(
                 painter = painterResource(R.drawable.ic_image),

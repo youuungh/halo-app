@@ -7,7 +7,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
 
-/** 가로 스크롤 잔여분의 부모 전파 차단 */
 private val HorizontalScrollLeakBlocker = object : NestedScrollConnection {
     override fun onPostScroll(
         consumed: Offset,
@@ -19,6 +18,6 @@ private val HorizontalScrollLeakBlocker = object : NestedScrollConnection {
         Velocity(available.x, 0f)
 }
 
-/** 가로 스크롤 잔여분 차단 modifier */
+/** 가로 스크롤이 부모까지 넘어가지 않게 */
 fun Modifier.blockHorizontalScrollLeak(): Modifier =
     this.nestedScroll(HorizontalScrollLeakBlocker)

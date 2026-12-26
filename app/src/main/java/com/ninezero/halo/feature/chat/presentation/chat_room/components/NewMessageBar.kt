@@ -1,10 +1,9 @@
 package com.ninezero.halo.feature.chat.presentation.chat_room.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,17 +16,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
-import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
-import com.ninezero.halo.core.ui.components.modifiers.cardBorder
-import com.ninezero.halo.core.ui.components.modifiers.haloBlur
+import com.ninezero.halo.core.ui.components.glass.GlassPress
+import com.ninezero.halo.core.ui.components.glass.pressGlass
 import com.ninezero.halo.feature.chat.domain.model.ChatMessageType
 import dev.chrisbanes.haze.HazeState
 
@@ -41,26 +39,20 @@ fun NewMessageBar(
     backgroundColor: Color,
     modifier: Modifier = Modifier
 ) {
-    val shape = MaterialTheme.shapes.medium
-
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-        exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
+        enter = fadeIn(tween(150)),
+        exit = fadeOut(tween(150))
     ) {
-        // 입력창 위 12, 맨 아래로 버튼과 같은 높이
         Row(
             modifier = Modifier
                 .padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
                 .fillMaxWidth()
                 .height(40.dp)  // 입력창과 같은 높이
-                // 숫자 알약과 같은 블러, 경계는 테두리로
-                .clip(shape)
-                .haloBlur(hazeState, HaloBlurs.glassField(backgroundColor))
-                .cardBorder(shape)
-                .clickable { onClick() }
-                .padding(start = 14.dp, end = 12.dp),
+                .pressGlass(hazeState, remember { GlassPress() }, backgroundColor, whiteness = 0.82f)
+                .clickable(interactionSource = null, indication = null, onClick = onClick)
+                .padding(start = 20.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             val isMedia = messageType != ChatMessageType.TEXT
@@ -74,7 +66,7 @@ fun NewMessageBar(
                     ChatMessageType.PRODUCT_LINK -> "상품을 공유했습니다"
                     else -> messageContent ?: ""
                 },
-                style = MaterialTheme.typography.bodyMedium,  // 말풍선과 같은 14
+                style = MaterialTheme.typography.bodyMedium,
                 color = if (isMedia) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 } else {

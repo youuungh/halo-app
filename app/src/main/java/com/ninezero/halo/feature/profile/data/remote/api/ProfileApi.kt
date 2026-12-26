@@ -33,7 +33,7 @@ interface ProfileApi {
         @Body request: UpdateProfileRequestDto
     ): Response<ApiResponse<UserProfileDto>>
 
-    /** 프로필 이미지 업로드 */
+    /** 프로필 사진 업로드 */
     @Multipart
     @POST("api/v1/profile/avatar")
     suspend fun uploadAvatar(
@@ -66,12 +66,6 @@ interface ProfileApi {
         @Query("limit") limit: Int = 20,
         @Query("sort") sort: String? = null
     ): Response<ApiResponse<CreatorStoreSectionsResponseDto>>
-
-    /** 크리에이터 고정 포스트 조회 (공개) */
-    @GET("api/v1/posts/creator/{creatorId}/pinned")
-    suspend fun getPinnedPosts(
-        @Path("creatorId") creatorId: Int
-    ): Response<ApiResponse<PostListResponse>>
 
     /** 태그별 포스트 조회 (공개) */
     @GET("api/v1/posts/tag/{tagId}")

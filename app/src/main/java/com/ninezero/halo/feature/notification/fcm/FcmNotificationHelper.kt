@@ -15,8 +15,8 @@ import coil3.request.SuccessResult
 import coil3.toBitmap
 import com.ninezero.halo.MainActivity
 import com.ninezero.halo.R
-import com.ninezero.halo.feature.chat.domain.model.ChatMessageType
 import com.ninezero.halo.feature.chat.domain.model.Message
+import com.ninezero.halo.feature.chat.domain.model.previewText
 import com.ninezero.halo.feature.notification.domain.model.NotificationType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -31,7 +31,7 @@ object FcmNotificationHelper {
     private const val CHANNEL_ID_CHAT = "halo_chat"
     private const val CHANNEL_ID_DEFAULT = "halo_default"
 
-    // 전송 알림 채널 id 복제, 바꾸면 함께
+    // ChatTransferNotifications와 같은 채널 id
     private const val CHANNEL_ID_MEDIA_TRANSFER = "halo_media_transfer"
 
     private const val GROUP_CHAT = "chat"
@@ -39,8 +39,17 @@ object FcmNotificationHelper {
     private const val GROUP_SOCIAL = "social"
     private const val GROUP_SYSTEM = "system"
 
-    /** 묶음 요약 탭 표식 */
+    /** 그룹 요약 알림인지 구분하는 값 */
     const val EXTRA_SUMMARY_GROUP = "summaryGroup"  // MainActivity가 읽음
+
+    // 푸시 data 키, 트레이 알림 extras에도 그대로
+    const val KEY_TYPE = "type"
+    const val KEY_TARGET_TYPE = "targetType"
+    const val KEY_TARGET_ID = "targetId"
+    const val KEY_NOTIFICATION_ID = "notificationId"
+    const val KEY_DEEP_LINK = "deepLink"
+
+    private const val IMAGE_TIMEOUT_MS = 3_000L
 
     fun createNotificationChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -72,7 +81,7 @@ object FcmNotificationHelper {
     }
 
     /** 트레이 알림 발행 */
-    fun showNotification(  // 딥링크 키는 data 맵째로 extras에 전달
+    fun showNotification(
         context: Context,
         title: String,
         body: String,
@@ -82,8 +91,8 @@ object FcmNotificationHelper {
         data: Map<String, String>
     ) {
         val channelId = getChannelId(type)
-        val targetId = data["targetId"]?.toIntOrNull()
-        val notificationId = trayIdOf(type, targetId, data["notificationId"]?.toIntOrNull())
+        val targetId = data[KEY_TARGET_ID]?.toIntOrNull()
+        val notificationId = trayIdOf(type, targetId, data[KEY_NOTIFICATION_ID]?.toIntOrNull())
         val groupKey = groupKeyOf(type, targetId)
 
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -98,8 +107,8 @@ object FcmNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        // 두 장 동시·시간 제한 로드
-        val (largeIconBitmap, bigPictureBitmap) = runBlocking(Dispatchers.IO) {
+        // 이미지 두 장을 동시에 로드, 시간 제한 있음
+        val [largeIconBitmap, bigPictureBitmap] = runBlocking(Dispatchers.IO) {
             val avatar = async { loadNotificationBitmap(context, senderAvatarUrl) }
             val picture = async { loadNotificationBitmap(context, imageUrl) }
             avatar.await() to picture.await()
@@ -112,7 +121,7 @@ object FcmNotificationHelper {
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .setPriority(getPriority(type))
-            .setGroup(groupKey)  // 개별 알림은 소리
+            .setGroup(groupKey)
 
         if (largeIconBitmap != null) {
             builder.setLargeIcon(largeIconBitmap)
@@ -134,22 +143,21 @@ object FcmNotificationHelper {
         postOrPruneSummary(context, manager, groupKey, channelId, data["senderUsername"])
     }
 
-    internal fun trayIdOf(type: String?, targetId: Int?, payloadId: Int?): Int {  // 개별 알림은 서버 id, 그 외 시각 기반
+    internal fun trayIdOf(type: String?, targetId: Int?, payloadId: Int?): Int {  // 알림 id가 없으면 시각으로 생성
         if (targetId != null) {
             when (type) {
                 "NEW_POST" -> return -1_000_001 - (targetId % 1_000_000)
                 "NEW_PRODUCT" -> return -2_000_001 - (targetId % 1_000_000)
             }
-            // 채팅은 방당 알림 하나, 고정 id로 누적
-            // 일괄·요약·전송·서버 id와 안 겹치는 음수 대역
+            // 채팅은 방마다 하나, 다른 id와 겹치지 않게 음수 사용
             if (type?.startsWith("CHAT") == true) return -4_000_001 - (targetId % 1_000_000)
         }
         if (payloadId != null) return payloadId
         return (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
     }
 
-    /** 채팅방 고정 트레이 id */
-    internal fun chatTrayId(roomId: Int): Int = trayIdOf(NotificationType.CHAT_MESSAGE, roomId, null)  // 발행과 취소가 공유
+    /** 채팅방 알림 id */
+    internal fun chatTrayId(roomId: Int): Int = trayIdOf(NotificationType.CHAT_MESSAGE, roomId, null)
 
     internal fun groupKeyOf(type: String?, targetId: Int?): String = when (getChannelId(type)) {
         CHANNEL_ID_CHAT -> if (targetId != null) "${GROUP_CHAT}_$targetId" else GROUP_CHAT
@@ -158,11 +166,80 @@ object FcmNotificationHelper {
         else -> GROUP_SYSTEM
     }
 
-    /** 묶음 요약 id */
-    private fun summaryIdOf(groupKey: String): Int =  // 음수 대역, 서버 id·전송 알림과 안 겹침
+    /** 알림이 없는 그룹 요약 제거 */
+    fun pruneOrphanSummaries(context: Context) {  // cancelAll은 다른 알림까지 지우므로 사용 금지
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.activeNotifications
+            .filter { (it.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) != 0 }
+            .forEach { summary ->
+                val groupKey = NotificationCompat.getGroup(summary.notification) ?: return@forEach
+                if (countChildren(manager, groupKey) == 0) manager.cancel(summary.id)
+            }
+    }
+
+    /** 현재 계정의 트레이 알림 정리 */
+    fun clearUserNotifications(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.activeNotifications
+            .filter { it.notification.channelId != CHANNEL_ID_MEDIA_TRANSFER }
+            .forEach { manager.cancel(it.id) }
+    }
+
+    suspend fun showChatMessagingStyle(  // 방마다 알림 하나
+        context: Context,
+        roomId: Int,
+        messages: List<Message>,
+        appendLatest: Boolean,
+        latestSenderName: String?,
+        latestText: String,
+        latestTimestamp: Long,
+        senderAvatarUrl: String?,
+        data: Map<String, String>
+    ) {
+        val notificationId = chatTrayId(roomId)
+        val me = Person.Builder().setName("나").setKey("self").build()
+        val senderBitmap = loadNotificationBitmap(context, senderAvatarUrl)
+        val senderIcon = senderBitmap?.let { IconCompat.createWithBitmap(it) }
+        val other = Person.Builder()
+            .setName(latestSenderName ?: messages.firstOrNull { !it.isFromMe }?.sender?.username ?: "")
+            .apply { senderIcon?.let { setIcon(it) } }
+            .build()
+
+        val style = NotificationCompat.MessagingStyle(me)
+        messages.forEach { message ->
+            style.addMessage(message.previewText(), message.createdAt, if (message.isFromMe) me else other)
+        }
+        if (appendLatest) {
+            style.addMessage(latestText, latestTimestamp, other)
+        }
+
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            data.forEach { (key, value) -> putExtra(key, value) }
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID_CHAT)
+            .setSmallIcon(R.drawable.ic_notification_small)
+            .setStyle(style)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+        senderBitmap?.let { builder.setLargeIcon(it) }
+
+        context.getSystemService(NotificationManager::class.java).notify(notificationId, builder.build())
+    }
+
+    /** 그룹 요약 알림 id */
+    private fun summaryIdOf(groupKey: String): Int =  // 다른 id와 겹치지 않게 음수 사용
         -(groupKey.hashCode().toLong().absoluteValue % 1_000_000L).toInt() - 1
 
-    /** 묶음 요약 발행 또는 정리 */
+    /** 그룹 요약 알림 표시 또는 제거 */
     private fun postOrPruneSummary(  // 개별 알림 2개 이상일 때만 발행
         context: Context,
         manager: NotificationManager,
@@ -193,7 +270,7 @@ object FcmNotificationHelper {
             .setGroupSummary(true)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
-            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)  // 요약은 무음
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)  // 요약 알림은 소리 없음
             .setStyle(NotificationCompat.InboxStyle().setSummaryText("알림 ${childCount}개"))
             .build()
 
@@ -213,25 +290,6 @@ object FcmNotificationHelper {
             NotificationCompat.getGroup(it.notification) == groupKey &&
                 (it.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) == 0
         }
-
-    /** 빈 묶음 요약 제거 */
-    fun pruneOrphanSummaries(context: Context) {  // cancelAll 금지, 일반 알림까지 지워짐
-        val manager = context.getSystemService(NotificationManager::class.java)
-        manager.activeNotifications
-            .filter { (it.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) != 0 }
-            .forEach { summary ->
-                val groupKey = NotificationCompat.getGroup(summary.notification) ?: return@forEach
-                if (countChildren(manager, groupKey) == 0) manager.cancel(summary.id)
-            }
-    }
-
-    /** 현재 계정 트레이 알림 정리 */
-    fun clearUserNotifications(context: Context) {
-        val manager = context.getSystemService(NotificationManager::class.java)
-        manager.activeNotifications
-            .filter { it.notification.channelId != CHANNEL_ID_MEDIA_TRANSFER }
-            .forEach { manager.cancel(it.id) }
-    }
 
     private fun getChannelId(type: String?): String {
         return when {
@@ -254,71 +312,6 @@ object FcmNotificationHelper {
         }
     }
 
-    suspend fun showChatMessagingStyle(  // 방당 고정 id, appendLatest면 마지막 줄 추가
-        context: Context,
-        roomId: Int,
-        messages: List<Message>,
-        appendLatest: Boolean,
-        latestSenderName: String?,
-        latestText: String,
-        latestTimestamp: Long,
-        senderAvatarUrl: String?,
-        data: Map<String, String>
-    ) {
-        val notificationId = chatTrayId(roomId)
-        val me = Person.Builder().setName("나").setKey("self").build()
-        val senderBitmap = loadNotificationBitmap(context, senderAvatarUrl)
-        val senderIcon = senderBitmap?.let { IconCompat.createWithBitmap(it) }
-        // payload username으로 한 번 만들어 공유
-        val other = Person.Builder()
-            .setName(latestSenderName ?: messages.firstOrNull { !it.isFromMe }?.sender?.username ?: "")
-            .apply { senderIcon?.let { setIcon(it) } }
-            .build()
-
-        val style = NotificationCompat.MessagingStyle(me)
-        messages.forEach { message ->
-            style.addMessage(lineTextOf(message), message.createdAt, if (message.isFromMe) me else other)
-        }
-        if (appendLatest) {
-            style.addMessage(latestText, latestTimestamp, other)
-        }
-
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            data.forEach { (key, value) -> putExtra(key, value) }
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            notificationId,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID_CHAT)
-            .setSmallIcon(R.drawable.ic_notification_small)
-            .setStyle(style)
-            .setAutoCancel(true)
-            .setContentIntent(pendingIntent)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-        senderBitmap?.let { builder.setLargeIcon(it) }
-
-        context.getSystemService(NotificationManager::class.java).notify(notificationId, builder.build())
-    }
-
-    private fun lineTextOf(msg: Message): CharSequence {
-        val content = msg.content
-        if (!content.isNullOrBlank()) return content.take(50)
-        val count = msg.mediaAttachments?.size ?: 1
-        return when (msg.chatMessageType) {
-            ChatMessageType.TEXT -> "[메시지]"
-            ChatMessageType.IMAGE -> if (count > 1) "[이미지 ${count}장]" else "[이미지]"
-            ChatMessageType.VIDEO -> if (count > 1) "[비디오 ${count}개]" else "[비디오]"
-            ChatMessageType.FILE -> if (count > 1) "[파일 ${count}개]" else "[파일]"
-            ChatMessageType.PRODUCT_LINK -> "[상품]"
-            ChatMessageType.POST_LINK -> "[포스트]"
-        }
-    }
-
     private suspend fun loadNotificationBitmap(context: Context, url: String?): Bitmap? {
         if (url.isNullOrBlank()) return null
 
@@ -331,6 +324,4 @@ object FcmNotificationHelper {
             if (result is SuccessResult) result.image.toBitmap() else null
         }
     }
-
-    private const val IMAGE_TIMEOUT_MS = 3_000L
 }

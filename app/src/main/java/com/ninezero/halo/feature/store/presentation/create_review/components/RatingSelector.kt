@@ -1,18 +1,14 @@
 package com.ninezero.halo.feature.store.presentation.create_review.components
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
@@ -23,17 +19,13 @@ import com.ninezero.halo.core.ui.theme.StarYellow
 fun RatingSelector(
     rating: Int,
     onRatingChange: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    starSize: Dp = 32.dp,
-    filledColor: Color = StarYellow,
-    emptyColor: Color = MaterialTheme.colorScheme.outlineVariant,
-    maxStars: Int = 5
+    modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        for (i in 1..maxStars) {
+        for (i in 1..5) {
             val isFilled = i <= rating
             Icon(
                 painter = painterResource(
@@ -41,12 +33,12 @@ fun RatingSelector(
                 ),
                 contentDescription = "$i 점",
                 modifier = Modifier
-                    .size(starSize)
+                    .size(32.dp)
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = null,
                         indication = null
                     ) { onRatingChange(i) },
-                tint = if (isFilled) filledColor else emptyColor
+                tint = if (isFilled) StarYellow else MaterialTheme.colorScheme.outlineVariant
             )
         }
     }

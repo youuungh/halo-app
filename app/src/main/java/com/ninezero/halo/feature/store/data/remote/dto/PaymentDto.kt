@@ -13,7 +13,7 @@ data class PaymentPrepareResponseDto(
 @Serializable
 data class TossConfirmRequestDto(
     val paymentKey: String,
-    val orderId: Int,  // 앱 내부 주문 ID
+    val orderId: Int,
     val amount: Long
 )
 

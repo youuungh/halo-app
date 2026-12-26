@@ -26,10 +26,12 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.ninezero.halo.core.ui.components.button.ActionButton
-import com.ninezero.halo.core.ui.components.button.ActionButtonStyle
+import com.ninezero.halo.core.ui.components.button.PrimaryButton
+import com.ninezero.halo.core.ui.components.button.TextActionButton
 import com.ninezero.halo.core.ui.components.layout.HazeScreenHeader
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationPadding
 import com.ninezero.halo.core.util.Constants
 import com.ninezero.halo.core.util.showToast
 import com.ninezero.halo.feature.auth.presentation.components.CodeInputField
@@ -44,7 +46,7 @@ fun ResetCodeScreen(
     onNavigateToResetPassword: (resetToken: String) -> Unit,
     viewModel: ResetCodeViewModel = hiltViewModel()
 ) {
-    val state = viewModel.collectAsState().value
+    val state by viewModel.collectAsState()
 
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -98,6 +100,7 @@ internal fun ResetCodeScreenContent(
                 .fillMaxSize()
                 .hazeSource(hazeState)
                 .verticalScroll(rememberScrollState())
+                .buttonNavigationPadding()
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.Start
         ) {
@@ -158,7 +161,7 @@ internal fun ResetCodeScreenContent(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            ActionButton(
+            PrimaryButton(
                 text = "확인",
                 onClick = { onIntent(ResetCodeIntent.VerifyCode) },
                 isLoading = state.isLoading,
@@ -167,14 +170,13 @@ internal fun ResetCodeScreenContent(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            ActionButton(
+            TextActionButton(
                 text = if (state.resendWaitSeconds > 0) {
                     "인증 코드 재전송 (${state.resendWaitSeconds}초)"
                 } else {
                     "인증 코드 재전송"
                 },
                 onClick = { onIntent(ResetCodeIntent.ResendCode) },
-                style = ActionButtonStyle.Text,
                 enabled = state.resendWaitSeconds == 0 && !state.isLoading
             )
 
@@ -193,9 +195,7 @@ internal fun ResetCodeScreenContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures { /* 터치 이벤트 소비 */ }
-                    }
+                    .blockTouches()
             )
         }
     }

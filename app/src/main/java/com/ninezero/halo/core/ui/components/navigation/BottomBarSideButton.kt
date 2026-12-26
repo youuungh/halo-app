@@ -7,14 +7,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 
-/** 하단 바 옆 원형 버튼 */
 data class BottomBarSideButton(
     @param:DrawableRes val iconRes: Int,
     val contentDescription: String,
     val onClick: () -> Unit
 )
 
-/** 탭 화면이 하단 바 옆 버튼을 띄우고 거두는 통로 */
+/** 탭 화면에서 하단 바 옆 버튼을 띄울 때 사용 */
 @Stable
 class BottomBarSideButtonState {
     var sideButton: BottomBarSideButton? by mutableStateOf(null)
@@ -29,5 +28,4 @@ class BottomBarSideButtonState {
     }
 }
 
-/** 하단 바 옆 버튼 상태, 없으면 null */
 val LocalBottomBarSideButton = staticCompositionLocalOf<BottomBarSideButtonState?> { null }

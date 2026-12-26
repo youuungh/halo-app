@@ -42,7 +42,7 @@ sealed interface SearchIntent {
     data object ClearSearchHistory : SearchIntent
     data object ToggleEditHistory : SearchIntent
     data class SelectHistoryItem(val keyword: String) : SearchIntent
-    // 네비게이션
+    // 내비게이션
     data class NavigateToProfile(val userId: Int) : SearchIntent
 
     data object SnackbarDismissed : SearchIntent

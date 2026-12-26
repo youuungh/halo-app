@@ -1,5 +1,7 @@
 package com.ninezero.halo.core.ui.components.button
 
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -7,83 +9,67 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
-import com.ninezero.halo.core.ui.components.modifiers.bounceClick
-import com.ninezero.halo.core.ui.components.modifiers.haloGlass
+import com.ninezero.halo.core.ui.components.glass.GlassPress
+import com.ninezero.halo.core.ui.components.glass.meltInGlow
+import com.ninezero.halo.core.ui.components.glass.pressGlass
+import com.ninezero.halo.core.ui.components.modifiers.ShrinkSwap
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
+import com.ninezero.halo.core.ui.theme.LocalIsDarkTheme
 import dev.chrisbanes.haze.HazeState
 
-/** 유리 아이콘 버튼 */
 @Composable
 fun GlassIconButton(
     onClick: () -> Unit,
-    icon: Painter,
+    @DrawableRes icon: Int,
     contentDescription: String?,
+    hazeState: HazeState,
     modifier: Modifier = Modifier,
-    hazeState: HazeState? = null,
-    backgroundColor: Color = MaterialTheme.colorScheme.surface,
-    hazeTintColor: Color? = null,
     iconTint: Color = MaterialTheme.colorScheme.onSurface,
     size: Dp = 40.dp,
+    width: Dp = size,
     iconSize: Dp = 24.dp,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    isOverDarkPhoto: Boolean = false,  // 테마와 상관없이 어두운 유리에 흰 아이콘
+    neighbor: Dp = 0.dp
 ) {
-    val actualIconTint = if (enabled) iconTint else iconTint.copy(alpha = 0.38f)
+    val glassTint by animateColorAsState(if (isOverDarkPhoto) Color.White else iconTint, label = "glassIconTint")
+    val actualIconTint = if (enabled) glassTint else glassTint.copy(alpha = 0.38f)
 
-    if (hazeState != null) {
-        Box(
-            modifier = modifier
-                .then(if (enabled) Modifier.bounceClick() else Modifier)
-                .size(size)
-                .haloGlass(hazeState, hazeTintColor ?: backgroundColor.copy(alpha = 0.4f), CircleShape)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(bounded = true),
-                    enabled = enabled
-                ) { onClick() },
-            contentAlignment = Alignment.Center
-        ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val press = remember { GlassPress() }
+    press.Follow(interactionSource)
+    val isDarkGlass = isOverDarkPhoto || LocalIsDarkTheme.current
+    Box(
+        modifier = modifier
+            .size(width, size)
+            .pressGlass(hazeState, press, isDarkGlass = isDarkGlass, neighbor = neighbor)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled
+            ) { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        ShrinkSwap(icon, modifier = Modifier.meltInGlow(press, isDarkGlass)) {
             Icon(
-                painter = icon,
+                painter = painterResource(it),
                 contentDescription = contentDescription,
                 modifier = Modifier.size(iconSize),
                 tint = actualIconTint
             )
-        }
-    } else {
-        Surface(
-            onClick = onClick,
-            shape = CircleShape,
-            color = backgroundColor,
-            shadowElevation = 4.dp,
-            enabled = enabled,
-            modifier = modifier
-                .then(if (enabled) Modifier.bounceClick() else Modifier)
-                .size(size)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    painter = icon,
-                    contentDescription = contentDescription,
-                    modifier = Modifier.size(iconSize),
-                    tint = actualIconTint
-                )
-            }
         }
     }
 }
@@ -93,8 +79,14 @@ fun GlassIconButton(
 private fun GlassIconButtonPreview() {
     HaloSurfacePreview {
         Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassIconButton(onClick = {}, icon = painterResource(R.drawable.ic_close), contentDescription = "닫기")
-            GlassIconButton(onClick = {}, icon = painterResource(R.drawable.ic_share), contentDescription = "공유", enabled = false)
+            GlassIconButton(onClick = {}, icon = R.drawable.ic_close, contentDescription = "닫기", hazeState = remember { HazeState() })
+            GlassIconButton(
+                onClick = {},
+                icon = R.drawable.ic_share,
+                contentDescription = "공유",
+                hazeState = remember { HazeState() },
+                enabled = false
+            )
         }
     }
 }

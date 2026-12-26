@@ -44,21 +44,21 @@ internal fun previewPointLoadingState(): PointState {
 }
 
 private val previewPointHistories = listOf(
-    previewPointHistory(1, PointType.EARN, 500, "구매 적립 (주문 #12345)", 12345, hoursAgo = 2),
-    previewPointHistory(2, PointType.USE, 1000, "포인트 사용", 12346, daysAgo = 1),
+    previewPointHistory(1, PointType.EARN, 500, "구매 적립 (주문 #12345)", hoursAgo = 2),
+    previewPointHistory(2, PointType.USE, 1000, "포인트 사용", daysAgo = 1),
     previewPointHistory(3, PointType.EARN, 200, "리뷰 작성 보상", daysAgo = 3),
     previewPointHistory(4, PointType.EXPIRE, 100, "포인트 만료", daysAgo = 5),
     previewPointHistory(5, PointType.EARN, 1000, "이벤트 당첨", daysAgo = 7),
-    previewPointHistory(6, PointType.EARN, 350, "구매 적립 (주문 #12347)", 12347, daysAgo = 10),
-    previewPointHistory(7, PointType.REFUND, 800, "주문 취소 환불", 12340, daysAgo = 12),
-    previewPointHistory(8, PointType.USE, 2000, "포인트 사용", 12348, daysAgo = 14),
+    previewPointHistory(6, PointType.EARN, 350, "구매 적립 (주문 #12347)", daysAgo = 10),
+    previewPointHistory(7, PointType.REFUND, 800, "주문 취소 환불", daysAgo = 12),
+    previewPointHistory(8, PointType.USE, 2000, "포인트 사용", daysAgo = 14),
     previewPointHistory(9, PointType.EARN, 150, "출석 체크 보상", daysAgo = 15),
     previewPointHistory(10, PointType.EARN, 5000, "신규 가입 축하 포인트", daysAgo = 20),
-    previewPointHistory(11, PointType.EARN, 720, "구매 적립 (주문 #12349)", 12349, daysAgo = 22),
-    previewPointHistory(12, PointType.USE, 3000, "포인트 사용", 12350, daysAgo = 25),
+    previewPointHistory(11, PointType.EARN, 720, "구매 적립 (주문 #12349)", daysAgo = 22),
+    previewPointHistory(12, PointType.USE, 3000, "포인트 사용", daysAgo = 25),
     previewPointHistory(13, PointType.EARN, 100, "리뷰 작성 보상", daysAgo = 27),
     previewPointHistory(14, PointType.EXPIRE, 250, "포인트 만료", daysAgo = 30),
-    previewPointHistory(15, PointType.REFUND, 1500, "주문 취소 환불", 12335, daysAgo = 33)
+    previewPointHistory(15, PointType.REFUND, 1500, "주문 취소 환불", daysAgo = 33)
 )
 
 private fun previewPointBalance(): PointBalance {
@@ -74,7 +74,6 @@ private fun previewPointHistory(
     type: PointType,
     amount: Int,
     description: String,
-    orderId: Int? = null,
     hoursAgo: Long = 0,
     daysAgo: Long = 0,
     now: Long = System.currentTimeMillis()

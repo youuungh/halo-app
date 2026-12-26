@@ -61,7 +61,7 @@ fun CouponSelectItemSkeleton(
                     .shimmer()
             )
             Spacer(modifier = Modifier.height(4.dp))
-            // 크리에이터 배지
+            // 크리에이터 뱃지
             Box(
                 modifier = Modifier
                     .width(110.dp)

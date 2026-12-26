@@ -8,7 +8,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -30,7 +28,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,29 +43,28 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import com.ninezero.halo.BuildConfig
 import com.ninezero.halo.core.ui.components.bottomsheet.WebViewAuthBottomSheet
 import com.ninezero.halo.core.ui.components.button.PrimaryButton
 import com.ninezero.halo.core.ui.components.layout.HazeScreenHeader
+import com.ninezero.halo.core.ui.components.layout.OnReturnEffect
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
 import com.ninezero.halo.core.ui.components.list.HaloPullToRefreshBox
 import com.ninezero.halo.core.ui.components.list.ListErrorState
-import com.ninezero.halo.core.ui.components.loading.LoadingIndicator
-import com.ninezero.halo.core.ui.components.loading.LoadingIndicatorSize
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
 import com.ninezero.halo.core.ui.components.modifiers.cardBorder
+import com.ninezero.halo.core.ui.components.modifiers.floatAboveNavigationBar
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.core.ui.components.text.AnimatedCounter
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
 import com.ninezero.halo.core.util.Constants
+import com.ninezero.halo.core.util.toFormattedNumber
 import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.address.domain.model.Address
-import com.ninezero.halo.feature.coupon.domain.model.Coupon
 import com.ninezero.halo.feature.store.domain.model.calcCouponBenefit
 import com.ninezero.halo.feature.store.domain.model.calcMaxUsablePoints
 import com.ninezero.halo.feature.store.domain.model.calcSingleCouponDiscount
@@ -77,6 +73,7 @@ import com.ninezero.halo.feature.store.domain.model.calcUsablePointsLimit
 import com.ninezero.halo.feature.store.domain.model.earnRatePercent
 import com.ninezero.halo.feature.store.domain.model.isCouponApplicable
 import com.ninezero.halo.feature.store.domain.model.isFreeShippingReached
+import com.ninezero.halo.feature.store.presentation.checkout.components.AmountChangedDialog
 import com.ninezero.halo.feature.store.presentation.checkout.components.CardPaymentBottomSheet
 import com.ninezero.halo.feature.store.presentation.checkout.components.CheckoutCreatorCard
 import com.ninezero.halo.feature.store.presentation.checkout.components.CheckoutSectionTitle
@@ -106,7 +103,7 @@ fun CheckoutScreen(
     onNavigateToAddressManage: () -> Unit,
     viewModel: CheckoutViewModel = hiltViewModel()
 ) {
-    val state = viewModel.collectAsState().value
+    val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val activity = LocalActivity.current
@@ -144,15 +141,7 @@ fun CheckoutScreen(
             else -> viewModel.onIntent(CheckoutIntent.TossPaymentCanceled)
         }
     }
-    var hasInitialResumeHandled by rememberSaveable { mutableStateOf(false) }
-
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (hasInitialResumeHandled) {
-            viewModel.onIntent(CheckoutIntent.RefreshAddresses)
-        } else {
-            hasInitialResumeHandled = true
-        }
-    }
+    OnReturnEffect { viewModel.onIntent(CheckoutIntent.ScreenResumed) }
 
     viewModel.collectSideEffect { sideEffect ->
         when (sideEffect) {
@@ -196,26 +185,19 @@ fun CheckoutScreen(
 
     CheckoutScreenContent(
         state = state,
-        snackbarHostState = snackbarHostState,
-        onNavigateBack = { viewModel.onIntent(CheckoutIntent.NavigateBack) },
-        onPlaceOrder = { viewModel.onIntent(CheckoutIntent.PlaceOrder) },
-        onRetry = { viewModel.onIntent(CheckoutIntent.LoadCheckout) },
-        onNavigateToAddressManage = { viewModel.onIntent(CheckoutIntent.NavigateToAddressManage) },
-        onShowCouponSheet = { viewModel.onIntent(CheckoutIntent.ShowCouponSheet) },
-        onDismissCouponSheet = { viewModel.onIntent(CheckoutIntent.DismissCouponSheet) },
-        onToggleCoupon = { viewModel.onIntent(CheckoutIntent.ToggleCoupon(it)) },
-        onUpdateCouponCode = { viewModel.onIntent(CheckoutIntent.UpdateCouponCode(it)) },
-        onClaimCoupon = { viewModel.onIntent(CheckoutIntent.ClaimCoupon) },
-        onDismissCouponClaimError = { viewModel.onIntent(CheckoutIntent.DismissCouponClaimError) },
-        onApplyCoupons = { viewModel.onIntent(CheckoutIntent.ApplyCoupons) },
-        onRetryCoupons = { viewModel.onIntent(CheckoutIntent.RetryCoupons) },
-        onSelectPaymentProvider = { viewModel.onIntent(CheckoutIntent.SelectPaymentProvider(it)) },
-        onShowCardSheet = { viewModel.onIntent(CheckoutIntent.ShowCardSheet) },
-        onUpdateUsedPoints = { viewModel.onIntent(CheckoutIntent.UpdateUsedPoints(it)) },
-        onUseAllPoints = { viewModel.onIntent(CheckoutIntent.UseAllPoints) }
+        onIntent = viewModel::onIntent,
+        snackbarHostState = snackbarHostState
     )
 
-    // 신용·체크카드 결제 선택 시트
+    state.amountChange?.let { change ->
+        AmountChangedDialog(
+            before = change.before,
+            after = change.after,
+            onDismiss = { viewModel.onIntent(CheckoutIntent.DismissAmountChange) }
+        )
+    }
+
+    // 신용·체크카드 시트
     if (state.showCardSheet) {
         CardPaymentBottomSheet(
             savedCard = state.savedCard,
@@ -259,23 +241,8 @@ fun CheckoutScreen(
 @Composable
 internal fun CheckoutScreenContent(
     state: CheckoutState,
-    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    onNavigateBack: () -> Unit = {},
-    onPlaceOrder: () -> Unit = {},
-    onRetry: () -> Unit = {},
-    onNavigateToAddressManage: () -> Unit = {},
-    onShowCouponSheet: () -> Unit = {},
-    onDismissCouponSheet: () -> Unit = {},
-    onToggleCoupon: (Coupon) -> Unit = {},
-    onUpdateCouponCode: (String) -> Unit = {},
-    onClaimCoupon: () -> Unit = {},
-    onDismissCouponClaimError: () -> Unit = {},
-    onApplyCoupons: () -> Unit = {},
-    onRetryCoupons: () -> Unit = {},
-    onSelectPaymentProvider: (String) -> Unit = {},
-    onShowCardSheet: () -> Unit = {},
-    onUpdateUsedPoints: (String) -> Unit = {},
-    onUseAllPoints: () -> Unit = {}
+    onIntent: (CheckoutIntent) -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     val backgroundColor = MaterialTheme.colorScheme.background
     val hazeState = remember { HazeState() }
@@ -284,7 +251,6 @@ internal fun CheckoutScreenContent(
     var headerHeight by rememberSaveableDp()
     var bottomBarHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
-    val numberFormat = rememberKoreanNumberFormat()
     val orderLines = state.orderLines
     val orderItems = orderLines.orEmpty()
     val orderCreatorIds = remember(orderItems) {
@@ -293,7 +259,7 @@ internal fun CheckoutScreenContent(
     val orderAmountByCreatorId = remember(orderItems) {
         orderItems
             .groupBy { it.product.creator.id }
-            .mapValues { (_, items) -> items.sumOf { it.subtotal } }
+            .mapValues { [_, items] -> items.sumOf { it.subtotal } }
     }
     val pricing = remember(orderItems, state.subscribedCreatorIds, state.selectedCoupons) {
         calcStorePricing(
@@ -306,16 +272,15 @@ internal fun CheckoutScreenContent(
     val couponDiscount = state.couponDiscount
     val orderTotal = pricing.totalBeforePoints
     val paymentAmount = orderTotal - state.usedPoints
-    val isFreeOrder = paymentAmount <= 0L  // 포인트·쿠폰으로 전액, 결제수단 없이 주문
-    // 정책 상한과 결제 금액 둘 다 상한
+    val isFreeOrder = paymentAmount <= 0L  // 포인트·쿠폰으로 전액 결제
     val maxUsablePoints = remember(subtotal, orderTotal) { calcUsablePointsLimit(subtotal, orderTotal) }
     val isRateLimited = maxUsablePoints == calcMaxUsablePoints(subtotal)
     val couponInfoByCreator = remember(orderItems, orderCreatorIds, state.subscribedCreatorIds) {
         val creatorNamesById = orderItems
             .groupBy { it.product.creator.id }
-            .mapValues { (_, items) ->
+            .mapValues { [_, items] ->
                 val creator = items.first().product.creator
-                creator.displayName ?: creator.username
+                creator.name
             }
         val freeShipByCreator = orderCreatorIds
             .associateWith { creatorId ->
@@ -327,7 +292,7 @@ internal fun CheckoutScreenContent(
                 }
             }
             .filterValues { it.isNotBlank() }
-        creatorNamesById.mapValues { (creatorId, creatorName) ->
+        creatorNamesById.mapValues { [creatorId, creatorName] ->
             CouponCreatorInfo(
                 name = creatorName,
                 freeShipBlockReason = freeShipByCreator[creatorId]
@@ -380,13 +345,13 @@ internal fun CheckoutScreenContent(
             isLoading = state.isCouponLoading,
             error = state.couponError,
             claimError = state.couponClaimError,
-            onToggleCoupon = onToggleCoupon,
-            onUpdateCouponCode = onUpdateCouponCode,
-            onClaimCoupon = onClaimCoupon,
-            onApply = onApplyCoupons,
-            onDismiss = onDismissCouponSheet,
-            onRetry = onRetryCoupons,
-            onClaimErrorDismiss = onDismissCouponClaimError
+            onToggleCoupon = { onIntent(CheckoutIntent.ToggleCoupon(it)) },
+            onUpdateCouponCode = { onIntent(CheckoutIntent.UpdateCouponCode(it)) },
+            onClaimCoupon = { onIntent(CheckoutIntent.ClaimCoupon) },
+            onApply = { onIntent(CheckoutIntent.ApplyCoupons) },
+            onDismiss = { onIntent(CheckoutIntent.DismissCouponSheet) },
+            onRetry = { onIntent(CheckoutIntent.RetryCoupons) },
+            onClaimErrorDismiss = { onIntent(CheckoutIntent.DismissCouponClaimError) }
         )
     }
 
@@ -400,7 +365,9 @@ internal fun CheckoutScreenContent(
     ) {
         HaloPullToRefreshBox(
             isRefreshing = state.isLoading && orderLines != null,
-            onRefresh = onRetry,
+            onRefresh = { onIntent(CheckoutIntent.LoadCheckout) },
+            snackbarHostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.fillMaxSize(),
             indicatorPadding = PaddingValues(top = headerHeight)
         ) {
@@ -411,27 +378,28 @@ internal fun CheckoutScreenContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .hazeSource(hazeState),
-                        contentPadding = PaddingValues(top = headerHeight, bottom = 100.dp)
+                        contentPadding = PaddingValues(top = headerHeight, bottom = 100.dp + buttonNavigationHeight())
                     ) {
                         checkoutSkeleton()
                     }
                 }
-                // 에러 상태
+                // 오류 상태
                 state.error != null && orderLines == null -> {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .hazeSource(hazeState)
                             .padding(top = headerHeight),
                         contentAlignment = Alignment.Center
                     ) {
                         ListErrorState(
                             title = "주문 정보를 불러오지 못했습니다",
                             reason = state.error,
-                            onRetry = onRetry
+                            onRetry = { onIntent(CheckoutIntent.LoadCheckout) }
                         )
                     }
                 }
-                // 컨텐츠
+                // 콘텐츠
                 orderLines != null -> {
                     LazyColumn(
                         state = listState,
@@ -439,11 +407,11 @@ internal fun CheckoutScreenContent(
                             .fillMaxSize()
                             .imePadding()
                             .hazeSource(hazeState),
-                        contentPadding = PaddingValues(top = headerHeight, bottom = 100.dp)
+                        contentPadding = PaddingValues(top = headerHeight, bottom = 100.dp + buttonNavigationHeight())
                     ) {
                         // 배송지
                         item(key = "shipping_header") {
-                            // '변경' 글자 끝을 카드 끝선에 맞춤
+                            // 오른쪽 끝을 카드에 맞춤
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -467,8 +435,8 @@ internal fun CheckoutScreenContent(
                                             .bounceClick()
                                             .clickable(
                                                 indication = null,
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                onClick = onNavigateToAddressManage
+                                                interactionSource = null,
+                                                onClick = { onIntent(CheckoutIntent.NavigateToAddressManage) }
                                             )
                                             .padding(horizontal = 8.dp, vertical = 6.dp)
                                     )
@@ -478,7 +446,7 @@ internal fun CheckoutScreenContent(
                         item(key = "shipping_form") {
                             ShippingAddressContent(
                                 selectedAddress = state.selectedAddress,
-                                onNavigateToAddressManage = onNavigateToAddressManage
+                                onNavigateToAddressManage = { onIntent(CheckoutIntent.NavigateToAddressManage) }
                             )
                         }
 
@@ -490,7 +458,7 @@ internal fun CheckoutScreenContent(
 
                         val groupedItems = orderItems.groupBy { it.product.creator.id }
 
-                        groupedItems.entries.forEachIndexed { groupIndex, (creatorId, items) ->
+                        groupedItems.entries.forEachIndexed { groupIndex, [creatorId, items] ->
                             val creator = items.first().product.creator
                             val isSubscribed = creatorId in state.subscribedCreatorIds
                             val appliedCoupon = state.selectedCoupons[creatorId]
@@ -508,8 +476,7 @@ internal fun CheckoutScreenContent(
                                         ?.let { calcSingleCouponDiscount(it, items.sumOf { line -> line.subtotal }) }
                                         ?: 0L,
                                     couponState = couponStateByCreator[creatorId] ?: CouponBoxState.None,
-                                    numberFormat = numberFormat,
-                                    onCouponClick = onShowCouponSheet,
+                                    onCouponClick = { onIntent(CheckoutIntent.ShowCouponSheet) },
                                     modifier = Modifier.padding(top = if (groupIndex == 0) 0.dp else 12.dp)
                                 )
                             }
@@ -524,8 +491,8 @@ internal fun CheckoutScreenContent(
                                 PaymentProviderSection(
                                     selectedProvider = state.selectedPaymentProvider,
                                     savedCard = state.savedCard,
-                                    onShowCardSheet = onShowCardSheet,
-                                    onSelectProvider = onSelectPaymentProvider
+                                    onShowCardSheet = { onIntent(CheckoutIntent.ShowCardSheet) },
+                                    onSelectProvider = { onIntent(CheckoutIntent.SelectPaymentProvider(it)) }
                                 )
                             }
                         }
@@ -535,7 +502,7 @@ internal fun CheckoutScreenContent(
                             Spacer(modifier = Modifier.height(28.dp))
                             CheckoutSectionTitle(
                                 title = "포인트",
-                                trailing = "보유 ${numberFormat.format(state.pointBalance?.totalPoints ?: 0)}P"
+                                trailing = "보유 ${(state.pointBalance?.totalPoints ?: 0).toFormattedNumber()}P"
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             PointSection(
@@ -544,9 +511,8 @@ internal fun CheckoutScreenContent(
                                 maxUsablePoints = maxUsablePoints,
                                 isRateLimited = isRateLimited,
                                 validationMessage = state.pointValidationMessage,
-                                numberFormat = numberFormat,
-                                onUpdateUsedPoints = onUpdateUsedPoints,
-                                onUseAllPoints = onUseAllPoints,
+                                onUpdateUsedPoints = { onIntent(CheckoutIntent.UpdateUsedPoints(it)) },
+                                onUseAllPoints = { onIntent(CheckoutIntent.UseAllPoints) },
                                 bottomBarHeight = bottomBarHeight
                             )
                         }
@@ -563,8 +529,7 @@ internal fun CheckoutScreenContent(
                                 shippingFee = pricing.shipping.finalShippingFee,
                                 creatorLines = creatorLines,
                                 usedPoints = state.usedPoints,
-                                paymentAmount = paymentAmount,
-                                numberFormat = numberFormat
+                                paymentAmount = paymentAmount
                             )
                         }
                     }
@@ -576,7 +541,7 @@ internal fun CheckoutScreenContent(
             title = "주문/결제",
             hazeState = hazeState,
             backgroundColor = backgroundColor,
-            onNavigateBack = onNavigateBack,
+            onNavigateBack = { onIntent(CheckoutIntent.NavigateBack) },
             onHeightMeasured = { headerHeight = it }
         )
 
@@ -588,58 +553,44 @@ internal fun CheckoutScreenContent(
                     .fillMaxWidth()
                     .onGloballyPositioned { bottomBarHeight = with(density) { it.size.height.toDp() } }
                     .haloBlur(hazeState, HaloBlurs.fadeUp(backgroundColor))
-                    .pointerInput(Unit) {
-                        detectTapGestures { /* 터치 이벤트 소비 */ }
-                    }
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .blockTouches()
+                    .floatAboveNavigationBar()
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp)
             ) {
                 PrimaryButton(
-                    onClick = { if (!state.isProcessing) onPlaceOrder() },
-                    modifier = Modifier.fillMaxWidth()
+                    onClick = { onIntent(CheckoutIntent.PlaceOrder) },
+                    modifier = Modifier.fillMaxWidth(),
+                    isLoading = state.isProcessing
                 ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        AnimatedCounter(
-                            count = paymentAmount.coerceAtLeast(0).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            suffix = if (isFreeOrder) "원 주문하기" else "원 결제하기",
-                            shiftDigits = false,
-                            modifier = Modifier.align(Alignment.Center)
-                        )
-
-                        if (state.isProcessing) {
-                            LoadingIndicator(
-                                modifier = Modifier.align(Alignment.CenterEnd),
-                                size = LoadingIndicatorSize.Small,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                        }
-                    }
+                    AnimatedCounter(
+                        count = paymentAmount.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        suffix = if (isFreeOrder) "원 주문하기" else "원 결제하기"
+                    )
                 }
             }
         }
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter),
-            bottomBarPadding = if (orderLines != null) 60.dp else 0.dp  // 버튼 48 + 아래 여백 12
+            bottomBarPadding = if (orderLines != null) 48.dp else 0.dp  // 버튼 높이
         )
 
-        // 결제 중 터치·뒤로가기 차단, 나가면 요청 취소
+        // 결제 중에는 터치와 뒤로가기 막음
         BackHandler(enabled = state.isProcessing) {}
         if (state.isProcessing) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures { /* consume */ }
-                    }
+                    .blockTouches()
             )
         }
     }
 }
 
-/** 배송지 칸, 없으면 등록 안내 */
+/** 배송지, 없으면 등록 안내 */
 @Composable
 private fun ShippingAddressContent(
     selectedAddress: Address?,

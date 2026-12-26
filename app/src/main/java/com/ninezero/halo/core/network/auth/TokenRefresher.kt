@@ -8,7 +8,7 @@ import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** 토큰 재발급 직렬화기 */
+/** 토큰 재발급을 한 번에 하나씩 처리 */
 @Singleton
 class TokenRefresher @Inject constructor(
     private val tokenProvider: TokenProvider,
@@ -18,7 +18,7 @@ class TokenRefresher @Inject constructor(
 ) {
     private val mutex = Mutex()
 
-    suspend fun refresh(tokenBeforeRefresh: String?): String? = mutex.withLock {  // null이면 실패, 서버 거부 시에만 로그아웃
+    suspend fun refresh(tokenBeforeRefresh: String?): String? = mutex.withLock {  // 실패하면 null, 서버가 거부할 때만 로그아웃
         // 이미 갱신됐으면 그 토큰 사용
         val current = tokenProvider.getAccessToken()
         if (current != null && current != tokenBeforeRefresh) {
@@ -34,7 +34,6 @@ class TokenRefresher @Inject constructor(
         val response = try {
             refreshApi.refresh(RefreshTokenRequest(refreshToken))
         } catch (e: Exception) {
-            // 네트워크 오류면 로그아웃 안 함
             Timber.w(e, "Token refresh 호출 실패(일시적) - 세션 유지")
             return@withLock null
         }
@@ -49,12 +48,10 @@ class TokenRefresher @Inject constructor(
                 )
                 body.data.accessToken
             }
-            // 서버가 거부한 경우만 로그아웃, 400·401
             response.code() == 400 || response.code() == 401 -> {
                 handleSessionExpired()
                 null
             }
-            // 429·5xx는 로그인 유지
             else -> {
                 Timber.w("Token refresh 일시 실패(code=${response.code()}) - 세션 유지")
                 null
@@ -67,12 +64,12 @@ class TokenRefresher @Inject constructor(
                 tokenProvider.getRefreshToken() != null
 
         tokenProvider.clearToken()
-        tokenProvider.clearUserId()  // userId 남기면 로그인으로 오인
+        tokenProvider.clearUserId()
 
         // 현재 계정의 로컬 데이터 정리
         localAccountData.clear()
 
-        // 로그아웃 뒤 늦은 401 차단
+        // 이미 로그아웃했으면 만료 알림 생략
         if (hadSession) {
             sessionEventBus.notifySessionExpired()
         }

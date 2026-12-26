@@ -13,12 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -35,7 +33,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.ninezero.halo.core.ui.components.bottomsheet.FloatingBottomSheet
 import com.ninezero.halo.core.ui.components.button.PrimaryButton
 import com.ninezero.halo.core.ui.components.button.PrimaryButtonStyle
-import com.ninezero.halo.core.ui.components.modifiers.bounceClick
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.core.util.toReadableFileSize
@@ -53,7 +50,7 @@ fun AppUpdateSheetHost(viewModel: AppUpdateViewModel) {
 
     viewModel.collectSideEffect { sideEffect ->
         when (sideEffect) {
-            AppUpdateSideEffect.OpenInstallSettings -> context.startActivity(
+            is AppUpdateSideEffect.OpenInstallSettings -> context.startActivity(
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())
             )
             is AppUpdateSideEffect.Install -> context.startActivity(
@@ -67,7 +64,7 @@ fun AppUpdateSheetHost(viewModel: AppUpdateViewModel) {
         }
     }
 
-    // 설정에서 허용하고 돌아오면 바로 받음
+    // 설치 권한을 허용하고 돌아오면 바로 다운로드
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (state.sheetStep == UpdateSheetStep.NeedPermission && context.canInstallPackages()) {
             viewModel.onIntent(AppUpdateIntent.StartUpdate(canInstall = true))
@@ -109,7 +106,7 @@ private fun AppUpdateSheetContent(
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)
     ) {
         when (step) {
-            UpdateSheetStep.Notes -> {
+            is UpdateSheetStep.Notes -> {
                 SheetTitle(
                     title = "새 버전이 있습니다",
                     description = "$currentVersion → ${release.version} · ${release.apkSize.toReadableFileSize()}"
@@ -120,16 +117,18 @@ private fun AppUpdateSheetContent(
                 }
                 Spacer(modifier = Modifier.height(24.dp))
                 PrimaryButton(text = "업데이트", onClick = onUpdate)
-                SheetTextButton(text = "나중에", onClick = onLater)
+                Spacer(modifier = Modifier.height(8.dp))
+                PrimaryButton(text = "나중에", onClick = onLater, style = PrimaryButtonStyle.Tonal)
             }
-            UpdateSheetStep.NeedPermission -> {
+            is UpdateSheetStep.NeedPermission -> {
                 SheetTitle(
                     title = "설치 허용이 필요합니다",
                     description = "업데이트를 설치하려면 Halo에서 앱 설치를 허용해야 합니다. 처음 한 번만 허용하면 됩니다."
                 )
                 Spacer(modifier = Modifier.height(24.dp))
                 PrimaryButton(text = "설정에서 허용", onClick = onOpenInstallSettings)
-                SheetTextButton(text = "나중에", onClick = onLater)
+                Spacer(modifier = Modifier.height(8.dp))
+                PrimaryButton(text = "나중에", onClick = onLater, style = PrimaryButtonStyle.Tonal)
             }
             is UpdateSheetStep.Downloading -> {
                 SheetTitle(
@@ -141,14 +140,15 @@ private fun AppUpdateSheetContent(
                 Spacer(modifier = Modifier.height(24.dp))
                 PrimaryButton(text = "취소", onClick = onClose, style = PrimaryButtonStyle.Tonal)
             }
-            UpdateSheetStep.Failed -> {
+            is UpdateSheetStep.Failed -> {
                 SheetTitle(
                     title = "다운로드하지 못했습니다",
                     description = "네트워크 연결을 확인한 뒤 다시 시도해 주세요."
                 )
                 Spacer(modifier = Modifier.height(24.dp))
                 PrimaryButton(text = "다시 시도", onClick = onUpdate)
-                SheetTextButton(text = "닫기", onClick = onClose)
+                Spacer(modifier = Modifier.height(8.dp))
+                PrimaryButton(text = "닫기", onClick = onClose, style = PrimaryButtonStyle.Tonal)
             }
         }
     }
@@ -228,21 +228,6 @@ private fun DownloadProgress(downloadedBytes: Long, totalBytes: Long) {
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-    }
-}
-
-@Composable
-private fun SheetTextButton(text: String, onClick: () -> Unit) {
-    Spacer(modifier = Modifier.height(4.dp))
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .bounceClick(),
-        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
-    ) {
-        Text(text)
     }
 }
 

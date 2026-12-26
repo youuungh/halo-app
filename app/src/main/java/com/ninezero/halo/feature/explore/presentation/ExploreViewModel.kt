@@ -18,8 +18,11 @@ import com.ninezero.halo.feature.feed.domain.usecase.DeletePostUseCase
 import com.ninezero.halo.feature.feed.domain.usecase.GetFeedUseCase
 import com.ninezero.halo.feature.feed.domain.usecase.ObserveCachedPostsUseCase
 import com.ninezero.halo.feature.feed.domain.usecase.TogglePinPostUseCase
+import com.ninezero.halo.feature.profile.domain.usecase.GetCachedMyProfileUseCase
 import com.ninezero.halo.feature.profile.domain.usecase.GetMyProfileUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import org.orbitmvi.orbit.OrbitContainer
@@ -39,13 +42,13 @@ class ExploreViewModel @Inject constructor(
     private val deletePostUseCase: DeletePostUseCase,
     private val togglePinPostUseCase: TogglePinPostUseCase,
     private val getCurrentUserIdUseCase: GetCurrentUserIdUseCase,
+    private val getCachedMyProfileUseCase: GetCachedMyProfileUseCase,
     private val getMyProfileUseCase: GetMyProfileUseCase,
     private val subscriptionEventBus: SubscriptionEventBus
 ) : ViewModel(), OrbitContainerHost<ExploreState, ExploreState, ExploreSideEffect> {
 
     private val cachedPostsTracker = CachedPostsTracker()
 
-    // init 즉시 로드라 로딩 상태로 시작
     override val container: OrbitContainer<ExploreState, ExploreState, ExploreSideEffect> =
         orbitContainer(ExploreState(isBannersLoading = true, isTrendingLoading = true))
 
@@ -60,7 +63,7 @@ class ExploreViewModel @Inject constructor(
         loadTrendingPosts()
     }
 
-    private fun observeSubscriptionEvents() {  // 구독 시 탭 새로고침
+    private fun observeSubscriptionEvents() {
         subscriptionEventBus.events
             .onEach { refreshCurrentTab() }
             .launchIn(viewModelScope)
@@ -69,8 +72,8 @@ class ExploreViewModel @Inject constructor(
     private fun observeCachedPosts() {
         observeCachedPostsUseCase()
             .onEach { cachedPosts ->
-                // 반영은 reduce 안에서, 동시 갱신 유실 방지
-                val (cachedPostsMap, previousCachedIds) = cachedPostsTracker.track(cachedPosts)
+                // 동시에 바뀌어도 빠지지 않게 reduce 안에서 반영
+                val [cachedPostsMap, previousCachedIds] = cachedPostsTracker.track(cachedPosts)
                 intent {
                     reduce {
                         state.copy(
@@ -88,16 +91,20 @@ class ExploreViewModel @Inject constructor(
         val userId = getCurrentUserIdUseCase()
         reduce { state.copy(currentUserId = userId) }
 
-        getMyProfileUseCase()
-            .onSuccess { profile ->
-                reduce { state.copy(isCurrentUserCreator = profile.isCreator) }
-            }
+        val profile = getCachedMyProfileUseCase() ?: getMyProfileUseCase().getOrNull()
+        reduce { state.copy(isCurrentUserCreator = profile?.isCreator == true) }
     }
 
     fun onIntent(intent: ExploreIntent) {
         when (intent) {
-            is ExploreIntent.LoadTrendingPosts -> { retryBannersIfEmpty(); loadTrendingPosts() }
-            is ExploreIntent.LoadPopularPosts -> { retryBannersIfEmpty(); loadPopularPosts() }
+            is ExploreIntent.LoadTrendingPosts -> {
+                retryBannersIfEmpty()
+                loadTrendingPosts()
+            }
+            is ExploreIntent.LoadPopularPosts -> {
+                retryBannersIfEmpty()
+                loadPopularPosts()
+            }
             is ExploreIntent.LoadMoreTrending -> loadMoreTrending()
             is ExploreIntent.LoadMorePopular -> loadMorePopular()
             is ExploreIntent.RefreshCurrentTab -> refreshCurrentTab()
@@ -141,7 +148,7 @@ class ExploreViewModel @Inject constructor(
             }
     }
 
-    private fun retryBannersIfEmpty() = intent {  // 배너는 자체 재시도 UI 없음
+    private fun retryBannersIfEmpty() = intent {  // 배너는 재시도 버튼이 없어 자동으로 다시 받음
         if (state.banners.isEmpty() && !state.isBannersLoading) {
             loadBanners()
         }
@@ -174,7 +181,7 @@ class ExploreViewModel @Inject constructor(
     }
 
     private fun loadPopularPosts() = intent {
-        if (state.popularPosts.isNotEmpty()) return@intent  // 이미 로드됨
+        if (state.popularPosts.isNotEmpty()) return@intent
 
         reduce { state.copy(isPopularLoading = true) }
 
@@ -224,7 +231,7 @@ class ExploreViewModel @Inject constructor(
                 }
             }
             .onFailure { error ->
-                reduce { state.copy(isTrendingLoading = false, snackbarState = SnackbarState(error.message ?: "더 불러오기 실패")) }
+                reduce { state.copy(isTrendingLoading = false, snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")) }
             }
     }
 
@@ -251,21 +258,29 @@ class ExploreViewModel @Inject constructor(
                 }
             }
             .onFailure { error ->
-                reduce { state.copy(isPopularLoading = false, snackbarState = SnackbarState(error.message ?: "더 불러오기 실패")) }
+                reduce { state.copy(isPopularLoading = false, snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")) }
             }
     }
 
     private fun refreshCurrentTab() = intent {
         reduce { state.copy(isRefreshing = true) }
 
-        getBannersUseCase()
+        val tab = state.selectedTab
+        val feedType = if (tab == ExploreTab.TRENDING) FeedType.TRENDING else FeedType.EXPLORE
+        val [bannersResult, feedResult] = coroutineScope {
+            val banners = async { getBannersUseCase() }
+            val feed = async { getFeedUseCase(feedType, page = 1, limit = PAGE_SIZE) }
+            banners.await() to feed.await()
+        }
+
+        bannersResult
             .onSuccess { banners ->
                 reduce { state.copy(banners = banners) }
             }
 
-        when (state.selectedTab) {
+        when (tab) {
             ExploreTab.TRENDING -> {
-                getFeedUseCase(FeedType.TRENDING, page = 1, limit = PAGE_SIZE)
+                feedResult
                     .onSuccess { result ->
                         trendingGeneration.next()
                         reduce {
@@ -281,13 +296,13 @@ class ExploreViewModel @Inject constructor(
                         reduce {
                             state.copy(
                                 isRefreshing = false,
-                                snackbarState = SnackbarState("새로고침 실패")
+                                snackbarState = SnackbarState("새로고침에 실패했습니다", isSystem = true)
                             )
                         }
                     }
             }
             ExploreTab.POPULAR -> {
-                getFeedUseCase(FeedType.EXPLORE, page = 1, limit = PAGE_SIZE)
+                feedResult
                     .onSuccess { result ->
                         popularGeneration.next()
                         reduce {
@@ -303,7 +318,7 @@ class ExploreViewModel @Inject constructor(
                         reduce {
                             state.copy(
                                 isRefreshing = false,
-                                snackbarState = SnackbarState("새로고침 실패")
+                                snackbarState = SnackbarState("새로고침에 실패했습니다", isSystem = true)
                             )
                         }
                     }
@@ -326,18 +341,18 @@ class ExploreViewModel @Inject constructor(
 
     private fun likePost(postId: Int) = intent {
         postMutationDelegate.togglePostLike(postId, shouldLike = true)
-            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("좋아요 실패")) } }
+            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("좋아요에 실패했습니다")) } }
     }
 
     private fun unlikePost(postId: Int) = intent {
         postMutationDelegate.togglePostLike(postId, shouldLike = false)
-            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("좋아요 취소 실패")) } }
+            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("좋아요 취소에 실패했습니다")) } }
     }
 
     private fun bookmarkPost(postId: Int) = intent {
         val targetPost = state.trendingPosts.find { it.id == postId }
             ?: state.popularPosts.find { it.id == postId }
-        val shouldBookmark = !(targetPost?.isBookmarked ?: false)
+        val shouldBookmark = targetPost?.isBookmarked != true
 
         reduce {
             state.copy(
@@ -346,7 +361,7 @@ class ExploreViewModel @Inject constructor(
         }
 
         postMutationDelegate.togglePostBookmark(postId, shouldBookmark)
-            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("저장 실패")) } }
+            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("저장에 실패했습니다")) } }
     }
 
     private fun navigateToPostDetail(postId: Int) = intent {
@@ -361,7 +376,7 @@ class ExploreViewModel @Inject constructor(
         postSideEffect(ExploreSideEffect.NavigateToBannerLink(banner.link))
     }
 
-    // 포스트 옵션 시트 처리
+    // 포스트 옵션 시트
     private fun showPostOptions(post: Post) = intent {
         reduce {
             state.copy(
@@ -412,7 +427,7 @@ class ExploreViewModel @Inject constructor(
             }
             .onFailure { error ->
                 reduce {
-                    state.copy(snackbarState = SnackbarState(error.message ?: "삭제 실패"))
+                    state.copy(snackbarState = SnackbarState(error.message ?: "삭제에 실패했습니다"))
                 }
             }
     }
@@ -432,7 +447,7 @@ class ExploreViewModel @Inject constructor(
             .onFailure { error ->
                 reduce {
                     state.copy(
-                        snackbarState = SnackbarState(error.message ?: "고정 처리 실패")
+                        snackbarState = SnackbarState(error.message ?: "고정 처리에 실패했습니다")
                     )
                 }
             }
@@ -460,7 +475,7 @@ class ExploreViewModel @Inject constructor(
             }
             .onFailure { error ->
                 reduce {
-                    state.copy(snackbarState = SnackbarState(error.message ?: "처리 실패"))
+                    state.copy(snackbarState = SnackbarState(error.message ?: "처리에 실패했습니다"))
                 }
             }
     }
@@ -491,22 +506,22 @@ class ExploreViewModel @Inject constructor(
             }
             .onFailure { error ->
                 reduce {
-                    state.copy(snackbarState = SnackbarState(error.message ?: "차단 실패"))
+                    state.copy(snackbarState = SnackbarState(error.message ?: "차단에 실패했습니다"))
                 }
             }
     }
 
     private fun followUser(userId: Int) = intent {
         postMutationDelegate.toggleAuthorFollow(userId, shouldFollow = true)
-            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("팔로우 실패")) } }
+            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("팔로우에 실패했습니다")) } }
     }
 
     private fun unfollowUser(userId: Int) = intent {
         postMutationDelegate.toggleAuthorFollow(userId, shouldFollow = false)
-            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("팔로우 취소 실패")) } }
+            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("팔로우 취소에 실패했습니다")) } }
     }
 
-    // 공유 처리
+    // 공유
     private fun sharePost(postId: Int) = intent {
         reduce { state.copy(showShareSheet = true, sharePostId = postId) }
     }

@@ -1,7 +1,5 @@
-
 package com.ninezero.halo.feature.explore.presentation
 
-import androidx.compose.animation.core.animate
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -15,10 +13,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -26,9 +22,10 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.deeplink.DeepLinks
 import com.ninezero.halo.core.model.ReportTargetType
 import com.ninezero.halo.core.ui.components.bottomsheet.PostOptionBottomSheet
-import com.ninezero.halo.core.ui.components.layout.CollapsingGlassTopBar
+import com.ninezero.halo.core.ui.components.layout.TabScreenTopBar
 import com.ninezero.halo.core.ui.components.layout.collapsingGlassTopBarHeight
 import com.ninezero.halo.core.ui.components.layout.jumpOrAnimateToTop
+import com.ninezero.halo.core.ui.components.layout.rememberCollapsibleHeaderState
 import com.ninezero.halo.core.ui.components.list.HaloPullToRefreshBox
 import com.ninezero.halo.core.ui.components.list.InfiniteScrollTrigger
 import com.ninezero.halo.core.ui.components.navigation.BottomBarDefaults
@@ -57,16 +54,16 @@ import org.orbitmvi.orbit.compose.collectSideEffect
 fun ExploreScreen(
     onNavigateToPostDetail: (Int) -> Unit,
     onNavigateToProfile: (Int) -> Unit,
-    onNavigateToEditPost: (Int) -> Unit = {},
-    onNavigateToChatRoom: (Int) -> Unit = {},
-    onNavigateToSearch: () -> Unit = {},
+    onNavigateToEditPost: (Int) -> Unit,
+    onNavigateToChatRoom: (Int) -> Unit,
+    onNavigateToSearch: () -> Unit,
     tabReselectFlow: Flow<Unit>? = null,
     viewModel: ExploreViewModel = hiltViewModel()
 ) {
     val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
-    // 상위 호스트 있으면 위임, BottomNavBar 위 풀스크린
+    // 상위 뷰어를 써야 하단 바까지 덮음
     val parentViewerHost = LocalViewerOverlayHostState.current
     val localViewerHost = rememberViewerOverlayHostState()
     val viewerHostState = parentViewerHost ?: localViewerHost
@@ -87,16 +84,15 @@ fun ExploreScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         ExploreScreenContent(
             state = state,
+            onIntent = viewModel::onIntent,
             snackbarHostState = snackbarHostState,
             onNavigateToSearch = onNavigateToSearch,
             onShowMediaViewer = { items, index ->
                 viewerHostState.showMediaViewer(items, index)
             },
-            onIntent = viewModel::onIntent,
             tabReselectFlow = tabReselectFlow
         )
 
-        // 상위 호스트가 없을 때만 자체 렌더
         if (parentViewerHost == null) {
             ViewerOverlayHost(state = viewerHostState)
         }
@@ -114,10 +110,8 @@ fun ExploreScreen(
         snackbarState = state.snackbarState,
         hostState = snackbarHostState,
         onAction = {
-            if (state.snackbarState?.actionLabel == "채팅 열기") {
-                state.navigateRoomId?.let { roomId ->
-                    viewModel.onIntent(ExploreIntent.NavigateToChatRoom(roomId))
-                }
+            state.navigateRoomId?.let { roomId ->
+                viewModel.onIntent(ExploreIntent.NavigateToChatRoom(roomId))
             }
         },
         onDismiss = { viewModel.onIntent(ExploreIntent.SnackbarDismissed) }
@@ -127,17 +121,16 @@ fun ExploreScreen(
 @Composable
 internal fun ExploreScreenContent(
     state: ExploreState,
+    onIntent: (ExploreIntent) -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    onNavigateToSearch: () -> Unit = {},
+    onNavigateToSearch: () -> Unit,
     onShowMediaViewer: (List<ViewerMediaItem>, Int) -> Unit = { _, _ -> },
-    tabReselectFlow: Flow<Unit>? = null,
-    onIntent: (ExploreIntent) -> Unit
+    tabReselectFlow: Flow<Unit>? = null
 ) {
     val hazeState = remember { HazeState() }
     val topBarBlurColor = MaterialTheme.colorScheme.background
 
-    val bannerHeight = remember { mutableFloatStateOf(0f) }
-    val scrollOffset = rememberSaveable { mutableFloatStateOf(0f) }
+    val headerState = rememberCollapsibleHeaderState()
 
     val pagerState = rememberPagerState(pageCount = { 2 })
     val trendingListState = rememberLazyListState()
@@ -150,7 +143,7 @@ internal fun ExploreScreenContent(
     val onTabClick: (ExploreTab) -> Unit = { tab ->
         val tappedPage = if (tab == ExploreTab.TRENDING) 0 else 1
         if (tappedPage == pagerState.currentPage) {
-            // 같은 탭 재탭은 리스트만 맨 위로
+            // 같은 탭을 다시 누르면 목록만 맨 위로
             val listState = if (tappedPage == 0) trendingListState else popularListState
             coroutineScope.launch { listState.animateScrollToItem(0) }
         } else {
@@ -195,22 +188,18 @@ internal fun ExploreScreenContent(
         onIntent(ExploreIntent.LoadMorePopular)
     }
 
-    // 같은 탭 재선택은 배너 펼치기와 맨 위, 새로고침 없음
-    // 완전 펼침에서 한 번 더 누르면 새로고침
+    // 다시 누르면 배너를 펼치고 맨 위로, 이미 맨 위면 새로고침
     LaunchedEffect(tabReselectFlow) {
         tabReselectFlow?.collect {
             val activeListState = if (pagerState.currentPage == 0) trendingListState else popularListState
             val listAtTop = activeListState.firstVisibleItemIndex == 0 &&
                     activeListState.firstVisibleItemScrollOffset == 0
-            val bannerExpanded = scrollOffset.floatValue >= -0.5f
-            if (listAtTop && bannerExpanded) {
+            if (listAtTop && headerState.isFullyExpanded) {
                 onIntent(ExploreIntent.RefreshCurrentTab)
             } else {
                 this@LaunchedEffect.launch {
                     activeListState.jumpOrAnimateToTop()
-                    animate(scrollOffset.floatValue, 0f) { value, _ ->
-                        scrollOffset.floatValue = value
-                    }
+                    headerState.expand()
                 }
             }
         }
@@ -220,6 +209,7 @@ internal fun ExploreScreenContent(
         snackbarHost = {
             DefaultSnackbarHost(
                 hostState = snackbarHostState,
+                hazeState = hazeState,
                 modifier = Modifier.padding(bottom = BottomBarDefaults.PillSpace)
             )
         },
@@ -228,6 +218,8 @@ internal fun ExploreScreenContent(
         HaloPullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = { onIntent(ExploreIntent.RefreshCurrentTab) },
+            snackbarHostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),
@@ -239,18 +231,18 @@ internal fun ExploreScreenContent(
                 trendingListState = trendingListState,
                 popularListState = popularListState,
                 hazeState = hazeState,
-                bannerHeightState = bannerHeight,
-                scrollOffsetState = scrollOffset,
+                headerState = headerState,
                 topBarHeight = topBarHeight,
                 onTabClick = onTabClick,
-                topBar = { collapseProgress ->
-                    CollapsingGlassTopBar(
+                topBar = { collapseReveal, blurAlpha ->
+                    TabScreenTopBar(
                         title = "탐색",
                         actionIcon = R.drawable.ic_search,
                         actionDescription = "검색",
-                        collapseProgress = collapseProgress,
                         hazeState = hazeState,
                         backgroundColor = topBarBlurColor,
+                        collapseReveal = collapseReveal,
+                        blurAlpha = blurAlpha,
                         onActionClick = onNavigateToSearch
                     )
                 },
@@ -281,7 +273,6 @@ internal fun ExploreScreenContent(
             onNotInterested = { onIntent(ExploreIntent.HidePost(state.selectedPost.id)) },
             onBlock = { onIntent(ExploreIntent.BlockUser(state.selectedPost.author.id)) },
             onReport = { reportRequester(ReportTargetType.POST, state.selectedPost.id) },
-            // 피드 고정은 크리에이터 피드의 내 글만
             canPin = isOwnPost && state.isCurrentUserCreator &&
                 state.selectedPost.contextType == PostContextType.CREATOR_FEED,
             isPinned = state.selectedPost.isPinned,
@@ -293,7 +284,8 @@ internal fun ExploreScreenContent(
         state = profilePopupState,
         hazeState = hazeState,
         resolveAuthor = { authorId ->
-            (state.trendingPosts + state.popularPosts).find { it.author.id == authorId }?.author?.let { ProfilePopupData(it.id, it.isFollowing) }
+            (state.trendingPosts + state.popularPosts).find { it.author.id == authorId }?.author
+                ?.let { ProfilePopupData(it.id, it.isFollowing) }
         },
         onNavigateToProfile = { onIntent(ExploreIntent.NavigateToUserProfile(it)) },
         onFollow = { onIntent(ExploreIntent.FollowUser(it)) },

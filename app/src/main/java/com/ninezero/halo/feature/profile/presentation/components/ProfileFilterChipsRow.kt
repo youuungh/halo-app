@@ -52,7 +52,7 @@ fun ProfileFilterChipsRow(
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            filterOptions.forEach { (contextType, label) ->
+            filterOptions.forEach { [contextType, label] ->
                 val isSelected = selectedContextType == contextType
                 Surface(
                     onClick = { onContextTypeChange(contextType) },
@@ -70,9 +70,9 @@ fun ProfileFilterChipsRow(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (isSelected) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            MaterialTheme.colorScheme.onSurface
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         }
                     )
                 }

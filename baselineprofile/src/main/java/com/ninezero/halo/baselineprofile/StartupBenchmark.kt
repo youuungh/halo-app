@@ -30,7 +30,7 @@ class StartupBenchmark {
         startupMode = StartupMode.COLD,
         iterations = 10,
         setupBlock = {
-            // 로그인은 재지 않음
+            // 로그인 시간은 측정에서 제외
             startApp()
             logInIfNeeded()
             pressHome()

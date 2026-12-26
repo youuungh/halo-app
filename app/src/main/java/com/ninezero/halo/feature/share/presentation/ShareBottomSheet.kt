@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,19 +33,18 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.PlatformTextStyle
@@ -58,9 +56,13 @@ import com.ninezero.halo.core.deeplink.copyLinkToClipboard
 import com.ninezero.halo.core.deeplink.shareTextExternally
 import com.ninezero.halo.core.model.UserSummary
 import com.ninezero.halo.core.ui.components.bottomsheet.FloatingBottomSheet
+import com.ninezero.halo.core.ui.components.bottomsheet.rememberHaloSheetState
 import com.ninezero.halo.core.ui.components.button.PrimaryButton
+import com.ninezero.halo.core.ui.components.button.rememberCopiedState
 import com.ninezero.halo.core.ui.components.loading.CenteredLoadingIndicator
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicatorSize
+import com.ninezero.halo.core.ui.components.modifiers.ShrinkSwap
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
@@ -68,10 +70,13 @@ import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.feature.share.domain.model.ShareResult
 import com.ninezero.halo.feature.share.presentation.components.SelectableUserItem
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
 
 private val UserRowHeight = 100.dp
+private const val COPIED_DISMISS_DELAY_MILLIS = 700L  // 체크를 보여 준 뒤 닫음
 
 @Composable
 fun ShareBottomSheet(
@@ -83,19 +88,17 @@ fun ShareBottomSheet(
     externalLink: String? = null
 ) {
     val context = LocalContext.current
-    val state = viewModel.collectAsState().value
+    val scope = rememberCoroutineScope()
+    val state by viewModel.collectAsState()
     val currentIsSending = rememberUpdatedState(state.isSending)
     val confirmValueChange = remember {
         { nextValue: SheetValue ->
             !(currentIsSending.value && nextValue == SheetValue.Hidden)
         }
     }
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
-        confirmValueChange = confirmValueChange
-    )
+    val sheetState = rememberHaloSheetState(confirmValueChange = confirmValueChange)
 
-    // 실패는 시트 안에서, 고른 사람·메시지는 유지
+    // 실패는 시트 안에서 안내, 입력은 유지
     var shareError by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -131,7 +134,10 @@ fun ShareBottomSheet(
                     externalLink = externalLink,
                     onCopyLink = {
                         externalLink?.let(context::copyLinkToClipboard)
-                        onDismiss()
+                        scope.launch {
+                            delay(COPIED_DISMISS_DELAY_MILLIS)
+                            onDismiss()
+                        }
                     },
                     onShareExternal = {
                         externalLink?.let(context::shareTextExternally)
@@ -142,8 +148,9 @@ fun ShareBottomSheet(
             }
             DefaultSnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                bottomBarPadding = 56.dp  // 보내기 버튼 48 + 하단 여백 8
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 56.dp)  // 보내기 버튼 48 + 하단 여백 8
             )
         }
     }
@@ -174,7 +181,6 @@ private fun ShareBottomSheetContent(
             .padding(bottom = 8.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // 검색
             SearchBar(
                 query = state.searchQuery,
                 onQueryChange = onSearchQueryChange,
@@ -185,7 +191,7 @@ private fun ShareBottomSheetContent(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 팔로잉 유저 목록
+            // 팔로잉 사용자 목록
             if (state.isLoading) {
                 CenteredLoadingIndicator(
                     modifier = Modifier
@@ -201,7 +207,7 @@ private fun ShareBottomSheetContent(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (state.searchQuery.isNotBlank()) "검색 결과가 없어요" else "팔로잉한 유저가 없어요",
+                        text = if (state.searchQuery.isNotBlank()) "검색 결과가 없어요" else "팔로잉한 사용자가 없어요",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -280,14 +286,12 @@ private fun ShareBottomSheetContent(
             }
         }
 
-        // 전송 중 입력 차단, 시트 크기는 그대로
+        // 전송 중 입력 막음
         if (state.isSending) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures { /* 터치 이벤트 소비 */ }
-                    }
+                    .blockTouches()
             )
         }
     }
@@ -299,17 +303,23 @@ private fun ExternalShareRow(
     onShareExternal: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var isCopied by rememberCopiedState()
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(28.dp)
     ) {
         ExternalShareAction(
-            iconRes = R.drawable.ic_link,
+            iconRes = if (isCopied) R.drawable.ic_check else R.drawable.ic_link,
             label = "링크 복사",
-            onClick = onCopyLink
+            onClick = {
+                if (!isCopied) {
+                    isCopied = true
+                    onCopyLink()
+                }
+            }
         )
         ExternalShareAction(
-            iconRes = R.drawable.ic_send,  // 링크 복사와 같은 1.5 굵기 Heroicons
+            iconRes = R.drawable.ic_send,
             label = "공유하기",
             onClick = onShareExternal
         )
@@ -333,15 +343,17 @@ private fun ExternalShareAction(
                 .bounceClick()  // 원 배경까지 함께 작아지도록 먼저 적용
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
-                .clickable { onClick() },
+                .clickable(onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = label,
-                modifier = Modifier.size(24.dp),
-                tint = MaterialTheme.colorScheme.onSurface
-            )
+            ShrinkSwap(targetState = iconRes) { icon ->
+                Icon(
+                    painter = painterResource(icon),
+                    contentDescription = label,
+                    modifier = Modifier.size(24.dp),
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
@@ -372,12 +384,12 @@ private fun SearchBar(
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_search),
-                contentDescription = "Search",
+                contentDescription = "검색",
                 modifier = Modifier.size(20.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.width(8.dp))
-            // lineHeightStyle 명시로 줄 높이 고정
+            // 글자에 따라 줄 높이가 바뀌지 않게 고정
             val textStyle = MaterialTheme.typography.bodyMedium.copy(
                 color = MaterialTheme.colorScheme.onSurface,
                 lineHeightStyle = LineHeightStyle(
@@ -409,7 +421,7 @@ private fun SearchBar(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_close),
-                        contentDescription = "Clear",
+                        contentDescription = "지우기",
                         modifier = Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )

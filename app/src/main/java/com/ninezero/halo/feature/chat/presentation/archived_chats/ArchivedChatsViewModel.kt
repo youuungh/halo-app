@@ -33,7 +33,6 @@ class ArchivedChatsViewModel @Inject constructor(
             is ArchivedChatsIntent.SelectChatForUnarchive -> selectChatForUnarchive(intent.chat)
             is ArchivedChatsIntent.DismissUnarchiveSheet -> dismissUnarchiveSheet()
             is ArchivedChatsIntent.UnarchiveSelectedChat -> unarchiveSelectedChat()
-            is ArchivedChatsIntent.DismissUnarchiveToast -> dismissUnarchiveToast()
             is ArchivedChatsIntent.OpenDeleteDialog -> openDeleteDialog()
             is ArchivedChatsIntent.DismissDeleteDialog -> dismissDeleteDialog()
             is ArchivedChatsIntent.DeleteSelectedChat -> deleteSelectedChat()
@@ -90,7 +89,7 @@ class ArchivedChatsViewModel @Inject constructor(
             reduce {
                 state.copy(
                     isRefreshing = false,
-                    snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다")
+                    snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)
                 )
             }
         }
@@ -120,7 +119,7 @@ class ArchivedChatsViewModel @Inject constructor(
             reduce {
                 state.copy(
                     isLoading = false,
-                    snackbarState = SnackbarState(error.message ?: "더 불러오는데 실패했습니다")
+                    snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")
                 )
             }
         }
@@ -147,8 +146,7 @@ class ArchivedChatsViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         archivedChats = state.archivedChats.filter { it.id != chat.id },
-                        showUnarchiveToast = true,
-                        unarchiveToastMessage = "${chat.otherUser.displayName ?: chat.otherUser.username}님과의 대화를 보관 해제했습니다"
+                        snackbarState = SnackbarState("${chat.otherUser.name}님과의 대화를 보관 해제했습니다")
                     )
                 }
             }
@@ -163,10 +161,6 @@ class ArchivedChatsViewModel @Inject constructor(
 
     private fun dismissSnackbar() = intent {
         reduce { state.copy(snackbarState = null) }
-    }
-
-    private fun dismissUnarchiveToast() = intent {
-        reduce { state.copy(showUnarchiveToast = false) }
     }
 
     private fun openDeleteDialog() = intent {

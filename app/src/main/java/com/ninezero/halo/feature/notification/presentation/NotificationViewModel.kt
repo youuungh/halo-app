@@ -30,7 +30,6 @@ class NotificationViewModel @Inject constructor(
     private val trayNotifications: TrayNotifications
 ) : ViewModel(), OrbitContainerHost<NotificationState, NotificationState, NotificationSideEffect> {
 
-    // init에서 즉시 로드하므로 초기 상태를 로딩으로 둠
     override val container: OrbitContainer<NotificationState, NotificationState, NotificationSideEffect> =
         orbitContainer(NotificationState(isLoading = true))
 
@@ -41,21 +40,6 @@ class NotificationViewModel @Inject constructor(
         observeWebSocket()
     }
 
-    fun onIntent(intent: NotificationIntent) {
-        when (intent) {
-            is NotificationIntent.LoadNotifications -> loadNotifications()
-            is NotificationIntent.RefreshNotifications -> refreshNotifications()
-            is NotificationIntent.RefreshOnResume -> refreshNotificationsSilently()
-            is NotificationIntent.LoadMore -> loadMore()
-            is NotificationIntent.DeleteNotification -> deleteNotification(intent.notificationId)
-            is NotificationIntent.UndoDelete -> undoDelete()
-            is NotificationIntent.SnackbarDismissed -> dismissSnackbar()
-            is NotificationIntent.DismissToast -> dismissToast()
-            is NotificationIntent.NavigateToTarget -> navigateToTarget(intent.notification)
-            is NotificationIntent.NavigateBack -> intent { postSideEffect(NotificationSideEffect.NavigateBack) }
-        }
-    }
-
     private fun observeWebSocket() {
         notificationEventRepository.events
             .onEach { event ->
@@ -63,7 +47,7 @@ class NotificationViewModel @Inject constructor(
                     is NotificationEvent.NewNotification -> {
                         intent {
                             reduce {
-                                // 로딩과 WS 겹치면 중복 key
+                                // 이미 받은 알림이면 무시, 중복 key 방지
                                 if (state.notifications.any { it.id == event.notification.id }) {
                                     state
                                 } else {
@@ -75,11 +59,25 @@ class NotificationViewModel @Inject constructor(
                         }
                     }
 
-                    NotificationEvent.RefreshRequired -> refreshNotifications()
+                    is NotificationEvent.RefreshRequired -> refreshNotifications()
                     is NotificationEvent.Connected -> refreshNotificationsSilently()
                 }
             }
             .launchIn(viewModelScope)
+    }
+
+    fun onIntent(intent: NotificationIntent) {
+        when (intent) {
+            is NotificationIntent.LoadNotifications -> loadNotifications()
+            is NotificationIntent.RefreshNotifications -> refreshNotifications()
+            is NotificationIntent.RefreshOnResume -> refreshNotificationsSilently()
+            is NotificationIntent.LoadMore -> loadMore()
+            is NotificationIntent.DeleteNotification -> deleteNotification(intent.notificationId)
+            is NotificationIntent.UndoDelete -> undoDelete()
+            is NotificationIntent.SnackbarDismissed -> dismissSnackbar()
+            is NotificationIntent.NavigateToTarget -> navigateToTarget(intent.notification)
+            is NotificationIntent.NavigateBack -> intent { postSideEffect(NotificationSideEffect.NavigateBack) }
+        }
     }
 
     private fun loadNotifications() = intent {
@@ -98,11 +96,11 @@ class NotificationViewModel @Inject constructor(
                 }
                 notificationSyncBus.notifyChanged()
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(
                         isLoading = false,
-                        error = e.message ?: "알림을 불러올 수 없습니다"
+                        error = error.message ?: "알림을 불러올 수 없습니다"
                     )
                 }
             }
@@ -117,7 +115,7 @@ class NotificationViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         isRefreshing = false,
-                        // 삭제 대기분은 서버에 아직 있어 새 목록에서 제외
+                        // 삭제 대기 중인 알림은 새 목록에서 제외
                         notifications = result.notifications.filter { it.id != state.deletedNotification?.id },
                         hasMore = result.nextCursor != null,
                         nextCursor = result.nextCursor,
@@ -127,7 +125,7 @@ class NotificationViewModel @Inject constructor(
                 notificationSyncBus.notifyChanged()
             }
             .onFailure {
-                reduce { state.copy(isRefreshing = false, toastMessage = "새로고침에 실패했습니다") }
+                reduce { state.copy(isRefreshing = false, snackbarState = SnackbarState("새로고침에 실패했습니다", isSystem = true)) }
             }
     }
 
@@ -139,7 +137,7 @@ class NotificationViewModel @Inject constructor(
                 reduce {
                     val fresh = result.notifications.filter { it.id != state.deletedNotification?.id }
                     val merged = state.notifications.mergeFreshHead(fresh) { it.id }
-                    // 뒷부분을 이어 붙였으면 다음 커서도 그대로
+                    // 기존 목록을 이어 붙였으면 커서도 그대로 사용
                     val keepsTail = merged.size > fresh.size
                     state.copy(
                         notifications = merged,
@@ -152,7 +150,7 @@ class NotificationViewModel @Inject constructor(
             }
     }
 
-    private fun loadMore(): Job = intent {  // 자기를 다시 불러 타입 명시
+    private fun loadMore(): Job = intent {
         if (state.isLoading || state.isRefreshing || !state.hasMore) return@intent
 
         val generation = listGeneration.current()
@@ -163,21 +161,23 @@ class NotificationViewModel @Inject constructor(
             .onSuccess { result ->
                 if (listGeneration.current() != generation) {
                     reduce { state.copy(isLoading = false) }
-                    // 목록 수가 그대로라 트리거 대신 다시 요청
+                    // 목록 수가 같으면 자동으로 더 불러오지 않아 직접 요청
                     if (state.hasMore) loadMore()
                     return@intent
                 }
                 reduce {
                     state.copy(
                         isLoading = false,
-                        notifications = (state.notifications + result.notifications.filter { it.id != state.deletedNotification?.id }).distinctBy { it.id },
+                        notifications = (state.notifications + result.notifications)
+                            .filter { it.id != state.deletedNotification?.id }
+                            .distinctBy { it.id },
                         hasMore = result.nextCursor != null,
                         nextCursor = result.nextCursor
                     )
                 }
             }
             .onFailure {
-                reduce { state.copy(isLoading = false, toastMessage = "알림을 더 불러오지 못했습니다") }
+                reduce { state.copy(isLoading = false, snackbarState = SnackbarState("알림을 더 불러오지 못했습니다")) }
             }
     }
 
@@ -195,7 +195,6 @@ class NotificationViewModel @Inject constructor(
 
         repository.markAsRead(notificationId)
             .onSuccess {
-                // 인앱에서 읽었으면 트레이에서 제거
                 trayNotifications.cancel(notification)
                 notificationSyncBus.notifyChanged()
             }
@@ -212,24 +211,24 @@ class NotificationViewModel @Inject constructor(
 
     private fun deleteNotification(notificationId: Int) = intent {
         val notification = state.notifications.find { it.id == notificationId } ?: return@intent
-        val pending = state.deletedNotification  // 직전 삭제 대기분
+        val pending = state.deletedNotification  // 앞서 삭제한 알림
 
         reduce {
             state.copy(
                 notifications = state.notifications.filter { it.id != notificationId },
                 deletedNotification = notification,
                 snackbarState = SnackbarState(
-                    message = "알림이 삭제되었습니다",
+                    "알림이 삭제되었습니다",
                     actionLabel = "취소"
                 )
             )
         }
 
-        // 교체 전 명시 커밋
+        // 앞서 삭제한 알림부터 서버에 반영
         if (pending != null) {
             repository.deleteNotification(pending.id)
                 .onSuccess {
-                    // 대기 중 새로고침으로 되돌아온 항목 제거
+                    // 그사이 새로고침으로 다시 나온 알림 제거
                     reduce { state.copy(notifications = state.notifications.filter { it.id != pending.id }) }
                     trayNotifications.cancel(pending)
                     notificationSyncBus.notifyChanged()
@@ -267,7 +266,7 @@ class NotificationViewModel @Inject constructor(
         if (deleted != null) {
             repository.deleteNotification(deleted.id)
                 .onSuccess {
-                    // 대기 중 새로고침으로 되돌아온 항목 제거
+                    // 그사이 새로고침으로 다시 나온 알림 제거
                     reduce { state.copy(notifications = state.notifications.filter { it.id != deleted.id }) }
                     trayNotifications.cancel(deleted)
                     notificationSyncBus.notifyChanged()
@@ -278,16 +277,12 @@ class NotificationViewModel @Inject constructor(
                     reduce {
                         state.copy(
                             notifications = restored,
-                            snackbarState = SnackbarState(message = "삭제에 실패했습니다")
+                            snackbarState = SnackbarState("삭제에 실패했습니다")
                         )
                     }
                     notificationSyncBus.notifyChanged()
                 }
         }
-    }
-
-    private fun dismissToast() = intent {
-        reduce { state.copy(toastMessage = null) }
     }
 
     private fun navigateToTarget(notification: Notification) = intent {
@@ -343,16 +338,16 @@ class NotificationViewModel @Inject constructor(
                 )
             )
 
-            NotificationDestination.Point -> postSideEffect(NotificationSideEffect.NavigateToPoint)
-            NotificationDestination.CreatorApplication -> {
+            is NotificationDestination.Point -> postSideEffect(NotificationSideEffect.NavigateToPoint)
+            is NotificationDestination.CreatorApplication -> {
                 postSideEffect(NotificationSideEffect.NavigateToCreatorApplication)
             }
 
-            NotificationDestination.MySubscriptions -> {
+            is NotificationDestination.MySubscriptions -> {
                 postSideEffect(NotificationSideEffect.NavigateToMySubscriptions)
             }
 
-            NotificationDestination.SalesManage -> postSideEffect(NotificationSideEffect.NavigateToSalesManage)
+            is NotificationDestination.SalesManage -> postSideEffect(NotificationSideEffect.NavigateToSalesManage)
             is NotificationDestination.ProductReviews -> postSideEffect(
                 NotificationSideEffect.NavigateToReviewList(
                     destination.productId,

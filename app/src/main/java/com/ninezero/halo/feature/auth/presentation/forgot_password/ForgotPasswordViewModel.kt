@@ -26,7 +26,7 @@ class ForgotPasswordViewModel @Inject constructor(
     }
 
     private fun updateEmail(email: String) = blockingIntent {
-        reduce { state.copy(email = email, emailError = null) }
+        reduce { state.copy(email = email.trim(), emailError = null) }
     }
 
     private fun sendResetCode() = intent {

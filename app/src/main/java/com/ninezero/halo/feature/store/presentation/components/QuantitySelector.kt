@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,13 +54,12 @@ import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.modifiers.bringIntoViewOnFocus
 
-/** 수량 선택기 */
 @Composable
 fun QuantitySelector(
     quantity: Int,
     maxStock: Int,
     onQuantityChange: (Int) -> Unit,
-    onQuantityLimit: (maxStock: Int) -> Unit,  // 직접 입력이 재고를 넘었을 때 안내는 화면이 정함
+    onQuantityLimit: (maxStock: Int) -> Unit,  // 재고보다 많이 입력했을 때 호출
     modifier: Modifier = Modifier,
     showLabel: Boolean = true,
     bottomReservedSpace: Dp = 0.dp,
@@ -75,7 +73,7 @@ fun QuantitySelector(
     var textFieldValue by remember {
         mutableStateOf(TextFieldValue(text = "$quantity", selection = TextRange("$quantity".length)))
     }
-    // 미포커스일 때만 외부 quantity 반영
+    // 입력 중이 아닐 때만 바깥 값 반영
     LaunchedEffect(quantity) {
         if (!isFocused) {
             textFieldValue = TextFieldValue("$quantity", TextRange("$quantity".length))
@@ -97,10 +95,7 @@ fun QuantitySelector(
             )
         }
 
-        Row(
-            modifier = Modifier.padding(2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             // 감소 버튼
             Box(
                 modifier = Modifier
@@ -141,20 +136,19 @@ fun QuantitySelector(
                     )
                     .width(fieldWidth)
                     .height(buttonSize)
-                    // 바텀바가 있는 화면에서만 필드를 바텀바 위로
+                    // 하단 바에 가리지 않게 스크롤
                     .then(if (bottomReservedSpace > 0.dp) Modifier.bringIntoViewOnFocus(isFocused, bottomReservedSpace) else Modifier)
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = null,
                         indication = null
                     ) { focusRequester.requestFocus() },
                 contentAlignment = Alignment.Center
             ) {
-                // if로 가리면 requestFocus 무시돼 항상 컴포즈
-                // 평소 애니메이션, 포커스 시 입력 필드
+                // 숨기면 포커스를 줄 수 없어 항상 그림
                 BasicTextField(
                     value = textFieldValue,
                     onValueChange = { newValue ->
-                        // 숫자만, 선행 0 제거·6자리
+                        // 숫자만 최대 6자리
                         val filtered = newValue.text.filter { it.isDigit() }.trimStart('0').take(6)
                         textFieldValue = if (filtered.isEmpty()) {
                             TextFieldValue(text = "", selection = TextRange.Zero)
@@ -173,19 +167,18 @@ fun QuantitySelector(
                                     selection = TextRange("$quantity".length)
                                 )
                             } else {
-                                // 포커스를 잃을 때 확정
+                                // 입력이 끝나면 수량 확정
                                 val number = textFieldValue.text.toIntOrNull()
                                 when {
-                                    // 공란/무효 → 1로 강제하지 않고 직전 수량 그대로 복귀
+                                    // 비었거나 0이면 이전 수량으로
                                     number == null || number < 1 ->
                                         textFieldValue = TextFieldValue("$quantity", TextRange("$quantity".length))
-                                    // 재고 초과는 최대치 클램프, 안내 1회
+                                    // 재고보다 많으면 최대 수량으로
                                     number > maxStock -> {
                                         textFieldValue = TextFieldValue("$maxStock", TextRange("$maxStock".length))
                                         if (maxStock != quantity) onQuantityChange(maxStock)
                                         onQuantityLimit(maxStock)
                                     }
-                                    // 정상 → 값이 바뀌었을 때만 커밋
                                     else -> {
                                         textFieldValue = TextFieldValue("$number", TextRange("$number".length))
                                         if (number != quantity) onQuantityChange(number)

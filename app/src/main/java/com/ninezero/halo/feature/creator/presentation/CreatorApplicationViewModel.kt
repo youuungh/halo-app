@@ -19,10 +19,6 @@ class CreatorApplicationViewModel @Inject constructor(
     override val container: OrbitContainer<CreatorApplicationState, CreatorApplicationState, CreatorApplicationSideEffect> =
         orbitContainer(CreatorApplicationState())
 
-    init {
-        loadApplication()
-    }
-
     fun onIntent(intent: CreatorApplicationIntent) {
         when (intent) {
             is CreatorApplicationIntent.LoadApplication -> loadApplication()
@@ -39,7 +35,7 @@ class CreatorApplicationViewModel @Inject constructor(
     }
 
     private fun loadApplication() = intent {
-        reduce { state.copy(isLoading = true, error = null) }
+        reduce { state.copy(isLoading = state.application == null, error = null) }
 
         repository.getMyApplication()
             .onSuccess { application ->
@@ -50,14 +46,12 @@ class CreatorApplicationViewModel @Inject constructor(
                     )
                 }
             }
-            .onFailure { e ->
-                val isNotFound = e is ApiException && e.code == 404
+            .onFailure { error ->
+                val isNotFound = error is ApiException && error.code == 404
                 reduce {
                     if (isNotFound) {
-                        // 신청 내역 없음 → 폼 표시
                         state.copy(isLoading = false, application = null)
                     } else {
-                        // 네트워크/서버 에러 → 에러 화면
                         state.copy(isLoading = false, error = "신청 정보를 불러올 수 없습니다")
                     }
                 }
@@ -119,11 +113,11 @@ class CreatorApplicationViewModel @Inject constructor(
                     )
                 }
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(
                         isSubmitting = false,
-                        snackbarState = SnackbarState(e.message ?: "신청에 실패했습니다")
+                        snackbarState = SnackbarState(error.message ?: "신청에 실패했습니다")
                     )
                 }
             }
@@ -173,11 +167,11 @@ class CreatorApplicationViewModel @Inject constructor(
                     )
                 }
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(
                         isSubmitting = false,
-                        snackbarState = SnackbarState(e.message ?: "취소에 실패했습니다")
+                        snackbarState = SnackbarState(error.message ?: "취소에 실패했습니다")
                     )
                 }
             }

@@ -12,10 +12,10 @@ data class WishlistState(
     val hasMore: Boolean = true,
     val error: String? = null,
     val snackbarState: SnackbarState? = null,
-    // 삭제 undo
+    // 삭제 취소용
     val deletedItem: Wishlist? = null,
     val deletedItemIndex: Int = 0,
-    // 장바구니 이동 undo 버퍼
+    // 장바구니 이동 취소용
     val pendingCartMove: Wishlist? = null,
     val pendingCartMoveIndex: Int = 0
 )
@@ -29,10 +29,10 @@ sealed interface WishlistIntent {
     // 아이템 액션
     data class RemoveItem(val productId: Int) : WishlistIntent
     data class MoveToCart(val productId: Int) : WishlistIntent
-    // 네비게이션
+    // 내비게이션
     data object NavigateBack : WishlistIntent
     data class NavigateToProductDetail(val productId: Int) : WishlistIntent
-    // Snackbar
+    // 스낵바
     data object SnackbarActionClicked : WishlistIntent
     data object SnackbarSecondaryActionClicked : WishlistIntent
     data object SnackbarDismissed : WishlistIntent

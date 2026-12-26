@@ -18,7 +18,6 @@ class ChatListViewModel @Inject constructor(
     private val chatRepository: ChatRepository
 ) : ViewModel(), OrbitContainerHost<ChatListState, ChatListState, ChatListSideEffect> {
 
-    // init에서 즉시 로드하므로 초기 상태를 로딩으로 둠
     override val container: OrbitContainer<ChatListState, ChatListState, ChatListSideEffect> =
         orbitContainer(ChatListState(isLoading = true))
 
@@ -34,7 +33,7 @@ class ChatListViewModel @Inject constructor(
                     reduce {
                         state.copy(
                             chatRooms = rooms,
-                            // 빈 캐시 첫 방출엔 동기화 끝까지 로딩 유지
+                            // 캐시가 비어 있으면 동기화가 끝날 때까지 로딩 유지
                             isLoading = rooms.isEmpty() && state.isLoading,
                             error = null
                         )
@@ -47,7 +46,7 @@ class ChatListViewModel @Inject constructor(
     private fun syncOnStartup() = intent {
         reduce { state.copy(isLoading = state.chatRooms.isEmpty()) }
         chatRepository.syncChatRooms()
-            .onSuccess { reduce { state.copy(isLoading = false) } }  // 방이 하나도 없으면 방출이 없음
+            .onSuccess { reduce { state.copy(isLoading = false) } }  // 채팅방이 없으면 목록이 오지 않아 직접 로딩 종료
             .onFailure { error ->
                 reduce {
                     state.copy(
@@ -56,7 +55,7 @@ class ChatListViewModel @Inject constructor(
                             error.message ?: "채팅 목록을 불러올 수 없습니다"
                         } else null,
                         snackbarState = if (state.chatRooms.isNotEmpty()) {
-                            SnackbarState(error.message ?: "새로고침 실패")
+                            SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)
                         } else null
                     )
                 }
@@ -73,7 +72,6 @@ class ChatListViewModel @Inject constructor(
             is ChatListIntent.SelectChatForArchive -> selectChatForArchive(intent.chat)
             is ChatListIntent.DismissArchiveSheet -> dismissArchiveSheet()
             is ChatListIntent.ArchiveSelectedChat -> archiveSelectedChat()
-            is ChatListIntent.DismissArchiveToast -> dismissArchiveToast()
             is ChatListIntent.OpenDeleteDialog -> openDeleteDialog()
             is ChatListIntent.DismissDeleteDialog -> dismissDeleteDialog()
             is ChatListIntent.DeleteSelectedChat -> deleteSelectedChat()
@@ -84,7 +82,6 @@ class ChatListViewModel @Inject constructor(
         reduce { state.copy(snackbarState = null) }
     }
 
-    // 명시적 sync
     private fun loadChatRooms() = intent {
         chatRepository.syncChatRooms()
             .onFailure { error ->
@@ -93,7 +90,7 @@ class ChatListViewModel @Inject constructor(
                         error = if (state.chatRooms.isEmpty()) {
                             error.message ?: "채팅 목록을 불러올 수 없습니다"
                         } else null,
-                        snackbarState = SnackbarState(error.message ?: "새로고침 실패")
+                        snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)
                     )
                 }
             }
@@ -109,7 +106,7 @@ class ChatListViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         isRefreshing = false,
-                        snackbarState = SnackbarState(error.message ?: "새로고침 실패")
+                        snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)
                     )
                 }
             }
@@ -139,8 +136,7 @@ class ChatListViewModel @Inject constructor(
             .onSuccess {
                 reduce {
                     state.copy(
-                        showArchiveToast = true,
-                        archiveToastMessage = "${chat.otherUser.displayName ?: chat.otherUser.username}님과의 대화를 보관했습니다"
+                        snackbarState = SnackbarState("${chat.otherUser.name}님과의 대화를 보관했습니다")
                     )
                 }
             }
@@ -151,10 +147,6 @@ class ChatListViewModel @Inject constructor(
                     )
                 }
             }
-    }
-
-    private fun dismissArchiveToast() = intent {
-        reduce { state.copy(showArchiveToast = false) }
     }
 
     private fun openDeleteDialog() = intent {

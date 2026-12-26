@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SheetState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -15,7 +13,6 @@ import com.ninezero.halo.core.deeplink.copyLinkToClipboard
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloPreview
 
-/** 포스트 옵션 시트 */
 @Composable
 fun PostOptionBottomSheet(
     isOwnPost: Boolean,
@@ -32,15 +29,13 @@ fun PostOptionBottomSheet(
     isPinned: Boolean = false,
     canCreatorDelete: Boolean = false,
     copyLink: String? = null,
-    onPin: () -> Unit = {},
-    sheetState: SheetState = rememberModalBottomSheetState()
+    onPin: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val errorColor = MaterialTheme.colorScheme.error
 
     FloatingBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
         modifier = modifier
     ) {
         Column {
@@ -62,7 +57,6 @@ fun PostOptionBottomSheet(
                     onDismiss()
                 }
             )
-            // 내 글은 고정 단독, 남의 글은 저장과 한 칸
             if (canPin && isOwnPost) {
                 BottomSheetMenuItem(
                     text = pinItem.text,

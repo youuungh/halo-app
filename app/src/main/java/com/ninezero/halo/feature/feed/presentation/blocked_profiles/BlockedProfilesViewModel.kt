@@ -23,7 +23,6 @@ class BlockedProfilesViewModel @Inject constructor(
     private val blockEventBus: BlockEventBus
 ) : ViewModel(), OrbitContainerHost<BlockedProfilesState, BlockedProfilesState, BlockedProfilesSideEffect> {
 
-    // init에서 즉시 로드하므로 초기 상태를 로딩으로 둠
     override val container: OrbitContainer<BlockedProfilesState, BlockedProfilesState, BlockedProfilesSideEffect> =
         orbitContainer(BlockedProfilesState(isLoading = true))
 
@@ -80,11 +79,11 @@ class BlockedProfilesViewModel @Inject constructor(
                     )
                 }
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(
                         isLoading = false,
-                        error = e.message ?: "차단 목록을 불러올 수 없습니다"
+                        error = error.message ?: "차단 목록을 불러올 수 없습니다"
                     )
                 }
             }
@@ -105,17 +104,17 @@ class BlockedProfilesViewModel @Inject constructor(
                     )
                 }
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(
                         isRefreshing = false,
-                        snackbarState = SnackbarState(message = e.message ?: "새로고침 실패")
+                        snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)
                     )
                 }
             }
     }
 
-    private fun loadMoreBlockedUsers(): Job = intent {  // 자기를 다시 불러 타입 명시
+    private fun loadMoreBlockedUsers(): Job = intent {
         if (state.isLoading || state.isRefreshing || !state.hasMore) return@intent
 
         reduce { state.copy(isLoading = true) }
@@ -125,7 +124,7 @@ class BlockedProfilesViewModel @Inject constructor(
             .onSuccess { result ->
                 if (listGeneration.current() != generation) {
                     reduce { state.copy(isLoading = false) }
-                    // 목록 수가 그대로면 트리거가 안 걸려 다시 요청
+                    // 목록 수가 같으면 자동으로 더 불러오지 않아 직접 요청
                     if (state.hasMore) loadMoreBlockedUsers()
                     return@intent
                 }
@@ -138,11 +137,11 @@ class BlockedProfilesViewModel @Inject constructor(
                     )
                 }
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(
                         isLoading = false,
-                        snackbarState = SnackbarState(message = e.message ?: "더 불러오기 실패")
+                        snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")
                     )
                 }
             }
@@ -163,16 +162,16 @@ class BlockedProfilesViewModel @Inject constructor(
                         state.copy(
                             blockedUsers = state.blockedUsers.filter { it.id != user.id },
                             selectedUser = null,
-                            snackbarState = SnackbarState(message = "차단이 해제되었습니다")
+                            snackbarState = SnackbarState("차단이 해제되었습니다")
                         )
                     }
                 }
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(
                         selectedUser = null,
-                        snackbarState = SnackbarState(message = e.message ?: "차단 해제 실패")
+                        snackbarState = SnackbarState(error.message ?: "차단 해제에 실패했습니다")
                     )
                 }
             }

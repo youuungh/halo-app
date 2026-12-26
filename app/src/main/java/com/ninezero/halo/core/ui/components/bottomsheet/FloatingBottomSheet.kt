@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,7 +16,6 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -36,6 +34,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ninezero.halo.core.ui.components.modifiers.floatAboveNavigationBar
 import kotlinx.coroutines.launch
 
 private val SheetCornerRadius = 34.dp
@@ -44,23 +43,22 @@ private val DismissDistance = 120.dp
 private const val DISMISS_VELOCITY = 1800f
 private val ReturnSpec = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
 
-/** 플로팅 시트 */
 @Composable
 fun FloatingBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState(),
+    sheetState: SheetState = rememberHaloSheetState(),
     showDragHandle: Boolean = true,
-    dismissEnabled: Boolean = true,  // 전송·결제 중엔 끌어도 닫히지 않음
-    fullHeight: Boolean = false,  // 상태바 바로 아래까지 채우는 시트
+    dismissEnabled: Boolean = true,
+    fullHeight: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    // 카드 위끝을 상태바 아래 8에 맞춤
+    // 상태바 아래로 8dp 띄움
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val topGap = if (fullHeight) (statusBarTop + 8.dp - StretchUpLimit).coerceAtLeast(0.dp) else 0.dp
 
-    // 떠 있는 카드는 안쪽에서 그려서 시트 자체는 투명
+    // 배경은 안쪽 카드가 그려서 시트는 투명
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
@@ -68,16 +66,15 @@ fun FloatingBottomSheet(
         containerColor = Color.Transparent,
         tonalElevation = 0.dp,
         dragHandle = null,
-        sheetGesturesEnabled = false,  // 드래그는 카드가 직접 처리
-        // 꽉 찬 시트는 상태바 여백을 topGap으로 직접 줌
-        contentWindowInsets = { if (fullHeight) WindowInsets(0) else BottomSheetDefaults.windowInsets },
+        sheetGesturesEnabled = false,  // 카드에서 직접 처리
+        contentWindowInsets = { if (fullHeight) WindowInsets(0) else BottomSheetDefaults.modalWindowInsets },
         modifier = modifier.padding(top = topGap)
     ) {
         Column(
             modifier = Modifier
-                .navigationBarsPadding()
+                .floatAboveNavigationBar()
                 .padding(horizontal = 8.dp)
-                .padding(top = StretchUpLimit, bottom = 8.dp)  // 위로 늘어날 자리, 없으면 시트 경계에서 잘림
+                .padding(top = StretchUpLimit)  // 위로 당길 때 늘어나는 공간
                 .sheetDrag(
                     color = MaterialTheme.colorScheme.surface,
                     cornerRadius = SheetCornerRadius,
@@ -95,11 +92,11 @@ fun FloatingBottomSheet(
     }
 }
 
-/** 당길수록 덜 늘어나는 고무줄 거리 */
+/** 당길수록 저항이 커지는 거리 */
 private fun resistPull(distance: Float, limit: Float): Float =
     (1f - 1f / (distance * 0.55f / limit + 1f)) * limit
 
-/** 세로로만 따라옴, 아래로 충분히 당기면 닫힘 */
+/** 아래로 당기면 닫히는 세로 드래그 */
 @Composable
 private fun Modifier.sheetDrag(
     color: Color,
@@ -116,7 +113,7 @@ private fun Modifier.sheetDrag(
     val radius = with(density) { cornerRadius.toPx() }
 
     return this
-        // 움직이기 전 좌표로 재야 손가락을 1:1로 따라옴
+        // graphicsLayer보다 먼저 둬야 손가락을 그대로 따라감
         .pointerInput(Unit) {
             val tracker = VelocityTracker()
             var raw = 0f
@@ -146,7 +143,7 @@ private fun Modifier.sheetDrag(
             }
         }
         .graphicsLayer { translationY = offsetY.value }
-        // 위로 늘어날 때 아래 틈을 같은 색으로 채움
+        // 위로 당길 때 아래 빈틈 채우기
         .drawBehind {
             val stretch = -offsetY.value
             if (stretch > 0f) {

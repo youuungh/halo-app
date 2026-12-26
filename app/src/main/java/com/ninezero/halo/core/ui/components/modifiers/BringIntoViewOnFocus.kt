@@ -20,10 +20,10 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
 
-/** 키보드·하단 바 위로 띄우는 여유 */
+/** 키보드·하단 바와의 간격 */
 val BringIntoViewGap = 12.dp
 
-/** 포커스된 칸 전체를 키보드 위로, 화면이 줄면 다시 맞춤 */
+/** 포커스된 입력칸을 키보드 위로 스크롤 */
 @Composable
 fun Modifier.bringIntoViewOnFocus(isFocused: Boolean, bottomReserve: Dp = 0.dp): Modifier {
     val density = LocalDensity.current

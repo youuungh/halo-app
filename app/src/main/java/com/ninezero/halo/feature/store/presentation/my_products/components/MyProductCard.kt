@@ -2,7 +2,6 @@ package com.ninezero.halo.feature.store.presentation.my_products.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,15 +40,14 @@ import coil3.compose.AsyncImage
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.badge.MembershipBadge
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.previewUserSummary
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.core.ui.theme.LocalIsDarkTheme
+import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.store.domain.model.Product
 import com.ninezero.halo.feature.store.domain.model.ProductStatus
 import com.ninezero.halo.feature.subscription.domain.model.SubscriptionPlanTier
-import java.text.NumberFormat
 
 private const val LOW_STOCK_THRESHOLD = 5
 
@@ -60,7 +57,6 @@ fun MyProductCard(
     onClick: () -> Unit,
     onMoreOptions: () -> Unit,
     modifier: Modifier = Modifier,
-    numberFormat: NumberFormat = rememberKoreanNumberFormat(),
     groupColor: Color? = null
 ) {
     val isActive = product.status != ProductStatus.DISCONTINUED
@@ -76,7 +72,7 @@ fun MyProductCard(
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = null,
                 indication = null
             ) { onClick() }
     ) {
@@ -164,14 +160,14 @@ fun MyProductCard(
                                 modifier = Modifier.alignByBaseline()
                             )
                             Text(
-                                text = "${numberFormat.format(price)}원",
+                                text = price.toFormattedPrice(),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = priceColor,
                                 modifier = Modifier.alignByBaseline()
                             )
                             Text(
-                                text = "${numberFormat.format(product.originalPrice)}원",
+                                text = product.originalPrice.toFormattedPrice(),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textDecoration = TextDecoration.LineThrough,
@@ -180,14 +176,14 @@ fun MyProductCard(
                         }
                     } else {
                         Text(
-                            text = "${numberFormat.format(price)}원",
+                            text = price.toFormattedPrice(),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                             color = priceColor
                         )
                     }
 
-                    // 상품 상태는 가격 아래, 분류 태그는 아래 줄
+                    // 상태 뱃지는 가격 아래, 태그는 그 아래
                     val isMembershipOnly = product.requiredTier != SubscriptionPlanTier.FREE
                     if (product.isDealActive || isMembershipOnly) {
                         Spacer(modifier = Modifier.height(6.dp))
@@ -207,7 +203,7 @@ fun MyProductCard(
                         .size(32.dp)
                         .clip(CircleShape)
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = null,
                             indication = null
                         ) { onMoreOptions() }
                         .bounceClick(),
@@ -230,7 +226,6 @@ fun MyProductCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    // sectionTag 항상 먼저
                     product.sectionTag?.let { tag ->
                         TagBadge(
                             text = tag.name,
@@ -238,7 +233,6 @@ fun MyProductCard(
                             isSection = true
                         )
                     }
-                    // 일반 tags
                     product.tags.forEach { tag ->
                         TagBadge(
                             text = tag,
@@ -251,7 +245,7 @@ fun MyProductCard(
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
-            // 재고·판매·조회 한 줄
+            // 재고·판매·조회 수
             Text(
                 text = buildStatsLine(product),
                 style = MaterialTheme.typography.bodySmall,
@@ -261,7 +255,7 @@ fun MyProductCard(
     }
 }
 
-/** 재고 5개 이하·품절은 빨강으로 강조 */
+/** 재고가 5개 이하면 빨간색으로 표시 */
 @Composable
 private fun buildStatsLine(product: Product): AnnotatedString {
     val isSoldOut = product.stock <= 0 || product.status == ProductStatus.SOLD_OUT
@@ -278,10 +272,9 @@ private fun buildStatsLine(product: Product): AnnotatedString {
     }
 }
 
-/** 상품 상태 태그, 분류 태그와 같은 옅은 바탕 모양 */
+/** 상품 상태 뱃지 */
 @Composable
 private fun StatusTagBadge(text: String, color: Color) {
-    // 다크에선 바탕을 조금 진하게, 멤버십 뱃지와 같음
     val isDark = LocalIsDarkTheme.current
     Text(
         text = text,

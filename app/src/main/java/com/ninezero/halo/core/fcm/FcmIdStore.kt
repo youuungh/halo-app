@@ -26,9 +26,14 @@ private val Context.fcmDataStore: DataStore<Preferences> by preferencesDataStore
 
 /** FCM 식별자 캐시 */
 @Singleton
-class FcmIdStore @Inject constructor(  // FID는 onRegistered로만 도착
+class FcmIdStore @Inject constructor(
     @param:ApplicationContext private val context: Context
 ) {
+    companion object {
+        private val FID_KEY = stringPreferencesKey("fid")
+        private const val REGISTER_TIMEOUT_MS = 5_000L
+    }
+
     private val dataStore = context.fcmDataStore
     private val fid = MutableStateFlow<String?>(null)
 
@@ -64,10 +69,5 @@ class FcmIdStore @Inject constructor(  // FID는 onRegistered로만 도착
             Timber.e(e, "FCM 등록 실패")
             null
         }
-    }
-
-    companion object {
-        private val FID_KEY = stringPreferencesKey("fid")
-        private const val REGISTER_TIMEOUT_MS = 5_000L
     }
 }

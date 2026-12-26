@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun ExploreContainer(
-    isVisible: Boolean,  // 숨은 탭도 살아 있어 뒤로가기 가로채기 판단용
+    isVisible: Boolean,  // 숨은 탭이 뒤로가기를 가로채지 않게
     onNavigateToPostDetail: (Int) -> Unit,
     onNavigateToProfile: (Int) -> Unit,
     onNavigateToEditPost: (Int) -> Unit,
@@ -27,7 +27,7 @@ fun ExploreContainer(
     val scope = rememberCoroutineScope()
     var isSearchFocused by remember { mutableStateOf(false) }
 
-    // 검색모드 아닐 때만 ExploreScreen으로 릴레이
+    // 탐색 화면이 보일 때만 전달
     val exploreReselectFlow = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     LaunchedEffect(tabReselectFlow) {
         tabReselectFlow?.collect {

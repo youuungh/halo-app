@@ -38,14 +38,22 @@ fun SettingsMenuItem(
     title: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    trailingText: String? = null
+    trailingText: String? = null,
+    inGroup: Boolean = false  // 카드 안에 있는 줄
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-            .bounceClick()
-            .clip(MaterialTheme.shapes.large)
+            .then(
+                if (inGroup) {
+                    Modifier
+                } else {
+                    Modifier
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .bounceClick()
+                        .clip(MaterialTheme.shapes.large)
+                }
+            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = ripple(
@@ -53,7 +61,7 @@ fun SettingsMenuItem(
                     color = MaterialTheme.colorScheme.onSurface
                 )
             ) { onClick() }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = if (inGroup) 14.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (iconRes != null) {

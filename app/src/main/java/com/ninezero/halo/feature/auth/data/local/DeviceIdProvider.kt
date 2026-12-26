@@ -23,6 +23,10 @@ private val Context.deviceDataStore: DataStore<Preferences> by preferencesDataSt
 class DeviceIdProvider @Inject constructor(
     @param:ApplicationContext private val context: Context
 ) {
+    companion object {
+        private val DEVICE_ID_KEY = stringPreferencesKey("device_id")
+    }
+
     private val dataStore = context.deviceDataStore
     private val mutex = Mutex()
 
@@ -39,9 +43,5 @@ class DeviceIdProvider @Inject constructor(
             cached = id
             id
         }
-    }
-
-    companion object {
-        private val DEVICE_ID_KEY = stringPreferencesKey("device_id")
     }
 }

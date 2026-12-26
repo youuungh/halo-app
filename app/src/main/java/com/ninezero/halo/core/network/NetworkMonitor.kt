@@ -12,9 +12,9 @@ import javax.inject.Singleton
 
 @Singleton
 class NetworkMonitor @Inject constructor(
-    @ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context
 ) {
-    // 등록 때 오는 현재 연결은 거름, 재조회 무한 반복 방지
+    // 등록할 때 오는 현재 연결은 제외, 무한 재조회 방지
     val restored: Flow<Unit> = callbackFlow {
         val connectivityManager = context.getSystemService(ConnectivityManager::class.java)
         var sawLoss = connectivityManager.activeNetwork == null

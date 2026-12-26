@@ -7,8 +7,16 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,22 +43,27 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.button.GlassActionButton
 import com.ninezero.halo.core.ui.components.button.GlassIconButton
+import com.ninezero.halo.core.ui.components.button.PillButtonTone
 import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationPadding
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
 import com.ninezero.halo.core.ui.components.modifiers.statusBarsPaddingIgnoringVisibility
 import com.ninezero.halo.core.ui.components.popup.ProfilePopupData
@@ -58,13 +71,27 @@ import com.ninezero.halo.core.ui.components.popup.ProfilePopupHost
 import com.ninezero.halo.core.ui.components.popup.rememberProfilePopupHostState
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
+import com.ninezero.halo.core.ui.components.text.completeMention
+import com.ninezero.halo.core.ui.components.text.typingMention
 import com.ninezero.halo.core.util.createCameraImageUri
+import com.ninezero.halo.feature.feed.presentation.reply.components.MENTION_HEIGHT_MILLIS
+import com.ninezero.halo.feature.feed.presentation.reply.components.MentionHeightEasing
+import com.ninezero.halo.feature.feed.presentation.reply.components.MentionSuggestions
 import com.ninezero.halo.feature.feed.presentation.reply.components.ReplyThreadSection
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.flow.collectLatest
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
+
+private val MentionCardGap = 8.dp
+private val MentionCardOrigin = TransformOrigin(0.5f, 1f)
+private val MentionCardEnter =
+    scaleIn(spring(dampingRatio = 0.9f, stiffness = 480f), initialScale = 0.94f, transformOrigin = MentionCardOrigin) +
+            fadeIn(tween(180))
+private val MentionCardExit =
+    scaleOut(tween(150, easing = FastOutLinearInEasing), targetScale = 0.96f, transformOrigin = MentionCardOrigin) +
+            fadeOut(tween(150))
 
 @Composable
 fun ReplyScreen(
@@ -115,7 +142,7 @@ fun ReplyScreen(
 internal fun ReplyScreenContent(
     state: ReplyState,
     onIntent: (ReplyIntent) -> Unit,
-    onNavigateToProfile: (Int) -> Unit = {},
+    onNavigateToProfile: (Int) -> Unit,
     isCameraPermissionGranted: Boolean = true,
     onRequestCameraPermission: () -> Unit = {}
 ) {
@@ -128,16 +155,32 @@ internal fun ReplyScreenContent(
     var headerHeight by rememberSaveableDp()
     var showClearDialog by remember { mutableStateOf(false) }
     val hasContent = state.replyContent.isNotBlank()
-    val hasAnyContent = state.replyContent.isNotBlank() || state.selectedMediaUris.isNotEmpty()
+    val hasAnyContent = hasContent || state.selectedMediaUris.isNotEmpty()
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val profilePopupState = rememberProfilePopupHostState()
+    var replyInput by remember {
+        mutableStateOf(TextFieldValue(state.replyContent, TextRange(state.replyContent.length)))
+    }
+    val typingMention = replyInput.typingMention()
+    val showMentions = typingMention != null && state.mentionUsers.isNotEmpty()
+    var mentionCardHeight by remember { mutableStateOf(0.dp) }
+    var shownMentionUsers by remember { mutableStateOf(state.mentionUsers) }  // 사라지는 동안 보여 줄 마지막 목록
+    if (showMentions) shownMentionUsers = state.mentionUsers
+
+    val updateReplyInput: (TextFieldValue) -> Unit = {
+        replyInput = it
+        onIntent(ReplyIntent.UpdateReplyContent(it.text))
+    }
+
+    LaunchedEffect(typingMention) {
+        onIntent(ReplyIntent.SearchMention(typingMention))
+    }
 
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
         keyboardController?.show()
-        // 키보드·헤더 측정으로 maxValue가 단계적으로 커짐
-        // maxValue가 바뀔 때마다 바닥으로 재정렬
+        // 키보드가 올라오면 맨 아래로 스크롤
         snapshotFlow { scrollState.maxValue }
             .collectLatest { max ->
                 if (max > 0) scrollState.scrollTo(max)
@@ -147,7 +190,7 @@ internal fun ReplyScreenContent(
     var cameraImageUri by rememberSaveable { mutableStateOf<Uri?>(null) }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetMultipleContents()
+        contract = ActivityResultContracts.PickMultipleVisualMedia()
     ) { uris ->
         if (uris.isNotEmpty()) {
             onIntent(ReplyIntent.AddMedia(uris))
@@ -183,79 +226,38 @@ internal fun ReplyScreenContent(
                 .hazeSource(hazeState)
                 .imePadding()
                 .verticalScroll(scrollState)
+                .buttonNavigationPadding()
         ) {
             Spacer(modifier = Modifier.height(headerHeight + 8.dp))
 
-            // 원본 컨텐츠 + 답글 입력
-            // CommentDetail에서 이동: 부모 댓글 표시
-            // PostDetail에서 이동: 포스트 표시
+            // 댓글에 다는 답글이면 원글 대신 그 댓글 표시
             val parentComment = state.parentComment
             val post = state.post
-
-            if (parentComment != null) {
-                // 부모 댓글에 답글 달기
-                val commentMediaAttachments = parentComment.mediaAttachments
+            val author = parentComment?.author ?: post?.author
+            if (author != null) {
                 ReplyThreadSection(
-                    authorName = parentComment.author.displayName ?: parentComment.author.username,
-                    authorRole = parentComment.author.role,
-                    authorAvatarUrl = parentComment.author.avatarThumbUrl ?: parentComment.author.avatarUrl,
+                    authorName = author.name,
+                    authorRole = author.role,
+                    authorAvatarUrl = author.smallAvatarUrl,
                     onProfileClick = { offset ->
-                        val clickedId = parentComment.author.id
                         when {
-                            parentComment.author.isDeleted -> Unit  // 탈퇴자는 프로필로 이동 안 함
-                            state.myProfile?.userId == clickedId -> onNavigateToProfile(clickedId)
-                            else -> profilePopupState.show(clickedId, offset)
+                            author.isDeleted -> Unit
+                            state.myProfile?.userId == author.id -> onNavigateToProfile(author.id)
+                            else -> profilePopupState.show(author.id, offset)
                         }
                     },
-                    content = parentComment.content,
-                    mediaAttachments = commentMediaAttachments,
-                    replyToName = parentComment.author.displayName ?: parentComment.author.username,
+                    content = (parentComment?.content ?: post?.content).orEmpty(),
+                    mediaAttachments = (parentComment?.mediaAttachments ?: post?.mediaAttachments).orEmpty(),
                     myProfile = state.myProfile,
-                    replyContent = state.replyContent,
+                    isReplyToComment = state.isReplyToComment,
+                    replyContent = replyInput,
                     selectedMediaUris = state.selectedMediaUris,
-                    onContentChange = { onIntent(ReplyIntent.UpdateReplyContent(it)) },
-                    onImageClick = { imagePickerLauncher.launch("image/*") },
-                    onVideoClick = {
-                        videoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                    onContentChange = updateReplyInput,
+                    onImageClick = {
+                        imagePickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
-                    onCameraClick = {
-                        if (isCameraPermissionGranted) {
-                            val uri = context.createCameraImageUri()
-                            cameraImageUri = uri
-                            cameraLauncher.launch(uri)
-                        } else {
-                            onRequestCameraPermission()
-                        }
-                    },
-                    onRemoveMedia = { onIntent(ReplyIntent.RemoveMedia(it)) },
-                    hasContent = hasContent,
-                    onClearClick = { showClearDialog = true },
-                    focusRequester = focusRequester
-                )
-            } else if (post != null) {
-                // 포스트에 댓글 달기
-                ReplyThreadSection(
-                    authorName = post.author.displayName ?: post.author.username,
-                    authorRole = post.author.role,
-                    authorAvatarUrl = post.author.avatarThumbUrl ?: post.author.avatarUrl,
-                    onProfileClick = { offset ->
-                        val clickedId = post.author.id
-                        when {
-                            post.author.isDeleted -> Unit  // 탈퇴자는 프로필로 이동 안 함
-                            state.myProfile?.userId == clickedId -> onNavigateToProfile(clickedId)
-                            else -> profilePopupState.show(clickedId, offset)
-                        }
-                    },
-                    content = post.content,
-                    mediaAttachments = post.mediaAttachments,
-                    replyToName = post.author.displayName ?: post.author.username,
-                    myProfile = state.myProfile,
-                    replyContent = state.replyContent,
-                    selectedMediaUris = state.selectedMediaUris,
-                    onContentChange = { onIntent(ReplyIntent.UpdateReplyContent(it)) },
-                    onImageClick = { imagePickerLauncher.launch("image/*") },
                     onVideoClick = {
                         videoPickerLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
@@ -276,6 +278,27 @@ internal fun ReplyScreenContent(
                     focusRequester = focusRequester
                 )
             }
+
+            // 목록이 뜨면 입력 중인 줄을 그 위로 올림
+            MentionSpace(height = if (showMentions) mentionCardHeight + MentionCardGap else 0.dp)
+        }
+
+        AnimatedVisibility(
+            visible = showMentions,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .imePadding()
+                .buttonNavigationPadding()
+                .padding(start = 12.dp, end = 12.dp, bottom = MentionCardGap),
+            enter = MentionCardEnter,
+            exit = MentionCardExit
+        ) {
+            MentionSuggestions(
+                users = shownMentionUsers,
+                hazeState = hazeState,
+                onUserClick = { updateReplyInput(replyInput.completeMention(it.username)) },
+                onHeightChange = { mentionCardHeight = it }
+            )
         }
 
         // 헤더
@@ -283,9 +306,7 @@ internal fun ReplyScreenContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .haloBlur(hazeState, HaloBlurs.fadeDown(backgroundColor))
-                .pointerInput(Unit) {
-                    detectTapGestures { /* 터치 이벤트 소비 */ }
-                }
+                .blockTouches()
                 .onGloballyPositioned { coordinates ->
                     headerHeight = with(density) { coordinates.size.height.toDp() }
                 }
@@ -299,16 +320,15 @@ internal fun ReplyScreenContent(
             ) {
                 GlassIconButton(
                     onClick = { onIntent(ReplyIntent.NavigateBack) },
-                    icon = painterResource(R.drawable.ic_close),
+                    icon = R.drawable.ic_close,
                     contentDescription = "닫기",
-                    hazeState = hazeState,
-                    backgroundColor = backgroundColor
+                    hazeState = hazeState
                 )
 
                 Spacer(modifier = Modifier.width(12.dp))
 
                 Text(
-                    text = "댓글 달기",
+                    text = if (state.isReplyToComment) "답글 달기" else "댓글 달기",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -334,6 +354,7 @@ internal fun ReplyScreenContent(
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 16.dp)
@@ -341,12 +362,12 @@ internal fun ReplyScreenContent(
 
         if (showClearDialog) {
             ConfirmDialog(
-                title = "포스트를 삭제하시겠어요?",
+                title = "작성한 내용을 삭제하시겠어요?",
                 confirmText = "삭제",
                 dismissText = "취소",
-                confirmColor = MaterialTheme.colorScheme.error,
+                confirmTone = PillButtonTone.Destructive,
                 onConfirm = {
-                    onIntent(ReplyIntent.UpdateReplyContent(""))
+                    updateReplyInput(TextFieldValue())
                     onIntent(ReplyIntent.ClearAllMedia)
                     showClearDialog = false
                 },
@@ -367,4 +388,14 @@ internal fun ReplyScreenContent(
             onUnfollow = { onIntent(ReplyIntent.ToggleAuthorFollow(it, shouldFollow = false)) }
         )
     }
+}
+
+@Composable
+private fun MentionSpace(height: Dp) {
+    val animatedHeight by animateDpAsState(
+        targetValue = height,
+        animationSpec = tween(MENTION_HEIGHT_MILLIS, easing = MentionHeightEasing),
+        label = "mention_space"
+    )
+    Spacer(modifier = Modifier.height(animatedHeight))
 }

@@ -50,6 +50,8 @@ import com.ninezero.halo.feature.profile.presentation.components.ProfileTab
 import com.ninezero.halo.feature.profile.presentation.components.UserPostSortType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import org.orbitmvi.orbit.OrbitContainer
@@ -87,18 +89,19 @@ class UserProfileViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle
 ) : ViewModel(), OrbitContainerHost<UserProfileState, UserProfileState, UserProfileSideEffect> {
 
-    // 중복 요청 방지 플래그
+    // 중복 요청 방지
     private var isFollowInProgress = false
+    private var isNotifyToggleInProgress = false
     private val cachedPostsTracker = CachedPostsTracker()
-    private var isBlockingFromHere = false  // 곧 나갈 화면이라 차단 이벤트로 다시 부르지 않음
+    private var isBlockingFromHere = false  // 이 화면에서 차단한 경우 다시 받지 않게
     private val cachedCommentsTracker = CachedCommentsTracker()
 
-    // 목록을 갈아끼울 때마다 올려 늦은 더보기를 버림
+    // 새로고침 전에 보낸 더보기 응답 무시용
     private val postsGeneration = ListGeneration()
     private val repliesGeneration = ListGeneration()
     private val communityGeneration = ListGeneration()
     private val storeGeneration = ListGeneration()
-    private val homeGeneration = ListGeneration()  // 홈 섹션은 받을 때마다 올림, 늦게 온 옛 응답은 버림
+    private val homeGeneration = ListGeneration()
 
     private val userId: Int? = savedStateHandle.get<Int>("userId")
 
@@ -141,14 +144,14 @@ class UserProfileViewModel @Inject constructor(
                     }
 
                     is PostUploadEvent.Failure -> if (event.creatorId == userId) {
-                        intent { reduce { state.copy(snackbarState = SnackbarState("게시 실패")) } }
+                        intent { reduce { state.copy(snackbarState = SnackbarState("게시에 실패했습니다")) } }
                     }
                 }
             }
             .launchIn(viewModelScope)
     }
 
-    private fun observeSubscriptionEvents() {  // 구독 시 잠금 글 언락 위해 재조회
+    private fun observeSubscriptionEvents() {  // 구독하면 잠금 글이 풀리도록 다시 받음
         subscriptionEventBus.events
             .onEach { event ->
                 val targetId = userId ?: return@onEach
@@ -210,8 +213,6 @@ class UserProfileViewModel @Inject constructor(
                         state.userCommentThreads.map { it.applyFollow(authorId, newIsFollowing) }
                     val updatedSelectedComment =
                         state.selectedComment?.applyFollow(authorId, newIsFollowing)
-                    val updatedSelectedCommentThread =
-                        state.selectedCommentThread?.applyFollow(authorId, newIsFollowing)
                     val updatedSelectedThreadPost =
                         state.selectedThreadPost?.applyFollow(authorId, newIsFollowing)
                     val updatedCommunityPosts =
@@ -223,7 +224,6 @@ class UserProfileViewModel @Inject constructor(
                         updatedProfile != state.profile ||
                         updatedThreads != state.userCommentThreads ||
                         updatedSelectedComment != state.selectedComment ||
-                        updatedSelectedCommentThread != state.selectedCommentThread ||
                         updatedSelectedThreadPost != state.selectedThreadPost ||
                         updatedCommunityPosts != state.communityPosts ||
                         updatedCommunityPinnedPosts != state.communityPinnedPosts
@@ -233,7 +233,6 @@ class UserProfileViewModel @Inject constructor(
                                 profile = updatedProfile,
                                 userCommentThreads = updatedThreads,
                                 selectedComment = updatedSelectedComment,
-                                selectedCommentThread = updatedSelectedCommentThread,
                                 selectedThreadPost = updatedSelectedThreadPost,
                                 communityPosts = updatedCommunityPosts,
                                 communityPinnedPosts = updatedCommunityPinnedPosts
@@ -259,8 +258,8 @@ class UserProfileViewModel @Inject constructor(
     private fun observeCachedPosts() {
         observeCachedPostsUseCase()
             .onEach { cachedPosts ->
-                // 반영은 reduce 안에서, 동시 갱신 유실 방지
-                val (cachedPostsMap, previousCachedIds) = cachedPostsTracker.track(cachedPosts)
+                // 동시에 바뀌어도 빠지지 않게 reduce 안에서 반영
+                val [cachedPostsMap, previousCachedIds] = cachedPostsTracker.track(cachedPosts)
                 intent {
                     reduce {
                         state.copy(
@@ -280,14 +279,13 @@ class UserProfileViewModel @Inject constructor(
     private fun observeCachedComments() {
         observeCachedCommentsUseCase()
             .onEach { cachedComments ->
-                // 반영은 reduce 안에서, 동시 갱신 유실 방지
+                // 동시에 바뀌어도 빠지지 않게 reduce 안에서 반영
                 val previousCachedCommentIds = cachedCommentsTracker.track(cachedComments.keys)
                 intent {
                     reduce {
                         if (
                             state.userCommentThreads.isEmpty() &&
-                            state.selectedComment == null &&
-                            state.selectedCommentThread == null
+                            state.selectedComment == null
                         ) {
                             return@reduce state
                         }
@@ -303,7 +301,7 @@ class UserProfileViewModel @Inject constructor(
                                     else -> comment
                                 }
                             }
-                            if (updatedComments.none { it.isProfileUser }) {  // 프로필 주인 댓글이 안 남음
+                            if (updatedComments.none { it.isProfileUser }) {  // 프로필 주인의 댓글이 없는 스레드는 제거
                                 null
                             } else {
                                 thread.copy(
@@ -325,29 +323,6 @@ class UserProfileViewModel @Inject constructor(
                                 else -> selected
                             }
                         }
-                        val updatedSelectedCommentThread = state.selectedCommentThread?.let { thread ->
-                            val updatedComments = thread.comments.mapNotNull { comment ->
-                                val cached = cachedComments[comment.id]
-                                when {
-                                    cached != null -> comment.mergeCached(cached)
-                                    comment.id in previousCachedCommentIds -> null
-                                    else -> comment
-                                }
-                            }
-                            if (updatedComments.none { it.isProfileUser }) {  // 프로필 주인 댓글이 안 남음
-                                null
-                            } else {
-                                thread.copy(
-                                    post = thread.post.copy(
-                                        author = thread.post.author.copy(
-                                            isFollowing = authorFollowMap[thread.post.author.id]
-                                                ?: thread.post.author.isFollowing
-                                        )
-                                    ),
-                                    comments = updatedComments
-                                )
-                            }
-                        }
                         val updatedSelectedThreadPost = state.selectedThreadPost?.let { post ->
                             post.copy(
                                 author = post.author.copy(
@@ -359,7 +334,6 @@ class UserProfileViewModel @Inject constructor(
                         state.copy(
                             userCommentThreads = updatedThreads,
                             selectedComment = updatedSelectedComment,
-                            selectedCommentThread = updatedSelectedCommentThread,
                             selectedThreadPost = updatedSelectedThreadPost
                         )
                     }
@@ -394,17 +368,17 @@ class UserProfileViewModel @Inject constructor(
             // 더보기 메뉴
             is UserProfileIntent.ShowMoreOptions -> showProfileOptions()
             is UserProfileIntent.DismissProfileOptions -> dismissProfileOptions()
-            // 차단 관련
+            // 차단
             is UserProfileIntent.ShowBlockConfirmDialog -> showBlockConfirmDialog()
             is UserProfileIntent.DismissBlockConfirmDialog -> dismissBlockConfirmDialog()
             is UserProfileIntent.ConfirmBlockUser -> confirmBlockUser()
             is UserProfileIntent.DismissBlockCompletedDialog -> dismissBlockCompletedDialog()
-            // 차단 해제 관련
+            // 차단 해제
             is UserProfileIntent.ShowUnblockConfirmDialog -> showUnblockConfirmDialog()
             is UserProfileIntent.DismissUnblockConfirmDialog -> dismissUnblockConfirmDialog()
             is UserProfileIntent.ConfirmUnblockUser -> confirmUnblockUser()
             is UserProfileIntent.DismissUnblockCompletedDialog -> dismissUnblockCompletedDialog()
-            // 탭 관련
+            // 탭
             is UserProfileIntent.SelectTab -> selectTab(intent.tab)
             // 포스트 탭
             is UserProfileIntent.LoadMorePosts -> loadMorePosts()
@@ -434,11 +408,7 @@ class UserProfileViewModel @Inject constructor(
             is UserProfileIntent.FollowOtherUser -> followOtherUser(intent.userId)
             is UserProfileIntent.UnfollowOtherUser -> unfollowOtherUser(intent.userId)
             // 댓글 옵션 시트
-            is UserProfileIntent.ShowCommentOptions -> showCommentOptions(
-                intent.comment,
-                intent.thread
-            )
-
+            is UserProfileIntent.ShowCommentOptions -> showCommentOptions(intent.comment)
             is UserProfileIntent.DismissCommentOptions -> dismissCommentOptions()
             is UserProfileIntent.BookmarkComment -> bookmarkComment()
             is UserProfileIntent.BlockCommentAuthor -> blockCommentAuthor()
@@ -447,7 +417,7 @@ class UserProfileViewModel @Inject constructor(
             is UserProfileIntent.DismissThreadPostOptions -> dismissThreadPostOptions()
             is UserProfileIntent.BookmarkThreadPost -> bookmarkThreadPost()
             is UserProfileIntent.BlockThreadPostAuthor -> blockThreadPostAuthor()
-            // 홈 탭, Creator 전용
+            // 홈 탭, 크리에이터 전용
             is UserProfileIntent.NavigateToSectionDetail -> navigateToSectionDetail(
                 intent.sectionType,
                 intent.tagId,
@@ -455,7 +425,7 @@ class UserProfileViewModel @Inject constructor(
             )
 
             is UserProfileIntent.NavigateToProductDetail -> navigateToProductDetail(intent.productId)
-            // 커뮤니티 탭, Creator 전용
+            // 커뮤니티 탭, 크리에이터 전용
             is UserProfileIntent.LoadCommunityPosts -> loadCommunityPosts()
             is UserProfileIntent.LoadMoreCommunityPosts -> loadMoreCommunityPosts()
             is UserProfileIntent.LikeCommunityPost -> likeCommunityPost(intent.postId)
@@ -470,7 +440,7 @@ class UserProfileViewModel @Inject constructor(
             )
 
             is UserProfileIntent.NavigateToChatRoom -> navigateToChatRoom(intent.roomId)
-            // 스토어 탭, Creator 전용
+            // 스토어 탭, 크리에이터 전용
             is UserProfileIntent.LoadStoreProducts -> loadStoreProducts()
             is UserProfileIntent.LoadMoreStoreProducts -> loadMoreStoreProducts()
             is UserProfileIntent.ChangeStoreSortType -> changeStoreSortType(intent.sortType)
@@ -490,7 +460,7 @@ class UserProfileViewModel @Inject constructor(
                     isOwnProfile = (userId == null || userId == 0) ||
                             (state.myUserId != null && profile.userId == state.myUserId)
                 )
-                // 첫 탭은 크리에이터 HOME / 일반 POSTS
+                // 크리에이터는 홈 탭, 일반 사용자는 포스트 탭부터
                 val initialTab = if (ownProfile.isCreator) ProfileTab.HOME else ProfileTab.POSTS
                 reduce {
                     state.copy(
@@ -498,8 +468,8 @@ class UserProfileViewModel @Inject constructor(
                         selectedTab = initialTab,
                         isHomeSectionsLoading = initialTab == ProfileTab.HOME,
                         isPostsLoading = initialTab == ProfileTab.POSTS,
-                        // 복귀로 다시 받아 성공하면 첫 실패의 재시도 스낵바 정리
-                        snackbarState = state.snackbarState?.takeUnless { it.actionLabel == "재시도" })
+                        // 첫 로드 실패 안내 제거
+                        snackbarState = state.snackbarState?.takeUnless { it.actionLabel == Constants.SnackbarAction.RETRY })
                 }
                 if (initialTab == ProfileTab.HOME) loadHomeSections() else loadUserPosts()
             }
@@ -507,8 +477,8 @@ class UserProfileViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         snackbarState = SnackbarState(
-                            message = error.message ?: "연결에 실패했습니다",
-                            actionLabel = "재시도",
+                            error.message ?: "연결에 실패했습니다",
+                            actionLabel = Constants.SnackbarAction.RETRY,
                             persistent = true
                         )
                     )
@@ -535,7 +505,7 @@ class UserProfileViewModel @Inject constructor(
                 state.copy(
                     profile = ownProfile,
                     isRefreshing = false,
-                    snackbarState = null  // 첫 로드 실패의 재시도 스낵바 정리
+                    snackbarState = null  // 첫 로드 실패 안내 제거
                 )
             }
 
@@ -546,15 +516,20 @@ class UserProfileViewModel @Inject constructor(
                 ProfileTab.COMMUNITY -> loadCommunityPosts()
                 ProfileTab.STORE -> loadStoreProducts()
             }
-        }.onFailure {
-            reduce { state.copy(isRefreshing = false) }
+        }.onFailure { error ->
+            reduce {
+                state.copy(
+                    isRefreshing = false,
+                    snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)
+                )
+            }
         }
     }
 
-    // 화면 복귀, 표시 없이 현재 탭 갱신
+    // 로딩 표시 없이 현재 탭 새로고침
     private fun refreshOnResume() = intent {
         if (state.isRefreshing) return@intent
-        if (state.profile == null) {  // 첫 로드 실패, 초기 탭부터 다시
+        if (state.profile == null) {  // 첫 로드에 실패했으면 다시 시도
             loadProfile()
             return@intent
         }
@@ -575,7 +550,7 @@ class UserProfileViewModel @Inject constructor(
             when (state.selectedTab) {
                 ProfileTab.POSTS -> refreshPostsSilently()
                 ProfileTab.REPLIES -> refreshCommentThreadsSilently()
-                ProfileTab.HOME -> loadHomeSections(quiet = true)  // 홈 스켈레톤은 비었을 때만
+                ProfileTab.HOME -> if (!state.isHomeSectionsLoading) loadHomeSections(quiet = true)
                 ProfileTab.COMMUNITY -> refreshCommunityPostsSilently()
                 ProfileTab.STORE -> reloadLoadedStoreProducts()
             }
@@ -633,14 +608,8 @@ class UserProfileViewModel @Inject constructor(
                                 isFollowing = prevIsFollowing,
                                 followerCount = prevFollowerCount,
                                 isNotifyEnabled = prevNotifyEnabled
-                            )
-                        )
-                    }
-                    reduce {
-                        state.copy(
-                            snackbarState = SnackbarState(
-                                error.message ?: "팔로우 처리 실패"
-                            )
+                            ),
+                            snackbarState = SnackbarState(error.message ?: "팔로우 처리에 실패했습니다")
                         )
                     }
                 }
@@ -657,7 +626,7 @@ class UserProfileViewModel @Inject constructor(
         if (profile.isFollowing) {
             setNotifyEnabled(!profile.isNotifyEnabled)
         } else {
-            // 미팔로우면 팔로우 유도 다이얼로그
+            // 팔로우하지 않았으면 먼저 팔로우 안내
             reduce { state.copy(showNotifyFollowDialog = true) }
         }
     }
@@ -679,11 +648,14 @@ class UserProfileViewModel @Inject constructor(
                 .onSuccess {
                     reduce {
                         state.copy(
-                            profile = state.profile?.copy(
-                                isFollowing = true,
-                                followerCount = (state.profile?.followerCount ?: 0) + 1,
-                                isNotifyEnabled = true
-                            ),
+                            profile = state.profile?.let {
+                                // 팔로우 이벤트로 이미 바뀌었으면 수는 유지
+                                it.copy(
+                                    isFollowing = true,
+                                    followerCount = if (it.isFollowing) it.followerCount else it.followerCount + 1,
+                                    isNotifyEnabled = true
+                                )
+                            },
                             snackbarState = SnackbarState("알림이 켜졌습니다")
                         )
                     }
@@ -692,7 +664,7 @@ class UserProfileViewModel @Inject constructor(
                     reduce {
                         state.copy(
                             snackbarState = SnackbarState(
-                                error.message ?: "팔로우 처리 실패"
+                                error.message ?: "팔로우 처리에 실패했습니다"
                             )
                         )
                     }
@@ -701,8 +673,6 @@ class UserProfileViewModel @Inject constructor(
             isFollowInProgress = false
         }
     }
-
-    private var isNotifyToggleInProgress = false
 
     private fun setNotifyEnabled(enabled: Boolean) = intent {
         if (isNotifyToggleInProgress) return@intent
@@ -723,7 +693,7 @@ class UserProfileViewModel @Inject constructor(
                     reduce {
                         state.copy(
                             snackbarState = SnackbarState(
-                                error.message ?: "알림 설정 실패"
+                                error.message ?: "알림 설정에 실패했습니다"
                             )
                         )
                     }
@@ -771,13 +741,13 @@ class UserProfileViewModel @Inject constructor(
 
     private fun sendMessage() = intent {
         val profile = state.profile ?: return@intent
-        // 채팅방은 첫 메시지 전송 시점에 생성
+        // 채팅방은 첫 메시지를 보낼 때 생성
         postSideEffect(
             UserProfileSideEffect.NavigateToNewChat(
                 targetUserId = profile.userId,
                 username = profile.username,
                 displayName = profile.displayName,
-                avatarUrl = (profile.avatarThumbUrl ?: profile.avatarUrl) ?: "",
+                avatarUrl = profile.smallAvatarUrl ?: "",
                 role = profile.role,
                 isBlockedByMe = profile.isBlockedByMe,
                 isBlockedByOther = profile.isBlockedByOther
@@ -795,7 +765,7 @@ class UserProfileViewModel @Inject constructor(
         reduce { state.copy(showProfileOptionsSheet = false) }
     }
 
-    // 차단 관련
+    // 차단
 
     private fun showBlockConfirmDialog() = intent {
         reduce {
@@ -820,7 +790,6 @@ class UserProfileViewModel @Inject constructor(
             .onSuccess { isBlocked ->
                 if (isBlocked) {
                     reduce {
-                        // isBlockedByMe true, 양방향도 갱신
                         state.copy(
                             profile = profile.copy(
                                 isBlockedByMe = true,
@@ -834,7 +803,7 @@ class UserProfileViewModel @Inject constructor(
             .onFailure { error ->
                 isBlockingFromHere = false
                 reduce {
-                    state.copy(snackbarState = SnackbarState(error.message ?: "차단 실패"))
+                    state.copy(snackbarState = SnackbarState(error.message ?: "차단에 실패했습니다"))
                 }
             }
     }
@@ -844,7 +813,7 @@ class UserProfileViewModel @Inject constructor(
         postSideEffect(UserProfileSideEffect.NavigateBack)
     }
 
-    // 차단 해제 관련
+    // 차단 해제
 
     private fun showUnblockConfirmDialog() = intent {
         reduce {
@@ -867,7 +836,7 @@ class UserProfileViewModel @Inject constructor(
         postMutationDelegate.blockUser(profile.userId)
             .onSuccess { isBlocked ->
                 if (!isBlocked) {
-                    // 차단 해제, 양방향은 상대 차단 여부
+                    // 상대가 나를 차단했으면 차단 상태 유지
                     reduce {
                         state.copy(
                             profile = profile.copy(
@@ -877,12 +846,12 @@ class UserProfileViewModel @Inject constructor(
                             showUnblockCompletedDialog = true
                         )
                     }
-                    // 프로필·탭 재조회는 차단 해제 이벤트가 한 번 함
+                    // 프로필과 탭은 차단 해제 이벤트에서 다시 받음
                 }
             }
             .onFailure { error ->
                 reduce {
-                    state.copy(snackbarState = SnackbarState(error.message ?: "차단 해제 실패"))
+                    state.copy(snackbarState = SnackbarState(error.message ?: "차단 해제에 실패했습니다"))
                 }
             }
     }
@@ -906,7 +875,7 @@ class UserProfileViewModel @Inject constructor(
             sort = sort,
             contextType = contextType
         )
-            .onSuccess { (posts, nextCursor) ->
+            .onSuccess { [posts, nextCursor] ->
                 if (state.postsSortType.apiValue != sort || state.postsContextType?.apiValue != contextType) return@intent
                 postsGeneration.next()
                 reduce {
@@ -919,16 +888,13 @@ class UserProfileViewModel @Inject constructor(
                 }
             }
             .onFailure { error ->
-                reduce {
-                    state.copy(
-                        isPostsLoading = false,
-                        snackbarState = SnackbarState(error.message ?: "포스트를 불러올 수 없습니다")
-                    )
-                }
+                // 글이 없으면 스켈레톤 유지
+                if (state.userPosts.isNotEmpty()) reduce { state.copy(isPostsLoading = false) }
+                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "포스트를 불러올 수 없습니다", isSystem = true)) }
             }
     }
 
-    private fun loadMorePosts(): Job = intent {  // 자기를 다시 불러 타입 명시
+    private fun loadMorePosts(): Job = intent {
         if (state.isPostsLoading || !state.hasMorePosts) return@intent
 
         val targetUserId = userId ?: state.profile?.userId ?: return@intent
@@ -946,11 +912,12 @@ class UserProfileViewModel @Inject constructor(
             sort = sort,
             contextType = contextType
         )
-            .onSuccess { (posts, nextCursor) ->
+            .onSuccess { [posts, nextCursor] ->
                 if (state.postsSortType.apiValue != sort || state.postsContextType?.apiValue != contextType) return@intent
                 if (postsGeneration.current() != generation) {
-                    // 정렬을 바꿔 비운 목록이면 새 1페이지가 맡음
-                    if (!state.isPostsLoading && state.userPosts.isNotEmpty()) loadMorePosts()  // 목록 수가 그대로면 트리거가 안 걸려 다시 요청
+                    // 정렬을 바꿔 목록을 비웠으면 첫 페이지 로드에서 처리
+                    // 목록 수가 같으면 자동으로 더 불러오지 않아 직접 요청
+                    if (!state.isPostsLoading && state.userPosts.isNotEmpty()) loadMorePosts()
                     return@intent
                 }
                 reduce {
@@ -967,7 +934,7 @@ class UserProfileViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         isPostsLoading = false,
-                        snackbarState = SnackbarState(error.message ?: "더 불러오기 실패")
+                        snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")
                     )
                 }
             }
@@ -984,12 +951,12 @@ class UserProfileViewModel @Inject constructor(
             limit = PAGE_SIZE,
             sort = sort,
             contextType = contextType
-        ).onSuccess { (posts, nextCursor) ->
+        ).onSuccess { [posts, nextCursor] ->
             if (state.postsSortType.apiValue != sort || state.postsContextType?.apiValue != contextType) return@intent
-            if (state.isPostsLoading) return@intent  // 그사이 더보기·새로고침이 시작됨
+            if (state.isPostsLoading) return@intent  // 그사이 다른 로드가 시작됐으면 무시
             reduce {
                 val merged = state.userPosts.mergeFreshHead(posts) { it.id }
-                // 뒷부분을 이어 붙였으면 다음 커서도 그대로
+                // 기존 목록을 이어 붙였으면 커서도 그대로 사용
                 val keepsTail = merged.size > posts.size
                 state.copy(
                     userPosts = merged,
@@ -1002,7 +969,7 @@ class UserProfileViewModel @Inject constructor(
 
     private fun changePostsSortType(sortType: UserPostSortType) = intent {
         if (state.postsSortType == sortType) return@intent
-        postsGeneration.next()  // 옛 정렬로 진행 중이던 더보기 버림
+        postsGeneration.next()  // 이전 정렬의 더보기 응답 무시
         reduce {
             state.copy(
                 postsSortType = sortType,
@@ -1016,7 +983,7 @@ class UserProfileViewModel @Inject constructor(
 
     private fun changePostsContextType(contextType: PostContextType?) = intent {
         if (state.postsContextType == contextType) return@intent
-        postsGeneration.next()  // 옛 범위로 진행 중이던 더보기 버림
+        postsGeneration.next()  // 이전 필터의 더보기 응답 무시
         reduce {
             state.copy(
                 postsContextType = contextType,
@@ -1030,12 +997,12 @@ class UserProfileViewModel @Inject constructor(
 
     private fun likePost(postId: Int) = intent {
         postMutationDelegate.togglePostLike(postId, shouldLike = true)
-            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("좋아요 실패")) } }
+            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("좋아요에 실패했습니다")) } }
     }
 
     private fun unlikePost(postId: Int) = intent {
         postMutationDelegate.togglePostLike(postId, shouldLike = false)
-            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("좋아요 취소 실패")) } }
+            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("좋아요 취소에 실패했습니다")) } }
     }
 
     private fun navigateToPostDetail(postId: Int) = intent {
@@ -1066,7 +1033,6 @@ class UserProfileViewModel @Inject constructor(
         postSideEffect(UserProfileSideEffect.NavigateToEditPost(postId))
     }
 
-    // 커뮤니티 글은 커뮤니티 삭제로
     private fun deletePost() = intent {
         val post = state.selectedPost ?: return@intent
         dismissPostOptions()
@@ -1086,7 +1052,7 @@ class UserProfileViewModel @Inject constructor(
                         snackbarState = SnackbarState("포스트가 삭제되었습니다")
                     )
                 }
-                // 내 프로필로 들어왔으면 포스트 수도 서버 값으로
+                // 내 프로필이면 포스트 수도 다시 받음
                 if (state.profile?.isOwnProfile == true) {
                     getMyProfileUseCase().onSuccess { profile ->
                         reduce { state.copy(profile = state.profile?.copy(postCount = profile.postCount)) }
@@ -1094,7 +1060,7 @@ class UserProfileViewModel @Inject constructor(
                 }
             }
             .onFailure { error ->
-                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "삭제 실패")) }
+                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "삭제에 실패했습니다")) }
             }
     }
 
@@ -1114,12 +1080,12 @@ class UserProfileViewModel @Inject constructor(
             ?.onFailure {
                 reduce {
                     state.updateCommunityPost(post.id) { it.copy(isBookmarked = post.isBookmarked) }
-                        .copy(snackbarState = SnackbarState("저장 실패"))
+                        .copy(snackbarState = SnackbarState("저장에 실패했습니다"))
                 }
             }
     }
 
-    // 캐시 반영을 기다리지 않고 커뮤니티 목록도 바로 갱신
+    // 커뮤니티 목록의 글 변경
     private fun UserProfileState.updateCommunityPost(postId: Int, transform: (Post) -> Post) = copy(
         communityPosts = communityPosts.map { if (it.id == postId) transform(it) else it },
         communityPinnedPosts = communityPinnedPosts.map { if (it.id == postId) transform(it) else it }
@@ -1155,7 +1121,7 @@ class UserProfileViewModel @Inject constructor(
             }
             .onFailure { error ->
                 reduce {
-                    state.copy(snackbarState = SnackbarState(error.message ?: "차단 실패"))
+                    state.copy(snackbarState = SnackbarState(error.message ?: "차단에 실패했습니다"))
                 }
             }
     }
@@ -1175,11 +1141,11 @@ class UserProfileViewModel @Inject constructor(
             sort = sort,
             contextType = contextType
         )
-            .onSuccess { (threads, nextCursor) ->
+            .onSuccess { [threads, nextCursor] ->
                 if (state.repliesSortType.apiValue != sort || state.repliesContextType?.apiValue != contextType) return@intent
                 cacheThreadComments(threads)
                 repliesGeneration.next()
-                // 다 걸러진 페이지면 이어 받는 동안 로딩 표시 유지
+                // 받은 항목이 모두 걸러졌으면 다음 페이지까지 로딩 유지
                 val chain = threads.isEmpty() && nextCursor != null
                 reduce {
                     state.copy(
@@ -1194,18 +1160,14 @@ class UserProfileViewModel @Inject constructor(
                 if (chain) loadMoreCommentThreads(chained = true)
             }
             .onFailure { error ->
-                reduce {
-                    state.copy(
-                        isRepliesLoading = false,
-                        snackbarState = SnackbarState(error.message ?: "답글을 불러올 수 없습니다")
-                    )
-                }
+                // 답글이 없으면 스켈레톤 유지
+                if (state.userCommentThreads.isNotEmpty()) reduce { state.copy(isRepliesLoading = false) }
+                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "답글을 불러올 수 없습니다", isSystem = true)) }
             }
     }
 
-    // 다 걸러진 페이지 이어 받기면 로딩 가드 건너뜀
-
-    private fun loadMoreCommentThreads(chained: Boolean = false): Job = intent {  // 자기를 다시 불러 타입 명시
+    // chained = 모두 걸러진 페이지에 이어서 받는 요청, 로딩 중에도 진행
+    private fun loadMoreCommentThreads(chained: Boolean = false): Job = intent {
         if ((state.isRepliesLoading && !chained) || !state.hasMoreReplies) return@intent
 
         val targetUserId = userId ?: state.profile?.userId ?: return@intent
@@ -1223,11 +1185,11 @@ class UserProfileViewModel @Inject constructor(
             sort = sort,
             contextType = contextType
         )
-            .onSuccess { (threads, nextCursor) ->
+            .onSuccess { [threads, nextCursor] ->
                 if (state.repliesSortType.apiValue != sort || state.repliesContextType?.apiValue != contextType) return@intent
                 if (repliesGeneration.current() != generation) {
-                    // 정렬을 바꿔 비운 목록이면 새 1페이지가 맡음
-                    if (!state.isRepliesLoading && state.userCommentThreads.isNotEmpty()) loadMoreCommentThreads()  // 목록 수가 그대로면 트리거가 안 걸려 다시 요청
+                    // 목록 수가 같으면 자동으로 더 불러오지 않아 직접 요청
+                    if (!state.isRepliesLoading && state.userCommentThreads.isNotEmpty()) loadMoreCommentThreads()
                     return@intent
                 }
                 cacheThreadComments(threads)
@@ -1249,7 +1211,7 @@ class UserProfileViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         isRepliesLoading = false,
-                        snackbarState = SnackbarState(error.message ?: "더 불러오기 실패")
+                        snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")
                     )
                 }
             }
@@ -1266,16 +1228,16 @@ class UserProfileViewModel @Inject constructor(
             limit = REPLIES_PAGE_SIZE,
             sort = sort,
             contextType = contextType
-        ).onSuccess { (threads, nextCursor) ->
+        ).onSuccess { [threads, nextCursor] ->
             if (state.repliesSortType.apiValue != sort || state.repliesContextType?.apiValue != contextType) return@intent
-            if (state.isRepliesLoading) return@intent  // 그사이 더보기·새로고침이 시작됨
-            if (threads.isEmpty() && nextCursor != null) return@intent  // 첫 페이지가 다 걸러짐, 받아 둔 목록 유지
+            if (state.isRepliesLoading) return@intent  // 그사이 다른 로드가 시작됐으면 무시
+            if (threads.isEmpty() && nextCursor != null) return@intent  // 첫 페이지가 비어 있으면 기존 목록 유지
             cacheThreadComments(threads)
             val threadKey = { thread: CommentThread -> thread.post.id to (thread.comments.lastOrNull()?.id ?: 0) }
             reduce {
                 val fresh = threads.distinctBy(threadKey)
                 val merged = state.userCommentThreads.mergeFreshHead(fresh, threadKey)
-                // 뒷부분을 이어 붙였으면 다음 커서도 그대로
+                // 기존 목록을 이어 붙였으면 커서도 그대로 사용
                 val keepsTail = merged.size > fresh.size
                 state.copy(
                     userCommentThreads = merged,
@@ -1288,7 +1250,7 @@ class UserProfileViewModel @Inject constructor(
 
     private fun changeRepliesSortType(sortType: UserPostSortType) = intent {
         if (state.repliesSortType == sortType) return@intent
-        repliesGeneration.next()  // 옛 정렬로 진행 중이던 더보기 버림
+        repliesGeneration.next()  // 이전 정렬의 더보기 응답 무시
         reduce {
             state.copy(
                 repliesSortType = sortType,
@@ -1302,7 +1264,7 @@ class UserProfileViewModel @Inject constructor(
 
     private fun changeRepliesContextType(contextType: PostContextType?) = intent {
         if (state.repliesContextType == contextType) return@intent
-        repliesGeneration.next()  // 옛 범위로 진행 중이던 더보기 버림
+        repliesGeneration.next()  // 이전 필터의 더보기 응답 무시
         reduce {
             state.copy(
                 repliesContextType = contextType,
@@ -1322,7 +1284,7 @@ class UserProfileViewModel @Inject constructor(
     private fun toggleThreadCommentLike(commentId: Int, shouldLike: Boolean) = intent {
         val prev = state.userCommentThreads.firstNotNullOfOrNull { thread -> thread.comments.find { it.id == commentId } }
             ?: return@intent
-        // 스레드 맨 앞 부모 댓글은 캐시 밖이라 목록을 직접 갱신
+        // 부모 댓글은 캐시에 없어 목록에서 직접 변경
         if (prev.isLiked != shouldLike) {
             reduce {
                 state.copy(
@@ -1348,13 +1310,13 @@ class UserProfileViewModel @Inject constructor(
                         userCommentThreads = state.userCommentThreads.updateComment(commentId) {
                             it.copy(isLiked = prev.isLiked, likeCount = prev.likeCount)
                         },
-                        snackbarState = SnackbarState("좋아요 처리 실패")
+                        snackbarState = SnackbarState("좋아요 처리에 실패했습니다")
                     )
                 }
             }
     }
 
-    // 답글 탭 원글은 캐시 밖이라 목록을 직접 갱신
+    // 답글 탭의 원글은 캐시에 없어 목록에서 직접 변경
     private fun toggleThreadPostLike(postId: Int) = intent {
         val prev = state.userCommentThreads.firstOrNull { it.post.id == postId }?.post ?: return@intent
         val shouldLike = !prev.isLiked
@@ -1381,7 +1343,7 @@ class UserProfileViewModel @Inject constructor(
                         userCommentThreads = state.userCommentThreads.updatePost(postId) {
                             it.copy(isLiked = prev.isLiked, likeCount = prev.likeCount)
                         },
-                        snackbarState = SnackbarState("좋아요 처리 실패")
+                        snackbarState = SnackbarState("좋아요 처리에 실패했습니다")
                     )
                 }
             }
@@ -1405,15 +1367,11 @@ class UserProfileViewModel @Inject constructor(
 
     // 댓글 옵션
 
-    private fun showCommentOptions(
-        comment: ThreadComment,
-        thread: CommentThread
-    ) = intent {
+    private fun showCommentOptions(comment: ThreadComment) = intent {
         reduce {
             state.copy(
                 showCommentOptionsSheet = true,
-                selectedComment = comment,
-                selectedCommentThread = thread
+                selectedComment = comment
             )
         }
     }
@@ -1422,8 +1380,7 @@ class UserProfileViewModel @Inject constructor(
         reduce {
             state.copy(
                 showCommentOptionsSheet = false,
-                selectedComment = null,
-                selectedCommentThread = null
+                selectedComment = null
             )
         }
     }
@@ -1432,7 +1389,7 @@ class UserProfileViewModel @Inject constructor(
         val comment = state.selectedComment ?: return@intent
         val shouldBookmark = !comment.isBookmarked
 
-        // 부모 댓글은 캐시 밖이라 목록을 직접 갱신
+        // 부모 댓글은 캐시에 없어 목록에서 직접 변경
         reduce {
             state.copy(
                 userCommentThreads = state.userCommentThreads.updateComment(comment.id) {
@@ -1440,7 +1397,6 @@ class UserProfileViewModel @Inject constructor(
                 },
                 showCommentOptionsSheet = false,
                 selectedComment = null,
-                selectedCommentThread = null,
                 snackbarState = SnackbarState(if (shouldBookmark) "저장됨" else "저장 취소됨")
             )
         }
@@ -1452,7 +1408,7 @@ class UserProfileViewModel @Inject constructor(
                         userCommentThreads = state.userCommentThreads.updateComment(comment.id) {
                             it.copy(isBookmarked = comment.isBookmarked)
                         },
-                        snackbarState = SnackbarState("저장 실패")
+                        snackbarState = SnackbarState("저장에 실패했습니다")
                     )
                 }
             }
@@ -1465,8 +1421,7 @@ class UserProfileViewModel @Inject constructor(
         reduce {
             state.copy(
                 showCommentOptionsSheet = false,
-                selectedComment = null,
-                selectedCommentThread = null
+                selectedComment = null
             )
         }
 
@@ -1491,7 +1446,7 @@ class UserProfileViewModel @Inject constructor(
             }
             .onFailure { error ->
                 reduce {
-                    state.copy(snackbarState = SnackbarState(error.message ?: "차단 실패"))
+                    state.copy(snackbarState = SnackbarState(error.message ?: "차단에 실패했습니다"))
                 }
             }
     }
@@ -1545,7 +1500,7 @@ class UserProfileViewModel @Inject constructor(
                                 thread.copy(post = thread.post.copy(isBookmarked = prevIsBookmarked))
                             } else thread
                         },
-                        snackbarState = SnackbarState("저장 실패")
+                        snackbarState = SnackbarState("저장에 실패했습니다")
                     )
                 }
             }
@@ -1579,12 +1534,12 @@ class UserProfileViewModel @Inject constructor(
             }
             .onFailure { error ->
                 reduce {
-                    state.copy(snackbarState = SnackbarState(error.message ?: "차단 실패"))
+                    state.copy(snackbarState = SnackbarState(error.message ?: "차단에 실패했습니다"))
                 }
             }
     }
 
-    // 홈 탭, Creator 전용
+    // 홈 탭, 크리에이터 전용
 
     private fun loadHomeSections(quiet: Boolean = false) = intent {
         val profile = state.profile ?: return@intent
@@ -1594,9 +1549,12 @@ class UserProfileViewModel @Inject constructor(
         val generation = homeGeneration.next()
         reduce { state.copy(isHomeSectionsLoading = true) }
 
-        val postSectionsResult = profileRepository.getCreatorHomeSections(creatorId)
-        val storeSectionsResult = profileRepository.getCreatorStoreSections(creatorId)
-        if (homeGeneration.current() != generation) return@intent  // 그사이 다시 받기 시작함, 로딩 표시는 그쪽 몫
+        val [postSectionsResult, storeSectionsResult] = coroutineScope {
+            val postSections = async { profileRepository.getCreatorHomeSections(creatorId) }
+            val storeSections = async { profileRepository.getCreatorStoreSections(creatorId) }
+            postSections.await() to storeSections.await()
+        }
+        if (homeGeneration.current() != generation) return@intent  // 그사이 다시 받기 시작했으면 무시
         var postErrorMessage: String? = null
         var storeErrorMessage: String? = null
 
@@ -1619,14 +1577,17 @@ class UserProfileViewModel @Inject constructor(
             storeErrorMessage = error.message ?: "상품 섹션을 불러올 수 없습니다"
         }
 
-        reduce { state.copy(isHomeSectionsLoading = false) }
-        if (!quiet && (postErrorMessage != null || storeErrorMessage != null)) {  // 복귀 새로고침 실패는 조용히
+        val failed = postErrorMessage != null || storeErrorMessage != null
+        val isEmpty = state.pinnedPosts.isEmpty() && state.postSections.isEmpty() && state.productSections.isEmpty()
+        // 보여 줄 내용이 없으면 스켈레톤 유지
+        if (quiet || !failed || !isEmpty) reduce { state.copy(isHomeSectionsLoading = false) }
+        if (!quiet && failed) {  // 자동 새로고침 실패는 안내하지 않음
             val message = when {
                 postErrorMessage != null && storeErrorMessage != null -> "홈 콘텐츠를 불러올 수 없습니다"
                 postErrorMessage != null -> postErrorMessage
                 else -> storeErrorMessage
             } ?: "홈 콘텐츠를 불러올 수 없습니다"
-            reduce { state.copy(snackbarState = SnackbarState(message)) }
+            reduce { state.copy(snackbarState = SnackbarState(message, isSystem = true)) }
         }
     }
 
@@ -1652,15 +1613,15 @@ class UserProfileViewModel @Inject constructor(
 
     private fun followOtherUser(userId: Int) = intent {
         postMutationDelegate.toggleAuthorFollow(userId, shouldFollow = true)
-            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("팔로우 실패")) } }
+            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("팔로우에 실패했습니다")) } }
     }
 
     private fun unfollowOtherUser(userId: Int) = intent {
         postMutationDelegate.toggleAuthorFollow(userId, shouldFollow = false)
-            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("팔로우 취소 실패")) } }
+            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("팔로우 취소에 실패했습니다")) } }
     }
 
-    // 커뮤니티 탭, Creator 전용
+    // 커뮤니티 탭, 크리에이터 전용
 
     private fun loadCommunityPosts(quiet: Boolean = false) = intent {
         val profile = state.profile ?: return@intent
@@ -1670,7 +1631,7 @@ class UserProfileViewModel @Inject constructor(
         if (!quiet) reduce { state.copy(isCommunityLoading = true) }
 
         getCommunityPostsUseCase(creatorId, limit = PAGE_SIZE)
-            .onSuccess { (posts, nextCursor) ->
+            .onSuccess { [posts, nextCursor] ->
                 val pinnedPosts = posts.filter { it.isPinned }
                 val normalPosts = posts.filter { !it.isPinned }
 
@@ -1688,14 +1649,16 @@ class UserProfileViewModel @Inject constructor(
             .onFailure { error ->
                 reduce {
                     state.copy(
-                        isCommunityLoading = false,
-                        snackbarState = SnackbarState(error.message ?: "커뮤니티를 불러올 수 없습니다")
+                        // 글이 없으면 스켈레톤 유지
+                        isCommunityLoading = state.isCommunityLoading &&
+                            state.communityPosts.isEmpty() && state.communityPinnedPosts.isEmpty(),
+                        snackbarState = SnackbarState(error.message ?: "커뮤니티를 불러올 수 없습니다", isSystem = true)
                     )
                 }
             }
     }
 
-    private fun loadMoreCommunityPosts(): Job = intent {  // 자기를 다시 불러 타입 명시
+    private fun loadMoreCommunityPosts(): Job = intent {
         if (state.isCommunityLoading || !state.hasMoreCommunityPosts) return@intent
 
         val creatorId = state.profile?.userId ?: return@intent
@@ -1705,10 +1668,10 @@ class UserProfileViewModel @Inject constructor(
         reduce { state.copy(isCommunityLoading = true) }
 
         getCommunityPostsUseCase(creatorId, cursor = cursor, limit = PAGE_SIZE)
-            .onSuccess { (posts, nextCursor) ->
+            .onSuccess { [posts, nextCursor] ->
                 if (communityGeneration.current() != generation) {
-                    // 로딩 표시는 갈아끼운 쪽 몫
-                    if (!state.isCommunityLoading && state.communityPosts.isNotEmpty()) loadMoreCommunityPosts()  // 목록 수가 그대로면 트리거가 안 걸려 다시 요청
+                    // 목록 수가 같으면 자동으로 더 불러오지 않아 직접 요청
+                    if (!state.isCommunityLoading && state.communityPosts.isNotEmpty()) loadMoreCommunityPosts()
                     return@intent
                 }
                 val normalPosts = posts.filter { !it.isPinned }
@@ -1726,7 +1689,7 @@ class UserProfileViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         isCommunityLoading = false,
-                        snackbarState = SnackbarState(error.message ?: "더 불러오기 실패")
+                        snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")
                     )
                 }
             }
@@ -1737,14 +1700,14 @@ class UserProfileViewModel @Inject constructor(
         val profile = state.profile ?: return@intent
         if (!profile.isCreator || state.isCommunityLoading) return@intent
         getCommunityPostsUseCase(profile.userId, limit = PAGE_SIZE)
-            .onSuccess { (posts, nextCursor) ->
-                if (state.isCommunityLoading) return@intent  // 그사이 더보기·새로고침이 시작됨
+            .onSuccess { [posts, nextCursor] ->
+                if (state.isCommunityLoading) return@intent  // 그사이 다른 로드가 시작됐으면 무시
                 val pinnedPosts = posts.filter { it.isPinned }
                 val normalPosts = posts.filter { !it.isPinned }
                 reduce {
                     val pinnedIds = pinnedPosts.map { it.id }.toSet()
                     val merged = state.communityPosts.mergeFreshHead(normalPosts) { it.id }.filter { it.id !in pinnedIds }
-                    // 뒷부분을 이어 붙였으면 다음 커서도 그대로
+                    // 기존 목록을 이어 붙였으면 커서도 그대로 사용
                     val keepsTail = merged.size > normalPosts.size
                     state.copy(
                         communityPinnedPosts = pinnedPosts,
@@ -1815,7 +1778,7 @@ class UserProfileViewModel @Inject constructor(
                                 likeCount = prevCount
                             ) else post
                         },
-                        snackbarState = SnackbarState("좋아요 처리 실패")
+                        snackbarState = SnackbarState("좋아요 처리에 실패했습니다")
                     )
                 }
             }
@@ -1862,7 +1825,7 @@ class UserProfileViewModel @Inject constructor(
         postSideEffect(UserProfileSideEffect.NavigateToMessage(roomId))
     }
 
-    // 스토어 탭, Creator 전용
+    // 스토어 탭, 크리에이터 전용
 
     private fun loadStoreProducts(sortType: ProductSortType? = null) = intent {
         val profile = state.profile ?: return@intent
@@ -1890,8 +1853,9 @@ class UserProfileViewModel @Inject constructor(
                 if (state.storeSortType != currentSort) return@intent
                 reduce {
                     state.copy(
-                        isStoreLoading = false,
-                        snackbarState = SnackbarState(error.message ?: "스토어를 불러올 수 없습니다")
+                        // 상품이 없으면 스켈레톤 유지
+                        isStoreLoading = state.storeProducts.isEmpty() && state.storeProductSections.isEmpty(),
+                        snackbarState = SnackbarState(error.message ?: "스토어를 불러올 수 없습니다", isSystem = true)
                     )
                 }
             }
@@ -1909,7 +1873,8 @@ class UserProfileViewModel @Inject constructor(
             limit = minOf(loadedCount, Constants.MAX_PAGE_LIMIT),
             sort = sort.apiValue
         ).onSuccess { storeSection ->
-            if (state.storeSortType != sort || storeGeneration.current() != generation || state.storePage != basePage) return@intent  // 그사이 정렬·더보기
+            // 그사이 정렬을 바꿨거나 더 받았으면 무시
+            if (state.storeSortType != sort || storeGeneration.current() != generation || state.storePage != basePage) return@intent
             reduce {
                 if (loadedCount <= Constants.MAX_PAGE_LIMIT) {
                     state.copy(
@@ -1918,7 +1883,7 @@ class UserProfileViewModel @Inject constructor(
                         hasMoreStoreProducts = storeSection.hasNext
                     )
                 } else {
-                    // 순위가 바뀌는 목록이라 받아 둔 목록 유지
+                    // 한 번에 다시 받을 수 없을 만큼 많으면 섹션만 갱신
                     state.copy(storeProductSections = storeSection.tagSections)
                 }
             }
@@ -1927,7 +1892,7 @@ class UserProfileViewModel @Inject constructor(
 
     private fun changeStoreSortType(sortType: ProductSortType) = intent {
         if (state.storeSortType == sortType) return@intent
-        storeGeneration.next()  // 옛 정렬로 진행 중이던 더보기 버림
+        storeGeneration.next()  // 이전 정렬의 더보기 응답 무시
         reduce {
             state.copy(
                 storeSortType = sortType,
@@ -1939,7 +1904,7 @@ class UserProfileViewModel @Inject constructor(
         loadStoreProducts(sortType)
     }
 
-    private fun loadMoreStoreProducts(): Job = intent {  // 자기를 다시 불러 타입 명시
+    private fun loadMoreStoreProducts(): Job = intent {
         if (state.isStoreLoading || !state.hasMoreStoreProducts) return@intent
 
         val creatorId = state.profile?.userId ?: return@intent
@@ -1957,7 +1922,8 @@ class UserProfileViewModel @Inject constructor(
             .onSuccess { storeSection ->
                 if (state.storeSortType != sort) return@intent
                 if (storeGeneration.current() != generation) {
-                    if (!state.isStoreLoading && state.storeProducts.isNotEmpty()) loadMoreStoreProducts()  // 목록 수가 그대로면 트리거가 안 걸려 다시 요청
+                    // 목록 수가 같으면 자동으로 더 불러오지 않아 직접 요청
+                    if (!state.isStoreLoading && state.storeProducts.isNotEmpty()) loadMoreStoreProducts()
                     return@intent
                 }
                 reduce {
@@ -1975,7 +1941,7 @@ class UserProfileViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         isStoreLoading = false,
-                        snackbarState = SnackbarState(error.message ?: "더 불러오기 실패")
+                        snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")
                     )
                 }
             }

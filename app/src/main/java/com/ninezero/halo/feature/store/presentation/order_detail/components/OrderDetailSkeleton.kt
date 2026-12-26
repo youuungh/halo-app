@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -19,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.components.modifiers.shimmer
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 
 fun LazyListScope.orderDetailSkeleton() {
     // 주문 정보: 주문번호·주문일시
@@ -36,7 +36,7 @@ fun LazyListScope.orderDetailSkeleton() {
     // 주문 상품
     item(key = "skeleton_items") {
         SectionHeaderSkeleton()
-        // 크리에이터 상품 카드 모양만
+        // 상품 카드
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -49,7 +49,7 @@ fun LazyListScope.orderDetailSkeleton() {
         OrderSectionDivider()
     }
 
-    // 배송 정보: 이름·연락처 한 줄, 주소 한 줄
+    // 배송 정보: 이름·연락처, 주소
     item(key = "skeleton_shipping") {
         SectionHeaderSkeleton()
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -65,7 +65,7 @@ fun LazyListScope.orderDetailSkeleton() {
         OrderSectionDivider()
     }
 
-    // 결제 정보 자리
+    // 결제 정보
     item(key = "skeleton_payment") {
         SectionHeaderSkeleton()
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -73,10 +73,7 @@ fun LazyListScope.orderDetailSkeleton() {
                 InfoRowSkeleton()
             }
             Spacer(modifier = Modifier.height(8.dp))
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
+            HaloDivider()
             Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),

@@ -1,6 +1,5 @@
 package com.ninezero.halo.feature.chat.domain.model
 
-
 sealed interface ChatUploadEvent {
     val pendingMessageId: Long
     val roomId: Int

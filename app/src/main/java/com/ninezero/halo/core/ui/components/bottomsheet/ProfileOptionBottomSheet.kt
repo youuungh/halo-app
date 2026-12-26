@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SheetState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -16,7 +14,6 @@ import com.ninezero.halo.core.deeplink.shareTextExternally
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 
-/** 프로필 옵션 시트 */
 @Composable
 fun ProfileOptionBottomSheet(
     onDismiss: () -> Unit,
@@ -24,15 +21,15 @@ fun ProfileOptionBottomSheet(
     onReport: () -> Unit,
     modifier: Modifier = Modifier,
     isBlocked: Boolean = false,
-    profileLink: String? = null,  // 외부 링크, null이면 숨김
-    sheetState: SheetState = rememberModalBottomSheetState()
+    isMuted: Boolean = false,
+    onMute: (() -> Unit)? = null,  // 채팅방에서만
+    profileLink: String? = null  // 외부 링크, null이면 숨김
 ) {
     val context = LocalContext.current
     val errorColor = MaterialTheme.colorScheme.error
 
     FloatingBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
         modifier = modifier
     ) {
         Column {
@@ -59,7 +56,17 @@ fun ProfileOptionBottomSheet(
                 )
             }
             BottomSheetMenuItemGroup(
-                items = listOf(
+                items = listOfNotNull(
+                    onMute?.let {
+                        BottomSheetMenuItemData(
+                            text = if (isMuted) "알림 켜기" else "알림 끄기",
+                            iconRes = if (isMuted) R.drawable.ic_bell else R.drawable.ic_bell_slash,
+                            onClick = {
+                                it()
+                                onDismiss()
+                            }
+                        )
+                    },
                     BottomSheetMenuItemData(
                         text = if (isBlocked) "차단 해제" else "차단",
                         iconRes = R.drawable.ic_block,

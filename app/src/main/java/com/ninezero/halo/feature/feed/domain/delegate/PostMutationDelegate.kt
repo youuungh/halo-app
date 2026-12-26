@@ -10,8 +10,8 @@ import com.ninezero.halo.feature.feed.domain.usecase.TogglePostBookmarkUseCase
 import com.ninezero.halo.feature.feed.domain.usecase.TogglePostLikeUseCase
 import javax.inject.Inject
 
-/** 포스트·댓글 공통 mutation delegate */
-class PostMutationDelegate @Inject constructor(  // null 반환은 진행 중 스킵
+/** 포스트·댓글 공통 동작 */
+class PostMutationDelegate @Inject constructor(  // 이미 진행 중이면 null 반환
     private val togglePostLikeUseCase: TogglePostLikeUseCase,
     private val toggleCommentLikeUseCase: ToggleCommentLikeUseCase,
     private val togglePostBookmarkUseCase: TogglePostBookmarkUseCase,

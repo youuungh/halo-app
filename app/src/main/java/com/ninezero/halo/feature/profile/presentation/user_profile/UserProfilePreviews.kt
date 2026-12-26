@@ -8,6 +8,7 @@ import com.ninezero.halo.core.ui.preview.previewAuthor
 import com.ninezero.halo.core.ui.preview.previewPost
 import com.ninezero.halo.core.ui.preview.previewUserProfile
 import com.ninezero.halo.core.ui.preview.previewUserSummary
+import com.ninezero.halo.core.util.Constants
 import com.ninezero.halo.feature.profile.domain.model.CommentThread
 import com.ninezero.halo.feature.profile.domain.model.PostTagSection
 import com.ninezero.halo.feature.profile.domain.model.ProductTagSection
@@ -386,7 +387,7 @@ private fun UserProfileScreenErrorPreview() {
             profile = null,
             snackbarState = SnackbarState(
                 message = "연결에 실패했습니다",
-                actionLabel = "재시도"
+                actionLabel = Constants.SnackbarAction.RETRY
             )
         )
     )

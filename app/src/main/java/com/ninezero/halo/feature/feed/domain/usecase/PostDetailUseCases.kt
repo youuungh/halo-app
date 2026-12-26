@@ -94,7 +94,7 @@ class ObserveCachedCommentsUseCase @Inject constructor(
 class CacheCommentsUseCase @Inject constructor(
     private val repository: CommentRepository
 ) {
-    // 스레드 정보 없는 댓글, 캐시의 답글 정보 유지
+    // 응답에 답글 정보가 없어 캐시 값 유지
     operator fun invoke(comments: List<Comment>) {
         repository.cacheComments(
             comments.map { fresh ->
@@ -151,19 +151,17 @@ class GetCommentRepliesUseCase @Inject constructor(
     }
 }
 
-class DeleteCommentUseCase @Inject constructor(  // 캐시·commentCount 정리
+class DeleteCommentUseCase @Inject constructor(
     private val repository: CommentRepository,
     private val postRepository: PostRepository
 ) {
     suspend operator fun invoke(commentId: Int): Result<Unit> {
-        // 삭제 전에 읽어 둠, 인라인 답글 수도 반영
+        // 삭제 후에는 답글 수를 알 수 없어 먼저 조회
         val deleted = repository.getCachedCommentOrInlineReply(commentId)
 
         return repository.deleteComment(commentId).onSuccess {
-            // 캐시에서 빼야 다른 화면도 제거
             repository.applyCommentDeletedToCache(commentId, deleted?.parentCommentId)
 
-            // 댓글 수도 캐시 반영
             deleted?.postId?.let { postId ->
                 postRepository.getCachedPost(postId)?.let { post ->
                     postRepository.updateCachedPost(

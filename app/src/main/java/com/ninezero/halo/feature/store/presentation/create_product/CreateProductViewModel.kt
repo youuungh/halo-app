@@ -28,7 +28,6 @@ import org.orbitmvi.orbit.OrbitContainerHost
 import org.orbitmvi.orbit.blockingIntent
 import org.orbitmvi.orbit.syntax.Syntax
 import org.orbitmvi.orbit.viewmodel.orbitContainer
-import java.util.UUID
 import javax.inject.Inject
 
 private const val MAX_TAGS = 5
@@ -66,9 +65,28 @@ class CreateProductViewModel @Inject constructor(
         loadPlanTiers()
     }
 
-    // 플랜 없는 등급은 서버가 등록을 거절
+    // 플랜이 없는 등급은 등록할 수 없음
     private fun loadPlanTiers() = intent {
-        getMyPlanTiersUseCase().onSuccess { tiers -> reduce { state.copy(planTiers = tiers) } }
+        getMyPlanTiersUseCase()
+            .onSuccess { tiers -> reduce { state.copy(planTiers = tiers) } }
+            .onFailure { reduce { state.copy(planTiersLoadFailed = true) } }
+    }
+
+    private fun retryPlanTiers() = intent {
+        if (state.isRetryingPlanTiers) return@intent
+        reduce { state.copy(isRetryingPlanTiers = true) }
+        getMyPlanTiersUseCase()
+            .onSuccess { tiers ->
+                reduce { state.copy(planTiers = tiers, planTiersLoadFailed = false, isRetryingPlanTiers = false) }
+            }
+            .onFailure { error ->
+                reduce {
+                    state.copy(
+                        isRetryingPlanTiers = false,
+                        snackbarState = SnackbarState(error.message ?: "멤버십 등급을 불러오지 못했습니다")
+                    )
+                }
+            }
     }
 
     fun onIntent(intent: CreateProductIntent) {
@@ -82,6 +100,7 @@ class CreateProductViewModel @Inject constructor(
             is CreateProductIntent.UpdateOriginalPrice -> updateOriginalPrice(intent.originalPrice)
             is CreateProductIntent.UpdateStock -> updateStock(intent.stock)
             is CreateProductIntent.UpdateRequiredTier -> updateRequiredTier(intent.tier)
+            is CreateProductIntent.RetryPlanTiers -> retryPlanTiers()
             is CreateProductIntent.AddImages -> addImages(intent.uris)
             is CreateProductIntent.RemoveImage -> removeImage(intent.uri)
             is CreateProductIntent.RemoveExistingImage -> removeExistingImage(intent.url)
@@ -141,7 +160,7 @@ class CreateProductViewModel @Inject constructor(
                     isLoading = false,
                     name = product.name,
                     description = product.description,
-                    price = (product.basePrice ?: product.price).toString(),  // 딜 활성 중엔 basePrice로 prefill
+                    price = (product.basePrice ?: product.price).toString(),  // 타임딜 중이면 할인 전 가격
                     originalPrice = product.baseOriginalPrice?.toString() ?: "",
                     stock = product.stock.toString(),
                     brandName = product.brandName ?: "",
@@ -202,7 +221,7 @@ class CreateProductViewModel @Inject constructor(
             return@intent
         }
         val newUris = uris.take(available)
-        reduce { state.copy(selectedImageUris = state.selectedImageUris + newUris) }
+        reduce { state.copy(selectedImageUris = (state.selectedImageUris + newUris).distinct()) }
     }
 
     private fun removeImage(uri: Uri) = intent {
@@ -241,6 +260,9 @@ class CreateProductViewModel @Inject constructor(
         if (state.stock.isBlank()) {
             stockError = "재고를 입력해주세요"
             hasError = true
+        } else if (state.stock.toIntOrNull() == null) {
+            stockError = "올바른 재고를 입력해주세요"
+            hasError = true
         }
 
         if (hasError) {
@@ -258,15 +280,16 @@ class CreateProductViewModel @Inject constructor(
         val currentState = state
         reduce { state.copy(isSaving = true) }
 
-        // 이미지 초안 먼저, 상품은 한 요청으로 저장
-        val imageDraftIds = mediaDraftRepository.createDrafts(MediaDraftTargetType.PRODUCT, currentState.selectedImageUris.map { it.toString() })
+        // 이미지를 먼저 올린 뒤 상품 저장
+        val imageDraftIds = mediaDraftRepository
+            .createDrafts(MediaDraftTargetType.PRODUCT, currentState.selectedImageUris.map { it.toString() })
             .getOrElse { return@intent failSave("이미지 업로드에 실패했습니다") }
         val detailImageUris = currentState.detailBlocks
             .filter { it.type == EditorBlockType.IMAGE && it.imageUrl == null }
             .mapNotNull { it.imageUri?.toString() }
         val detailDraftIds = mediaDraftRepository.createDrafts(MediaDraftTargetType.PRODUCT, detailImageUris)
             .getOrElse { return@intent failSave("상세 이미지 업로드에 실패했습니다") }
-        if (detailDraftIds.size != detailImageUris.size) {  // 읽지 못한 사진이 있으면 블록 순서가 어긋남
+        if (detailDraftIds.size != detailImageUris.size) {  // 빠진 이미지가 있으면 블록 순서가 어긋남
             return@intent failSave("상세 이미지 업로드에 실패했습니다")
         }
         val detailContent = buildDetailContentBlocks(currentState.detailBlocks, ArrayDeque(detailDraftIds))
@@ -292,8 +315,8 @@ class CreateProductViewModel @Inject constructor(
     }
 
     /** 저장 중단 */
-    private suspend fun Syntax<CreateProductState, CreateProductSideEffect>.failSave(message: String) {  // 만든 초안은 서버 만료 정리에 맡김
-        reduce { state.copy(isSaving = false, snackbarState = SnackbarState(message = message)) }
+    private suspend fun Syntax<CreateProductState, CreateProductSideEffect>.failSave(message: String) {  // 올린 이미지는 서버가 나중에 정리
+        reduce { state.copy(isSaving = false, snackbarState = SnackbarState(message)) }
     }
 
     private fun buildCreateRequest(
@@ -331,13 +354,13 @@ class CreateProductViewModel @Inject constructor(
             name = currentState.name.trim(),
             description = currentState.description.trim(),
             price = currentState.price,
-            originalPrice = currentState.originalPrice.trim(),  // 빈 칸은 ""로 보내 서버에서 정가 지움
+            originalPrice = currentState.originalPrice.trim(),  // 빈 값을 보내면 정가 삭제
             // 재고·티어는 바꾼 경우만, 서버 값 덮지 않게
             stock = (currentState.stock.toIntOrNull() ?: 0).takeIf { it != currentState.loadedStock },
             brandName = currentState.brandName.ifBlank { null },
             requiredTier = currentState.requiredTier.takeIf { it != currentState.loadedRequiredTier },
             images = images,
-            // 빈 목록은 지움, null은 유지라 항상 보냄
+            // null이면 유지되므로 비었어도 전송
             detailContent = detailContent,
             tags = currentState.tags,
             tagIds = listOfNotNull(currentState.selectedSectionTagId),
@@ -345,7 +368,6 @@ class CreateProductViewModel @Inject constructor(
         )
     }
 
-    // 입력한 게 있으면 확인부터
     private fun navigateBack() = intent {
         if (state.hasUnsavedChanges) {
             reduce { state.copy(showExitConfirmDialog = true) }
@@ -389,7 +411,7 @@ class CreateProductViewModel @Inject constructor(
 
     private fun removeBlock(blockId: String) = intent {
         val blocks = state.detailBlocks.filter { it.id != blockId }
-        // 이미지 삭제 후에도 텍스트 병합 안 함
+        // 앞뒤 글은 합치지 않음
         reduce {
             state.copy(
                 detailBlocks = blocks.ifEmpty { listOf(EditorBlock()) }
@@ -397,18 +419,9 @@ class CreateProductViewModel @Inject constructor(
         }
     }
 
-    /** 영역 단위 드래그 재정렬 */
-    private fun moveRegion(fromBlockId: String, toIndex: Int) = intent {  // 텍스트 영역끼리 병합 안 함
-        val regions = state.detailBlocks.toDetailRegions()
-        val from = regions.indexOfFirst { region -> region.any { it.id == fromBlockId } }
-        if (from < 0) return@intent
-        val target = toIndex.coerceIn(0, regions.size - 1)
-        if (target == from) return@intent
-        val moving = regions[from]
-        val without = regions.toMutableList().also { it.removeAt(from) }
-        without.add(target, moving)
-        val result = without.flatten()
-        reduce { state.copy(detailBlocks = result.ifEmpty { listOf(EditorBlock()) }) }
+    private fun moveRegion(fromBlockId: String, toIndex: Int) = intent {
+        val blocks = state.detailBlocks.moveRegion(fromBlockId, toIndex) ?: return@intent
+        reduce { state.copy(detailBlocks = blocks) }
     }
 
     private fun toggleTextAfterImage(imageId: String) = intent {
@@ -450,118 +463,18 @@ class CreateProductViewModel @Inject constructor(
             postSideEffect(CreateProductSideEffect.ShowToast("상세 콘텐츠 이미지는 최대 ${MAX_DETAIL_CONTENT_IMAGES}장까지 추가할 수 있습니다"))
             return@intent
         }
-
-        val newUris = uris.take(available)
-        val imageBlocks = newUris.map { EditorBlock(type = EditorBlockType.IMAGE, imageUri = it) }
-
-        val focusedIndex = state.detailBlocks.indexOfFirst { it.id == state.focusedBlockId }
-        // 포커스 없으면 마지막 블록 기준
-        val anchorIndex = if (focusedIndex >= 0) focusedIndex else state.detailBlocks.lastIndex
-        val anchorBlock = state.detailBlocks.getOrNull(anchorIndex)
-        val currentBlocks = state.detailBlocks.toMutableList()
-
-        // 삽입 후 포커스 대상 블록
-        val continuationBlock: EditorBlock = when {
-            anchorBlock == null || anchorBlock.type != EditorBlockType.TEXT -> {
-                // 기준이 이미지거나 없으면: 그 아래에 이미지 + 새 빈 텍스트
-                val nextTextBlock = EditorBlock(type = EditorBlockType.TEXT)
-                val at = if (anchorIndex >= 0) anchorIndex + 1 else currentBlocks.size
-                currentBlocks.addAll(at, imageBlocks + nextTextBlock)
-                nextTextBlock
-            }
-            anchorBlock.text.isEmpty() -> {
-                // 빈 블록은 앞에 이미지, 블록 재사용
-                currentBlocks.addAll(anchorIndex, imageBlocks)
-                anchorBlock
-            }
-            else -> {
-                // 내용 있으면 커서에서 쪼개 삽입
-                val offset = (cursorOffset ?: anchorBlock.text.length).coerceIn(0, anchorBlock.text.length)
-                when (offset) {
-                    0 -> {
-                        // 맨 앞: 블록 앞에 이미지, 이 블록은 이어쓰기
-                        currentBlocks.addAll(anchorIndex, imageBlocks)
-                        anchorBlock
-                    }
-                    anchorBlock.text.length -> {
-                        // 맨 뒤: 블록 뒤에 이미지 + 새 빈 텍스트
-                        val nextTextBlock = EditorBlock(
-                            type = EditorBlockType.TEXT,
-                            textStyle = anchorBlock.textStyle,
-                            textAlignment = anchorBlock.textAlignment
-                        )
-                        currentBlocks.addAll(anchorIndex + 1, imageBlocks + nextTextBlock)
-                        nextTextBlock
-                    }
-                    else -> {
-                        val fullFormats = formatsOfLength(anchorBlock.text, anchorBlock.formats)
-                        val beforeBlock = anchorBlock.copy(
-                            text = anchorBlock.text.substring(0, offset),
-                            formats = fullFormats.subList(0, offset).toList()
-                        )
-                        val afterBlock = EditorBlock(
-                            type = EditorBlockType.TEXT,
-                            text = anchorBlock.text.substring(offset),
-                            formats = fullFormats.subList(offset, anchorBlock.text.length).toList(),
-                            textStyle = anchorBlock.textStyle,
-                            textAlignment = anchorBlock.textAlignment
-                        )
-                        currentBlocks[anchorIndex] = beforeBlock
-                        currentBlocks.addAll(anchorIndex + 1, imageBlocks + afterBlock)
-                        afterBlock
-                    }
-                }
-            }
-        }
-
-        reduce {
-            state.copy(
-                detailBlocks = currentBlocks,
-                focusedBlockId = continuationBlock.id,
-                pendingFocusBlockId = continuationBlock.id
-            )
-        }
+        val imageBlocks = uris.take(available).map { EditorBlock(type = EditorBlockType.IMAGE, imageUri = it) }
+        applyEdit(state.detailBlocks.insertImages(imageBlocks, state.focusedBlockId, cursorOffset))
     }
 
     private fun mergeBlockBackward(blockId: String) = intent {
-        val blocks = state.detailBlocks
-        val index = blocks.indexOfFirst { it.id == blockId }
-        if (index <= 0) return@intent
-        val current = blocks[index]
-        if (current.type != EditorBlockType.TEXT) return@intent
-        val prev = blocks[index - 1]
-        val newBlocks = blocks.toMutableList()
-
-        if (prev.type == EditorBlockType.TEXT) {
-            // 앞 블록과 병합, 커서는 접합점
-            val mergedBlock = prev.copy(
-                text = prev.text + current.text,
-                formats = formatsOfLength(prev.text, prev.formats) + formatsOfLength(current.text, current.formats)
-            )
-            newBlocks[index - 1] = mergedBlock
-            newBlocks.removeAt(index)
-            reduce {
-                state.copy(
-                    detailBlocks = newBlocks,
-                    focusedBlockId = mergedBlock.id,
-                    pendingFocusBlockId = mergedBlock.id
-                )
-            }
-        }
+        applyEdit(state.detailBlocks.mergeBackward(blockId))
     }
 
     private fun focusBlock(blockId: String?) = intent {
-        // 소비된 포커스 요청 해제
+        // 포커스를 옮겼으면 요청 해제
         val pending = if (state.pendingFocusBlockId == blockId) null else state.pendingFocusBlockId
         reduce { state.copy(focusedBlockId = blockId, pendingFocusBlockId = pending) }
-    }
-
-    /** formats 길이를 text에 맞춤 */
-    private fun formatsOfLength(text: String, formats: List<CharFormat>): List<CharFormat> {
-        val f = formats.toMutableList()
-        while (f.size < text.length) f.add(CharFormat())
-        while (f.size > text.length) f.removeAt(f.lastIndex)
-        return f
     }
 
     private fun toggleTextFormatBar() = intent {
@@ -593,166 +506,15 @@ class CreateProductViewModel @Inject constructor(
     }
 
     private fun updateBlockTextStyle(blockId: String, textStyle: RichTextBlockStyle, cursorOffset: Int) = intent {
-        val blocks = state.detailBlocks
-        val index = blocks.indexOfFirst { it.id == blockId }
-        if (index < 0) return@intent
-        val block = blocks[index]
-        val updated = blocks.toMutableList()
-
-        // 같은 스타일 재탭은 PARAGRAPH로
-        if (block.textStyle == textStyle) {
-            updated[index] = block.copy(textStyle = RichTextBlockStyle.PARAGRAPH)
-            reduce { state.copy(detailBlocks = updated) }
-            return@intent
-        }
-
-        // 현재 줄만 변환, 블록 전체 변환 금지
-        val text = block.text
-        val cursor = cursorOffset.coerceIn(0, text.length)
-        // 맨 앞 커서는 0, 첫 글자가 줄바꿈이면 범위 초과
-        val lineStart = if (cursor == 0) 0 else text.lastIndexOf('\n', cursor - 1) + 1
-        val lineEnd = text.indexOf('\n', cursor).let { if (it < 0) text.length else it }
-
-        // 단일 줄은 블록 전체 변환
-        if (lineStart == 0 && lineEnd == text.length) {
-            updated[index] = block.copy(textStyle = textStyle)
-            reduce { state.copy(detailBlocks = updated) }
-            return@intent
-        }
-
-        val fullFormats = formatsOfLength(text, block.formats)
-        val hasBefore = lineStart > 0           // 앞 줄들: \n 앞까지를 한 문단으로
-        val hasAfter = lineEnd < text.length    // 뒷 줄들: \n 다음부터를 한 문단으로
-        val beforeEnd = (lineStart - 1).coerceAtLeast(0)
-        val afterStart = (lineEnd + 1).coerceAtMost(text.length)
-
-        val newBlocks = mutableListOf<EditorBlock>()
-        if (hasBefore) {
-            newBlocks.add(
-                EditorBlock(
-                    type = EditorBlockType.TEXT,
-                    regionId = block.regionId,  // 스타일만 분리, 같은 글 영역
-                    text = text.substring(0, beforeEnd),
-                    formats = fullFormats.subList(0, beforeEnd).toList(),
-                    textStyle = block.textStyle,
-                    textAlignment = block.textAlignment
-                )
-            )
-        }
-        // 현재 줄은 원래 id 유지
-        val currentBlock = block.copy(
-            text = text.substring(lineStart, lineEnd),
-            formats = fullFormats.subList(lineStart, lineEnd).toList(),
-            textStyle = textStyle
-        )
-        newBlocks.add(currentBlock)
-        if (hasAfter) {
-            newBlocks.add(
-                EditorBlock(
-                    type = EditorBlockType.TEXT,
-                    regionId = block.regionId,  // 스타일만 분리, 같은 글 영역
-                    text = text.substring(afterStart, text.length),
-                    formats = fullFormats.subList(afterStart, text.length).toList(),
-                    textStyle = block.textStyle,
-                    textAlignment = block.textAlignment
-                )
-            )
-        }
-
-        updated.removeAt(index)
-        updated.addAll(index, newBlocks)
-        reduce {
-            state.copy(
-                detailBlocks = updated,
-                focusedBlockId = currentBlock.id,
-                pendingFocusBlockId = currentBlock.id
-            )
-        }
+        applyEdit(state.detailBlocks.changeTextStyle(blockId, textStyle, cursorOffset))
     }
 
     private fun splitListItem(blockId: String, splitOffset: Int) = intent {
-        val blocks = state.detailBlocks
-        val index = blocks.indexOfFirst { it.id == blockId }
-        if (index < 0) return@intent
-        val block = blocks[index]
-        // splitOffset 앞 줄바꿈에서 가름
-        val p = (splitOffset - 1).coerceIn(0, block.text.length)
-        val beforeText = block.text.substring(0, p)
-        val afterText = block.text.substring(p)
-
-        val newBlocks = blocks.toMutableList()
-        // 빈 항목 엔터는 PARAGRAPH
-        if (beforeText.isEmpty() && afterText.isEmpty()) {
-            newBlocks[index] = block.copy(textStyle = RichTextBlockStyle.PARAGRAPH)
-            reduce { state.copy(detailBlocks = newBlocks) }
-            return@intent
-        }
-
-        val fullFormats = formatsOfLength(block.text, block.formats)
-        val beforeBlock = block.copy(text = beforeText, formats = fullFormats.subList(0, p).toList())
-        val afterBlock = EditorBlock(
-            type = EditorBlockType.TEXT,
-            regionId = block.regionId,        // 리스트 항목만 분리, 같은 글 영역
-            text = afterText,
-            formats = fullFormats.subList(p, block.text.length).toList(),
-            textStyle = block.textStyle,      // 같은 리스트 스타일로 다음 항목 시작
-            textAlignment = block.textAlignment
-        )
-        newBlocks[index] = beforeBlock
-        newBlocks.add(index + 1, afterBlock)
-        reduce {
-            state.copy(
-                detailBlocks = newBlocks,
-                focusedBlockId = afterBlock.id,
-                pendingFocusBlockId = afterBlock.id
-            )
-        }
+        applyEdit(state.detailBlocks.splitListItem(blockId, splitOffset))
     }
 
     private fun exitQuote(blockId: String, splitOffset: Int) = intent {
-        val blocks = state.detailBlocks
-        val index = blocks.indexOfFirst { it.id == blockId }
-        if (index < 0) return@intent
-        val block = blocks[index]
-        val length = block.text.length
-        // 빈 줄 줄바꿈 제거, 앞은 인용·뒤는 새 문단
-        val stripPosition = (splitOffset - 2).coerceIn(0, length)
-        val afterStart = (stripPosition + 1).coerceIn(0, length)
-        val beforeText = block.text.substring(0, stripPosition)
-        val afterText = block.text.substring(afterStart)
-        val fullFormats = formatsOfLength(block.text, block.formats)
-
-        val newBlocks = blocks.toMutableList()
-        if (beforeText.isEmpty()) {
-            // 인용이 비어 있으면 이 블록 자체를 일반 문단으로 전환
-            newBlocks[index] = block.copy(
-                text = afterText,
-                formats = fullFormats.subList(afterStart, length).toList(),
-                textStyle = RichTextBlockStyle.PARAGRAPH
-            )
-            reduce {
-                state.copy(detailBlocks = newBlocks, focusedBlockId = block.id, pendingFocusBlockId = block.id)
-            }
-            return@intent
-        }
-        val quoteBlock = block.copy(text = beforeText, formats = fullFormats.subList(0, stripPosition).toList())
-        val paragraphBlock = EditorBlock(
-            type = EditorBlockType.TEXT,
-            regionId = block.regionId,  // 인용 다음 문단, 같은 글 영역
-            text = afterText,
-            formats = fullFormats.subList(afterStart, length).toList(),
-            textStyle = RichTextBlockStyle.PARAGRAPH,
-            textAlignment = block.textAlignment
-        )
-        newBlocks[index] = quoteBlock
-        newBlocks.add(index + 1, paragraphBlock)
-        reduce {
-            state.copy(
-                detailBlocks = newBlocks,
-                focusedBlockId = paragraphBlock.id,
-                pendingFocusBlockId = paragraphBlock.id
-            )
-        }
+        applyEdit(state.detailBlocks.exitQuote(blockId, splitOffset))
     }
 
     private fun updateBlockAlign(blockId: String, alignment: RichTextAlignment) = intent {
@@ -762,6 +524,18 @@ class CreateProductViewModel @Inject constructor(
                     if (block.id == blockId) block.copy(textAlignment = alignment) else block
                 }
             )
+        }
+    }
+
+    /** 편집 결과와 포커스 반영 */
+    private suspend fun Syntax<CreateProductState, CreateProductSideEffect>.applyEdit(edit: BlockEdit?) {
+        if (edit == null) return
+        reduce {
+            if (edit.focusId == null) {
+                state.copy(detailBlocks = edit.blocks)
+            } else {
+                state.copy(detailBlocks = edit.blocks, focusedBlockId = edit.focusId, pendingFocusBlockId = edit.focusId)
+            }
         }
     }
 
@@ -795,125 +569,6 @@ class CreateProductViewModel @Inject constructor(
                 }
             )
         }
-    }
-
-    private fun adjustFormats(
-        oldText: String,
-        newText: String,
-        oldFormats: List<CharFormat>,
-        cursorPosition: Int,
-        typingFormat: CharFormat? = null
-    ): List<CharFormat> {
-        val delta = newText.length - oldText.length
-        if (delta == 0 && oldFormats.size == newText.length) return oldFormats
-
-        val formats = oldFormats.toMutableList()
-        while (formats.size < oldText.length) formats.add(CharFormat())
-
-        if (delta > 0) {
-            val insertPosition = (cursorPosition - delta).coerceIn(0, formats.size)
-            val inheritFormat = typingFormat ?: if (insertPosition > 0) formats[insertPosition - 1] else CharFormat()
-            repeat(delta) { formats.add(insertPosition, inheritFormat) }
-        } else if (delta < 0) {
-            val deleteStart = cursorPosition.coerceIn(0, formats.size)
-            repeat((-delta).coerceAtMost(formats.size - deleteStart)) {
-                if (deleteStart < formats.size) formats.removeAt(deleteStart)
-            }
-        }
-
-        while (formats.size > newText.length) formats.removeAt(formats.lastIndex)
-        while (formats.size < newText.length) formats.add(CharFormat())
-        return formats
-    }
-
-    private fun currentFormatAt(formats: List<CharFormat>, cursorPosition: Int): CharFormat {
-        if (formats.isEmpty()) return CharFormat()
-        val index = when {
-            cursorPosition in formats.indices -> cursorPosition
-            cursorPosition - 1 in formats.indices -> cursorPosition - 1
-            else -> formats.lastIndex
-        }
-        return formats.getOrElse(index) { CharFormat() }
-    }
-
-    /** 연속 텍스트 블록 병합 */
-    private fun mergeDetailContentToBlocks(
-        blocks: List<DetailContentBlock>
-    ): List<EditorBlock> {
-        val result = mutableListOf<EditorBlock>()
-        val currentText = StringBuilder()
-        val currentFormats = mutableListOf<CharFormat>()
-        var currentBlockId: String? = null
-        var currentTextStyle = RichTextBlockStyle.PARAGRAPH
-        var currentTextAlignment = RichTextAlignment.START
-        // 이미지 전까지 연속 텍스트는 같은 regionId
-        var currentRegionId = UUID.randomUUID().toString()
-
-        fun flushText() {
-            if (currentText.isNotEmpty()) {
-                result.add(
-                    EditorBlock(
-                        id = currentBlockId ?: UUID.randomUUID().toString(),
-                        regionId = currentRegionId,
-                        type = EditorBlockType.TEXT,
-                        text = currentText.toString(),
-                        formats = currentFormats.toList(),
-                        textStyle = currentTextStyle,
-                        textAlignment = currentTextAlignment
-                    )
-                )
-                currentText.clear()
-                currentFormats.clear()
-                currentBlockId = null
-                currentTextStyle = RichTextBlockStyle.PARAGRAPH
-                currentTextAlignment = RichTextAlignment.START
-            }
-        }
-
-        for (block in blocks) {
-            when (block.type) {
-                "text" -> {
-                    val content = block.content ?: ""
-                    val shouldFlush = currentText.isNotEmpty() && (
-                        (block.blockId != null && currentBlockId != null && block.blockId != currentBlockId) ||
-                            block.textStyle != currentTextStyle ||
-                            block.textAlignment != currentTextAlignment
-                        )
-                    if (shouldFlush) flushText()
-                    if (currentText.isEmpty()) {
-                        currentBlockId = block.blockId
-                        currentTextStyle = block.textStyle
-                        currentTextAlignment = block.textAlignment
-                    }
-                    val format = CharFormat(
-                        bold = block.bold,
-                        italic = block.italic,
-                        underline = block.underline,
-                        strikethrough = block.strikethrough,
-                        textColor = block.textColor
-                    )
-                    currentText.append(content)
-                    repeat(content.length) { currentFormats.add(format) }
-                }
-                "image" -> {
-                    flushText()
-                    block.url?.let {
-                        result.add(
-                            EditorBlock(
-                                type = EditorBlockType.IMAGE,
-                                imageUrl = it,
-                                imageWidth = block.width,
-                                imageHeight = block.height
-                            )
-                        )
-                    }
-                    // 이미지 다음 텍스트런은 새 영역
-                    currentRegionId = UUID.randomUUID().toString()
-                }
-            }
-        }
-        flushText()
-        return result
     }
 
     // 태그
@@ -983,7 +638,7 @@ class CreateProductViewModel @Inject constructor(
     private fun createSectionTag(name: String) = intent {
         val trimmedName = name.trim()
         if (trimmedName.isBlank()) return@intent
-        // 로드·편집 중엔 막음, 늦은 로드가 새 태그를 덮음
+        // 늦게 온 목록이 새 태그를 덮지 않게 로딩 중에는 막음
         if (state.isLoadingSectionTags) return@intent
 
         if (state.sectionTags.size >= MAX_SECTION_TAGS) {
@@ -1009,7 +664,7 @@ class CreateProductViewModel @Inject constructor(
             reduce {
                 state.copy(
                     isLoadingSectionTags = false,
-                    tagSnackbarMessage = error.message ?: "섹션 태그 추가 실패"
+                    tagSnackbarMessage = error.message ?: "섹션 태그 추가에 실패했습니다"
                 )
             }
         }
@@ -1037,7 +692,7 @@ class CreateProductViewModel @Inject constructor(
             reduce {
                 state.copy(
                     isLoadingSectionTags = false,
-                    tagSnackbarMessage = error.message ?: "섹션 태그 수정 실패"
+                    tagSnackbarMessage = error.message ?: "섹션 태그 수정에 실패했습니다"
                 )
             }
         }
@@ -1061,7 +716,7 @@ class CreateProductViewModel @Inject constructor(
             reduce {
                 state.copy(
                     isLoadingSectionTags = false,
-                    tagSnackbarMessage = error.message ?: "섹션 태그 삭제 실패"
+                    tagSnackbarMessage = error.message ?: "섹션 태그 삭제에 실패했습니다"
                 )
             }
         }
@@ -1071,77 +726,10 @@ class CreateProductViewModel @Inject constructor(
         reduce { state.copy(tagSnackbarMessage = null) }
     }
 
-    private fun buildDetailContentBlocks(blocks: List<EditorBlock>, draftIds: ArrayDeque<Int>): List<DetailContentBlock> {
-        val result = mutableListOf<DetailContentBlock>()
-        for (block in blocks) {
-            when (block.type) {
-                EditorBlockType.TEXT -> {
-                    if (block.text.isNotBlank()) {
-                        val segments = splitByFormat(block.text, block.formats)
-                        segments.forEach { (text, format) ->
-                            // 서식 경계의 공백·줄바꿈 구간도 보존
-                            if (text.isNotEmpty()) {
-                                result.add(
-                                    DetailContentBlock(
-                                        type = "text",
-                                        blockId = block.id,
-                                        content = text,
-                                        textStyle = block.textStyle,
-                                        textAlignment = block.textAlignment,
-                                        bold = format.bold,
-                                        italic = format.italic,
-                                        underline = format.underline,
-                                        strikethrough = format.strikethrough,
-                                        textColor = format.textColor
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }
-                EditorBlockType.IMAGE -> {
-                    if (block.imageUrl != null) {
-                        // 원본 치수 함께 전송
-                        result.add(
-                            DetailContentBlock(
-                                type = "image",
-                                blockId = block.id,
-                                url = block.imageUrl,
-                                width = block.imageWidth,
-                                height = block.imageHeight
-                            )
-                        )
-                    } else if (block.imageUri != null) {
-                        // 새 이미지는 초안 id, 서버가 주소로 바꿈
-                        result.add(DetailContentBlock(type = "image", blockId = block.id, draftId = draftIds.removeFirst()))
-                    }
-                }
-            }
-        }
-        return result
-    }
-
-    private fun splitByFormat(text: String, formats: List<CharFormat>): List<Pair<String, CharFormat>> {
-        if (text.isEmpty()) return emptyList()
-        val result = mutableListOf<Pair<String, CharFormat>>()
-        var currentFormat = formats.getOrElse(0) { CharFormat() }
-        var start = 0
-        for (i in text.indices) {
-            val format = formats.getOrElse(i) { CharFormat() }
-            if (format != currentFormat) {
-                result.add(text.substring(start, i) to currentFormat)
-                currentFormat = format
-                start = i
-            }
-        }
-        result.add(text.substring(start) to currentFormat)
-        return result
-    }
-
     private fun loadSectionTags() = intent {
-        // 프로필 조회 중에도 태그 편집 막음
+        // 프로필을 받는 동안에도 태그 편집 막음
         reduce { state.copy(isLoadingSectionTags = true) }
-        // 캐시가 비었으면 조회, 없으면 섹션 태그가 안 뜸
+        // 캐시에 없으면 서버에서 받음
         val myProfile = getCachedMyProfileUseCase() ?: getMyProfileUseCase().getOrNull()
         if (myProfile == null || !myProfile.isCreator) {
             reduce { state.copy(isLoadingSectionTags = false) }

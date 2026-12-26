@@ -61,11 +61,11 @@ sealed interface SavedPostsIntent {
     data class SharePost(val postId: Int) : SavedPostsIntent
     data object DismissShareSheet : SavedPostsIntent
     data class ShareCompleted(val sharedRoomIds: List<Int>, val recipientCount: Int) : SavedPostsIntent
-    // 네비게이션
+    // 내비게이션
     data class NavigateToPostDetail(val postId: Int) : SavedPostsIntent
     data class NavigateToCommentDetail(val commentId: Int) : SavedPostsIntent
     data class NavigateToUserProfile(val userId: Int) : SavedPostsIntent
-    // Snackbar
+    // 스낵바
     data object SnackbarDismissed : SavedPostsIntent
 }
 

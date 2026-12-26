@@ -1,7 +1,6 @@
 package com.ninezero.halo.feature.store.presentation.cart.components
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +13,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -55,22 +53,22 @@ fun CreatorGroupHeader(
             modifier = Modifier
                 .weight(1f)
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = null,
                     indication = null,
                     onClick = onCreatorClick
                 ),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Avatar(
-                model = creator.avatarThumbUrl ?: creator.avatarUrl,
+                model = creator.smallAvatarUrl,
                 size = 24.dp,
-                contentDescription = "${creator.displayName} 프로필"
+                contentDescription = "${creator.name} 프로필"
             )
 
             Spacer(modifier = Modifier.width(8.dp))
 
             Text(
-                text = creator.displayName ?: creator.username,
+                text = creator.name,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     lineHeight = MaterialTheme.typography.bodyMedium.fontSize
                 ),

@@ -1,10 +1,13 @@
 package com.ninezero.halo.feature.store.presentation.cart
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -20,47 +24,47 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.button.GlassIconButton
 import com.ninezero.halo.core.ui.components.dialog.LoadingDialog
+import com.ninezero.halo.core.ui.components.layout.OnReturnEffect
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
 import com.ninezero.halo.core.ui.components.list.HaloPullToRefreshBox
 import com.ninezero.halo.core.ui.components.list.ListEmptyState
 import com.ninezero.halo.core.ui.components.list.ListErrorState
-import com.ninezero.halo.core.ui.components.modifiers.HaloBlurStyle
+import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
 import com.ninezero.halo.core.ui.components.modifiers.cardBorder
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
 import com.ninezero.halo.core.ui.components.toggle.HaloCheckbox
 import com.ninezero.halo.core.ui.theme.MembershipColors
 import com.ninezero.halo.feature.store.domain.model.CartItem
@@ -77,7 +81,6 @@ import com.ninezero.halo.feature.store.presentation.cart.components.FreeShipping
 import com.ninezero.halo.feature.store.presentation.cart.components.GroupSummarySection
 import com.ninezero.halo.feature.store.presentation.components.calcCreatorPriceLines
 import com.ninezero.halo.feature.subscription.domain.model.UserTierInfo
-import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import org.orbitmvi.orbit.compose.collectAsState
@@ -87,21 +90,13 @@ import org.orbitmvi.orbit.compose.collectSideEffect
 fun CartScreen(
     onNavigateBack: () -> Unit,
     onNavigateToCheckout: (List<Int>) -> Unit,
-    onNavigateToProductDetail: (Int) -> Unit = {},
-    onNavigateToUserProfile: (Int) -> Unit = {},
+    onNavigateToProductDetail: (Int) -> Unit,
+    onNavigateToUserProfile: (Int) -> Unit,
     viewModel: CartViewModel = hiltViewModel()
 ) {
-    val state = viewModel.collectAsState().value
+    val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
-    var hasInitialResumeHandled by rememberSaveable { mutableStateOf(false) }
-
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (hasInitialResumeHandled) {
-            viewModel.onIntent(CartIntent.Refresh)
-        } else {
-            hasInitialResumeHandled = true
-        }
-    }
+    OnReturnEffect { viewModel.onIntent(CartIntent.Refresh) }
 
     viewModel.collectSideEffect { sideEffect ->
         when (sideEffect) {
@@ -120,57 +115,29 @@ fun CartScreen(
 
     CartScreenContent(
         state = state,
-        snackbarHostState = snackbarHostState,
-        onRefresh = { viewModel.onIntent(CartIntent.Refresh) },
-        onNavigateBack = { viewModel.onIntent(CartIntent.NavigateBack) },
-        onUpdateQuantity = { cartItemId, quantity -> viewModel.onIntent(CartIntent.UpdateQuantity(cartItemId, quantity)) },
-        onRemoveItem = { cartItemId -> viewModel.onIntent(CartIntent.RemoveItem(cartItemId)) },
-        onItemClick = { productId -> viewModel.onIntent(CartIntent.NavigateToProductDetail(productId)) },
-        onCheckout = { viewModel.onIntent(CartIntent.NavigateToCheckout) },
-        onRetry = { viewModel.onIntent(CartIntent.LoadCart) },
-        onToggleItemSelection = { cartItemId -> viewModel.onIntent(CartIntent.ToggleItemSelection(cartItemId)) },
-        onToggleCreatorSelection = { creatorId -> viewModel.onIntent(CartIntent.ToggleCreatorSelection(creatorId)) },
-        onToggleSelectAll = { viewModel.onIntent(CartIntent.ToggleSelectAll) },
-        onRemoveSelectedItems = { viewModel.onIntent(CartIntent.RemoveSelectedItems) },
-        onNavigateToUserProfile = { userId -> viewModel.onIntent(CartIntent.NavigateToUserProfile(userId)) },
-        onShowRestrictedContent = { message ->
-            viewModel.onIntent(CartIntent.ShowRestrictedContentSnackbar(message))
-        },
-        onQuantityLimit = { max -> viewModel.onIntent(CartIntent.ShowQuantityLimitSnackbar(max)) }
+        onIntent = viewModel::onIntent,
+        snackbarHostState = snackbarHostState
     )
 }
 
 @Composable
 internal fun CartScreenContent(
     state: CartState,
-    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    onRefresh: () -> Unit = {},
-    onNavigateBack: () -> Unit = {},
-    onUpdateQuantity: (Int, Int) -> Unit = { _, _ -> },
-    onRemoveItem: (Int) -> Unit = {},
-    onItemClick: (Int) -> Unit = {},
-    onCheckout: () -> Unit = {},
-    onRetry: () -> Unit = {},
-    onToggleItemSelection: (Int) -> Unit = {},
-    onToggleCreatorSelection: (Int) -> Unit = {},
-    onToggleSelectAll: () -> Unit = {},
-    onRemoveSelectedItems: () -> Unit = {},
-    onNavigateToUserProfile: (Int) -> Unit = {},
-    onShowRestrictedContent: (String) -> Unit = {},
-    onQuantityLimit: (Int) -> Unit = {}
+    onIntent: (CartIntent) -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     val backgroundColor = MaterialTheme.colorScheme.background
     val hazeState = remember { HazeState() }
     val density = LocalDensity.current
     val listState = rememberLazyListState()
     var headerHeight by rememberSaveableDp()
-    // 주문바 높이 보존, 리셋 시 스크롤 클램프
+    // 하단 바 높이
     var bottomBarHeight by rememberSaveableDp()
-    // 인셋 제외 바텀바 높이, 수량필드 스크롤 보정용
+    // 하단 바 높이, 내비게이션 바 제외
     var barContentHeight by remember { mutableStateOf(0.dp) }
-    // 스낵바용: 펼침·접힘 애니메이션 중 지금 보이는 카드 높이
+    // 스낵바 위치용, 펼쳐지는 중의 하단 바 높이
     var barVisibleHeight by remember { mutableStateOf(0.dp) }
-    val numberFormat = rememberKoreanNumberFormat()
+    var isBarExpanded by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     DisposableEffect(Unit) {
         onDispose { focusManager.clearFocus(force = true) }
@@ -178,11 +145,11 @@ internal fun CartScreenContent(
     var isQuantityFocused by remember { mutableStateOf(false) }
     var pendingCheckout by remember { mutableStateOf(false) }
 
-    // 수량 칸 입력은 포커스가 풀린 다음 프레임에 확정돼, 주문은 그 뒤에
+    // 수량 입력을 확정한 뒤 주문 진행
     LaunchedEffect(pendingCheckout, isQuantityFocused) {
         if (!pendingCheckout || isQuantityFocused) return@LaunchedEffect
         pendingCheckout = false
-        onCheckout()
+        onIntent(CartIntent.NavigateToCheckout)
     }
     val cart = state.cart
     val hasItems = cart != null && cart.items.isNotEmpty()
@@ -191,11 +158,11 @@ internal fun CartScreenContent(
 
     val creatorGroups = remember(cart) {
         cart?.items?.groupBy { it.product.creator.id }
-            ?.map { (_, items) -> items.first().product.creator to items }
+            ?.map { [_, items] -> items.first().product.creator to items }
             ?: emptyList()
     }
 
-    // 선택 가격, 구매불가 제외
+    // 구매할 수 없는 상품 제외
     val selectedItems = remember(cart, state.selectedItemIds) {
         cart?.items?.filter { item ->
             item.id in state.selectedItemIds && canBuy(item)
@@ -218,7 +185,9 @@ internal fun CartScreenContent(
     ) {
         HaloPullToRefreshBox(
             isRefreshing = state.isRefreshing,
-            onRefresh = onRefresh,
+            onRefresh = { onIntent(CartIntent.Refresh) },
+            snackbarHostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier
                 .fillMaxSize()
                 .onFocusChanged { isQuantityFocused = it.hasFocus },
@@ -226,26 +195,34 @@ internal fun CartScreenContent(
         ) {
             when {
                 isInitialLoading -> {
-                    CartSkeleton(topPadding = headerHeight)
+                    CartSkeleton(
+                        topPadding = headerHeight,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .hazeSource(hazeState)
+                    )
                 }
 
-                // 다른 목록 화면처럼 화면 가운데
                 state.error != null && cart == null -> {
                     Box(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .hazeSource(hazeState),
                         contentAlignment = Alignment.Center
                     ) {
                         ListErrorState(
                             title = "장바구니를 불러오지 못했습니다",
                             reason = state.error,
-                            onRetry = onRetry
+                            onRetry = { onIntent(CartIntent.LoadCart) }
                         )
                     }
                 }
 
                 !state.isLoading && !hasItems -> {
                     Box(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .hazeSource(hazeState),
                         contentAlignment = Alignment.Center
                     ) {
                         ListEmptyState(
@@ -264,13 +241,13 @@ internal fun CartScreenContent(
                             .hazeSource(hazeState),
                         contentPadding = PaddingValues(top = headerHeight, bottom = bottomBarHeight)
                     ) {
-                        creatorGroups.forEachIndexed { groupIndex, (creator, items) ->
+                        creatorGroups.forEachIndexed { groupIndex, [creator, items] ->
                             val availableCreatorItemIds = items.filter(canBuy).map { it.id }.toSet()
                             val isCreatorAllSelected = availableCreatorItemIds.isNotEmpty() &&
                                 availableCreatorItemIds.all { it in state.selectedItemIds }
 
                             val isSubscribed = state.creatorTierMap.containsKey(creator.id)
-                            // 그룹 합계, 구매불가 제외
+                            // 구매할 수 없는 상품 제외
                             val groupSelectedItems = items.filter { item ->
                                 item.id in state.selectedItemIds && canBuy(item)
                             }
@@ -301,53 +278,44 @@ internal fun CartScreenContent(
                                         creator = creator,
                                         isAllSelected = isCreatorAllSelected,
                                         isSubscribed = isSubscribed,
-                                        onToggleSelection = { onToggleCreatorSelection(creator.id) },
-                                        onCreatorClick = { onNavigateToUserProfile(creator.id) }
+                                        onToggleSelection = { onIntent(CartIntent.ToggleCreatorSelection(creator.id)) },
+                                        onCreatorClick = { onIntent(CartIntent.NavigateToUserProfile(creator.id)) }
                                     )
 
-                                    HorizontalDivider(
-                                        thickness = 0.5.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                    )
+                                    HaloDivider()
 
                                     // 멤버십은 항상 무료배송이라 안내 없음
                                     if (!isSubscribed && groupSelectedItems.isNotEmpty()) {
                                         FreeShippingNotice(
-                                            subtotal = groupSelectedItems.sumOf { it.toOrderLine().subtotal },
-                                            numberFormat = numberFormat
+                                            subtotal = groupSelectedItems.sumOf { it.toOrderLine().subtotal }
                                         )
-                                        HorizontalDivider(
-                                            thickness = 0.5.dp,
-                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                        )
+                                        HaloDivider()
                                     }
 
                                     items.forEachIndexed { itemIndex, cartItem ->
                                         CartItemRow(
                                             cartItem = cartItem,
-                                            numberFormat = numberFormat,
                                             isSelected = cartItem.id in state.selectedItemIds,
                                             onClick = {
                                                 if (cartItem.product.canAccess == false) {
-                                                    onShowRestrictedContent(
-                                                        "${cartItem.product.requiredTier.label} 멤버십 전용 상품입니다"
+                                                    onIntent(
+                                                        CartIntent.ShowRestrictedContentSnackbar(
+                                                            "${cartItem.product.requiredTier.label} 멤버십 전용 상품입니다"
+                                                        )
                                                     )
                                                 } else {
-                                                    onItemClick(cartItem.product.id)
+                                                    onIntent(CartIntent.NavigateToProductDetail(cartItem.product.id))
                                                 }
                                             },
-                                            onToggleSelection = { onToggleItemSelection(cartItem.id) },
+                                            onToggleSelection = { onIntent(CartIntent.ToggleItemSelection(cartItem.id)) },
                                             onUpdateQuantity = { quantity ->
-                                                onUpdateQuantity(
-                                                    cartItem.id,
-                                                    quantity
-                                                )
+                                                onIntent(CartIntent.UpdateQuantity(cartItem.id, quantity))
                                             },
                                             onQuantityLimit = { max ->
-                                                pendingCheckout = false  // 줄어든 수량을 보고 다시 누르게
-                                                onQuantityLimit(max)
+                                                pendingCheckout = false  // 수량이 줄었으면 확인 후 다시 누르게
+                                                onIntent(CartIntent.ShowQuantityLimitSnackbar(max))
                                             },
-                                            onRemove = { onRemoveItem(cartItem.id) },
+                                            onRemove = { onIntent(CartIntent.RemoveItem(cartItem.id)) },
                                             isMembershipCard = isSubscribed,
                                             bottomReservedSpace = barContentHeight,
                                             modifier = Modifier.padding(top = if (itemIndex == 0) 14.dp else 20.dp)
@@ -355,9 +323,7 @@ internal fun CartScreenContent(
                                     }
 
                                     if (groupSelectedItems.isNotEmpty()) {
-                                        HorizontalDivider(
-                                            thickness = 0.5.dp,
-                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                        HaloDivider(
                                             modifier = Modifier.padding(
                                                 start = 16.dp,
                                                 end = 16.dp,
@@ -367,7 +333,6 @@ internal fun CartScreenContent(
                                         )
                                         GroupSummarySection(
                                             selectedItems = groupSelectedItems,
-                                            numberFormat = numberFormat,
                                             earnRatePercent = earnRatePercent(state.creatorTierMap[creator.id]?.tier),
                                             isCreatorSubscribed = isSubscribed
                                         )
@@ -380,31 +345,17 @@ internal fun CartScreenContent(
             }
         }
 
-        // Haze 헤더 오버레이
+        // 헤더
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .haloBlur(
-                    hazeState,
-                    HaloBlurStyle(
-                        backgroundColor = backgroundColor,
-                        tint = backgroundColor,
-                        blurRadius = 25.dp,
-                        noiseFactor = 0f,
-                        progressive = HazeProgressive.verticalGradient(
-                            startIntensity = 0.7f,
-                            endIntensity = 0f
-                        )
-                    )
-                )
-                .pointerInput(Unit) {
-                    detectTapGestures { /* 터치 이벤트 소비 */ }
-                }
+                .haloBlur(hazeState, HaloBlurs.fadeDown(backgroundColor))
+                .blockTouches()
                 .onGloballyPositioned { coordinates ->
                     headerHeight = with(density) { coordinates.size.height.toDp() }
                 }
         ) {
-            // 상단 앱바
+            // 톱바
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -412,11 +363,10 @@ internal fun CartScreenContent(
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 GlassIconButton(
-                    onClick = onNavigateBack,
-                    icon = painterResource(R.drawable.ic_chevron_left),
+                    onClick = { onIntent(CartIntent.NavigateBack) },
+                    icon = R.drawable.ic_chevron_left,
                     contentDescription = "뒤로가기",
                     hazeState = hazeState,
-                    backgroundColor = backgroundColor,
                     modifier = Modifier.align(Alignment.CenterStart)
                 )
 
@@ -429,7 +379,7 @@ internal fun CartScreenContent(
                 )
             }
 
-            // 선택 바, 스켈레톤 중에도 렌더해 headerHeight 고정
+            // 전체 선택, 로딩 중에도 같은 높이 유지
             if (hasItems || isInitialLoading) {
                 Row(
                     modifier = Modifier
@@ -439,13 +389,15 @@ internal fun CartScreenContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
-                        modifier = Modifier.toggleable(
-                            value = isAllSelected,
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            role = Role.Checkbox,
-                            onValueChange = { onToggleSelectAll() }
-                        ),
+                        modifier = Modifier
+                            .alignByBaseline()
+                            .toggleable(
+                                value = isAllSelected,
+                                interactionSource = null,
+                                indication = null,
+                                role = Role.Checkbox,
+                                onValueChange = { onIntent(CartIntent.ToggleSelectAll) }
+                            ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         HaloCheckbox(
@@ -463,7 +415,8 @@ internal fun CartScreenContent(
                         Text(
                             text = "${selectedItems.size}/$availableCount",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.alignByBaseline()
                         )
                     }
                     Spacer(modifier = Modifier.weight(1f))
@@ -474,7 +427,7 @@ internal fun CartScreenContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .clip(MaterialTheme.shapes.small)
-                                .clickable { onRemoveSelectedItems() }
+                                .clickable { onIntent(CartIntent.RemoveSelectedItems) }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
@@ -482,23 +435,68 @@ internal fun CartScreenContent(
             }
         }
 
+        // 가격 내역을 펼치면 시트처럼 뒤를 어둡게
+        val showBreakdown = isBarExpanded && hasItems && barSummary.itemCount > 0
+        LaunchedEffect(showBreakdown) {
+            if (!showBreakdown) isBarExpanded = false
+        }
+        BackHandler(enabled = showBreakdown) { isBarExpanded = false }
+        val expandProgress by animateFloatAsState(
+            targetValue = if (showBreakdown) 1f else 0f,
+            // 끝에서 높이가 튀지 않게 작은 값까지 계산
+            animationSpec = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 0.001f),
+            label = "cart_bar_expand"
+        )
+        val isBarCollapsed by remember { derivedStateOf { expandProgress == 0f } }
+        // 하단 바 뒤 흐림, 펼쳐도 높이는 그대로
+        if (hasItems) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(bottomBarHeight)
+                    .haloBlur(hazeState, HaloBlurs.fadeUp(backgroundColor))
+            )
+        }
+        val scrimColor = BottomSheetDefaults.ScrimColor
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind { drawRect(scrimColor, alpha = expandProgress) }
+                .then(
+                    if (showBreakdown) {
+                        Modifier.clickable(
+                            interactionSource = null,
+                            indication = null,
+                            onClickLabel = "가격 내역 접기"
+                        ) { isBarExpanded = false }
+                    } else Modifier
+                )
+        )
+
         // 하단 바
         if (hasItems) {
             CartBottomBar(
                 summary = barSummary,
-                numberFormat = numberFormat,
                 hazeState = hazeState,
                 backgroundColor = backgroundColor,
+                isExpanded = showBreakdown,
+                expandProgress = { expandProgress },
+                onExpandedChange = { expanded ->
+                    if (expanded) focusManager.clearFocus()
+                    isBarExpanded = expanded
+                },
+                isCollapsed = isBarCollapsed,
                 onCheckout = {
                     if (isQuantityFocused) {
                         pendingCheckout = true
                         focusManager.clearFocus()
                     } else {
-                        onCheckout()
+                        onIntent(CartIntent.NavigateToCheckout)
                     }
                 },
                 onBottomBarHeightChanged = { bottomBarHeight = it },
-                onContentHeightChange = { barVisibleHeight = it },
+                onVisibleHeightChanged = { barVisibleHeight = it },
                 onContentHeightChanged = { barContentHeight = it },
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
@@ -506,6 +504,7 @@ internal fun CartScreenContent(
 
         BottomBarSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             bottomPadding = { if (hasItems) barVisibleHeight else 0.dp },
             modifier = Modifier.align(Alignment.BottomCenter)
         )
@@ -516,7 +515,6 @@ internal fun CartScreenContent(
     }
 }
 
-/** 선택 상품의 하단 바 가격 내역 */
 private fun buildCartBarSummary(
     selectedItems: List<CartItem>,
     creatorTierMap: Map<Int, UserTierInfo>
@@ -541,11 +539,13 @@ private fun buildCartBarSummary(
 @Composable
 private fun BottomBarSnackbarHost(
     hostState: SnackbarHostState,
+    hazeState: HazeState,
     bottomPadding: () -> Dp,
     modifier: Modifier = Modifier
 ) {
     DefaultSnackbarHost(
         hostState = hostState,
+        hazeState = hazeState,
         modifier = modifier.padding(bottom = bottomPadding())
     )
 }

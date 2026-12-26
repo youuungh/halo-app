@@ -1,69 +1,51 @@
 package com.ninezero.halo.core.ui.components.post
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.badge.VerifiedBadge
 import com.ninezero.halo.core.ui.components.media.Avatar
-import com.ninezero.halo.core.ui.components.modifiers.haloBlur
-import com.ninezero.halo.core.ui.components.overlay.LockedOverlayLabelColor
-import com.ninezero.halo.core.ui.components.overlay.LockedOverlaySubLabelColor
-import com.ninezero.halo.core.ui.components.overlay.lockedOverlayStyle
+import com.ninezero.halo.core.ui.components.overlay.LockedCover
+import com.ninezero.halo.core.ui.components.overlay.LockedCoverLabel
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
+import com.ninezero.halo.core.util.toFormattedCount
 import com.ninezero.halo.core.util.toRelativeTime
 import com.ninezero.halo.feature.feed.domain.model.Author
 import com.ninezero.halo.feature.feed.domain.model.Post
 import com.ninezero.halo.feature.subscription.domain.model.SubscriptionPlanTier
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
 
-/** 잠금 포스트 카드 */
 @Composable
 fun LockedPostCard(
     post: Post,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val hazeState = remember { HazeState() }
-    val previewUrl = post.mediaAttachments.firstOrNull()?.url
-
-    val labelColor = LockedOverlayLabelColor
-    val subLabelColor = LockedOverlaySubLabelColor
-
-    val title = if (post.isSecret) "비밀글" else "${post.requiredTier.label} 이상 멤버십 전용"
-    val subtitle = if (post.isSecret) "크리에이터만 볼 수 있습니다" else "멤버십 가입하고 보기"
-
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = null,
                 indication = null,
                 onClick = onClick
             )
@@ -77,19 +59,20 @@ fun LockedPostCard(
             verticalAlignment = Alignment.Top
         ) {
             Avatar(
-                model = post.author.avatarThumbUrl ?: post.author.avatarUrl,
+                model = post.author.smallAvatarUrl,
                 size = 40.dp
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = post.author.displayName ?: post.author.username,
+                        text = post.author.name,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     VerifiedBadge(role = post.author.role, size = 14.dp)
                     Text(
@@ -99,69 +82,22 @@ fun LockedPostCard(
                     )
                 }
 
-                // 콘텐츠 영역
-                val lockShape = MaterialTheme.shapes.small
-                Box(
+                val photoUrl = post.mediaAttachments.firstOrNull()?.url
+                LockedCover(
+                    photoUrl = photoUrl,
+                    colorUrl = post.author.smallAvatarUrl.takeUnless { post.isSecret },
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 8.dp)
+                        .heightIn(min = if (photoUrl != null) 180.dp else 0.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(lockShape)
-                            .hazeSource(state = hazeState)
-                    ) {
-                        // 사진 있으면 흐린 사진, 없으면 빈 칸
-                        if (previewUrl != null) {
-                            AsyncImage(
-                                model = previewUrl,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(180.dp)
-                                    .clip(lockShape),
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            Spacer(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(100.dp)
-                            )
-                        }
-                    }
-
-                    // 블러 오버레이 + 자물쇠 라벨
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .clip(lockShape)
-                            .haloBlur(hazeState, lockedOverlayStyle()),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_lock),
-                                contentDescription = null,
-                                tint = labelColor,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = labelColor
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = subLabelColor
-                            )
-                        }
-                    }
+                    LockedCoverLabel(
+                        title = if (post.isSecret) "비밀글" else "${post.requiredTier.label} 이상 멤버십 전용",
+                        subtitle = if (post.isSecret) "크리에이터만 볼 수 있습니다" else "멤버십 가입하고 보기",
+                        showArrow = !post.isSecret,
+                        modifier = Modifier.padding(vertical = 20.dp)
+                    )
                 }
             }
         }
@@ -170,7 +106,7 @@ fun LockedPostCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 60.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = PostLayout.ContentStart, end = PostLayout.SidePadding, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -182,7 +118,7 @@ fun LockedPostCard(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "${post.likeCount}",
+                    text = post.likeCount.toFormattedCount(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -196,7 +132,7 @@ fun LockedPostCard(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "${post.commentCount}",
+                    text = post.commentCount.toFormattedCount(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -214,7 +150,14 @@ private fun LockedPostCardPreview() {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column {
                 LockedPostCard(
-                    post = Post(id = 1, content = "", author = author, requiredTier = SubscriptionPlanTier.TIER1, canAccess = false, createdAt = createdAt),
+                    post = Post(
+                        id = 1,
+                        content = "",
+                        author = author,
+                        requiredTier = SubscriptionPlanTier.TIER1,
+                        canAccess = false,
+                        createdAt = createdAt
+                    ),
                     onClick = {}
                 )
                 LockedPostCard(

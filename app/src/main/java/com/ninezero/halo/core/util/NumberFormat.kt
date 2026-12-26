@@ -4,56 +4,32 @@ import java.util.Locale
 
 data class FormattedCount(val number: String, val suffix: String?)
 
+/** 1만 미만은 쉼표, 이상은 1.2만처럼 표시 */
 fun Int.toFormattedParts(): FormattedCount {
-    if (this < 1000) return FormattedCount(this.toString(), null)
-    // 소수 첫째 자리 반올림, 9,950 이상은 만으로
-    val tenths = (this + 50) / 100
-    if (tenths < 100) return FormattedCount(tenths.toOneDecimal(), "천")
+    if (this < 10_000) return FormattedCount(String.format(Locale.KOREA, "%,d", this), null)
     return FormattedCount(((this + 500) / 1000).toOneDecimal(), "만")
 }
+
+fun Int.toFormattedCount(): String = toFormattedParts().run { number + suffix.orEmpty() }
 
 /** 소수 한 자리로, 끝이 0이면 정수만 */
 private fun Int.toOneDecimal(): String =
     if (this % 10 == 0) "${this / 10}" else "${this / 10}.${this % 10}"
 
-fun Int.toFormattedFollower(): String {
-    return when {
-        this < 10000 -> String.format(Locale.KOREA, "%,d명", this)
-        else -> {
-            val tenThousands = this / 10000f
-            String.format(Locale.KOREA, "%.1f만명", tenThousands)
-        }
-    }
-}
+/** 세 자리마다 쉼표 */
+fun Int.toFormattedNumber(): String = toLong().toFormattedNumber()
 
-fun Int.toFormattedPrice(): String {
-    return String.format(Locale.KOREA, "%,d원", this)
-}
+fun Long.toFormattedNumber(): String = String.format(Locale.KOREA, "%,d", this)
 
-fun Long.toFormattedPrice(): String {
-    return String.format(Locale.KOREA, "%,d원", this)
-}
+fun Int.toFormattedPrice(): String = "${toFormattedNumber()}원"
+
+fun Long.toFormattedPrice(): String = "${toFormattedNumber()}원"
 
 fun Long.toCompactWon(): String {  // 만·억 단위
     return when {
         this < 10_000L -> String.format(Locale.KOREA, "%,d", this)
         this < 100_000_000L -> String.format(Locale.KOREA, "%,d만", this / 10_000L)
         else -> String.format(Locale.KOREA, "%.1f억", this / 100_000_000.0)
-    }
-}
-
-fun Int.toFormattedViewCount(): String {
-    return when {
-        this < 1000 -> String.format(Locale.KOREA, "%,d", this)
-        this < 10000 -> String.format(Locale.KOREA, "%.1f천", this / 1000f)
-        else -> String.format(Locale.KOREA, "%.1f만", this / 10000f)
-    }
-}
-
-fun Int.toFormattedCount(): String {
-    return when {
-        this < 10000 -> String.format(Locale.KOREA, "%,d", this)
-        else -> String.format(Locale.KOREA, "%.1f만", this / 10000f)
     }
 }
 

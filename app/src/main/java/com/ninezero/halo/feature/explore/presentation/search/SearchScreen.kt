@@ -1,29 +1,20 @@
-
 package com.ninezero.halo.feature.explore.presentation.search
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
@@ -33,21 +24,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.list.HaloPullToRefreshBox
 import com.ninezero.halo.core.ui.components.list.InfiniteScrollTrigger
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
-import com.ninezero.halo.core.ui.components.modifiers.bounceClick
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
 import com.ninezero.halo.core.ui.components.navigation.BottomBarDefaults
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
@@ -74,7 +60,7 @@ fun SearchScreen(
 
     LaunchedEffect(state.isSearchFocused) { onSearchFocusChange(state.isSearchFocused) }
 
-    // 기록·결과에선 첫 화면으로, 첫 화면에선 탐색으로
+    // 검색 중이면 첫 화면으로, 첫 화면이면 탐색으로
     BackHandler(enabled = isActive) {
         if (state.isSearchFocused) {
             focusManager.clearFocus()
@@ -98,16 +84,16 @@ fun SearchScreen(
 
     SearchScreenContent(
         state = state,
-        snackbarHostState = snackbarHostState,
-        onIntent = viewModel::onIntent
+        onIntent = viewModel::onIntent,
+        snackbarHostState = snackbarHostState
     )
 }
 
 @Composable
 internal fun SearchScreenContent(
     state: SearchState,
-    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    onIntent: (SearchIntent) -> Unit
+    onIntent: (SearchIntent) -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     val hazeState = remember { HazeState() }
     val topBarBlurColor = MaterialTheme.colorScheme.background
@@ -124,9 +110,9 @@ internal fun SearchScreenContent(
 
     Scaffold(
         snackbarHost = {
-            // 키보드 없으면 바텀바 위, 있으면 키보드 위
             DefaultSnackbarHost(
                 hostState = snackbarHostState,
+                hazeState = hazeState,
                 bottomBarPadding = BottomBarDefaults.PillSpace
             )
         },
@@ -145,45 +131,20 @@ internal fun SearchScreenContent(
                                 onIntent(SearchIntent.FocusSearchBar)
                             }
                         },
+                        onBackClick = {
+                            focusManager.clearFocus()
+                            onIntent(SearchIntent.ClearSearch)
+                        },
                         focusRequester = focusRequester,
                         hazeState = hazeState,
                         modifier = Modifier.fillMaxWidth()
                     )
                 },
-                navigationIcon = {
-                    AnimatedVisibility(
-                        visible = state.isSearchFocused,
-                        enter = fadeIn() + slideInHorizontally { -it } + expandHorizontally(),
-                        exit = fadeOut() + slideOutHorizontally { -it } + shrinkHorizontally()
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .bounceClick()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
-                                    focusManager.clearFocus()
-                                    onIntent(SearchIntent.ClearSearch)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_chevron_left),
-                                contentDescription = "뒤로가기"
-                            )
-                        }
-                    }
-                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color.Transparent
                 ),
                 modifier = Modifier
-                    .pointerInput(Unit) {
-                        detectTapGestures { /* 터치 이벤트 소비 */ }
-                    }
+                    .blockTouches()
                     .haloBlur(hazeState, HaloBlurs.fadeDown(topBarBlurColor))
             )
         }
@@ -242,6 +203,8 @@ internal fun SearchScreenContent(
                 HaloPullToRefreshBox(
                     isRefreshing = state.isRefreshing,
                     onRefresh = { onIntent(SearchIntent.RefreshRecommendations) },
+                    snackbarHostState = snackbarHostState,
+                    hazeState = hazeState,
                     modifier = Modifier.fillMaxSize(),
                     indicatorPadding = PaddingValues(top = topPadding)
                 ) {

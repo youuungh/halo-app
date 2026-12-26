@@ -78,7 +78,8 @@ private val previewWishlist = listOf(
 private fun WishlistScreenPreview() {
     HaloScreenPreview {
         WishlistScreenContent(
-            state = previewWishlistState()
+            state = previewWishlistState(),
+            onIntent = {}
         )
     }
 }
@@ -88,7 +89,8 @@ private fun WishlistScreenPreview() {
 private fun WishlistScreenLoadingPreview() {
     HaloScreenPreview {
         WishlistScreenContent(
-            state = previewWishlistLoadingState()
+            state = previewWishlistLoadingState(),
+            onIntent = {}
         )
     }
 }
@@ -98,7 +100,8 @@ private fun WishlistScreenLoadingPreview() {
 private fun WishlistScreenEmptyPreview() {
     HaloScreenPreview {
         WishlistScreenContent(
-            state = previewWishlistEmptyState()
+            state = previewWishlistEmptyState(),
+            onIntent = {}
         )
     }
 }
@@ -108,7 +111,8 @@ private fun WishlistScreenEmptyPreview() {
 private fun WishlistScreenErrorPreview() {
     HaloScreenPreview {
         WishlistScreenContent(
-            state = previewWishlistErrorState()
+            state = previewWishlistErrorState(),
+            onIntent = {}
         )
     }
 }

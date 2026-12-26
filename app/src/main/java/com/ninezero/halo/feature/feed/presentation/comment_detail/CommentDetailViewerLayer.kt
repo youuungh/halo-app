@@ -16,6 +16,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
+import com.ninezero.halo.core.ui.components.modifiers.likePop
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.core.ui.components.viewer.ViewerCountPill
@@ -26,10 +27,10 @@ import dev.chrisbanes.haze.HazeState
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
 
-/** 댓글 하트·답글 알약, 답글은 시트 대신 댓글 상세 화면으로 */
+/** 댓글 좋아요·답글 알약, 답글은 댓글 상세 화면으로 이동 */
 @Composable
 internal fun CommentViewerActions(commentId: Int, hazeState: HazeState, navigation: FeedViewerNavigation) {
-    val viewModel = viewerViewModel<CommentDetailViewModel>("viewer_comment_$commentId", "commentId" to commentId)
+    val viewModel = viewerViewModel<CommentDetailViewModel>("viewer_comment_$commentId", "commentId", commentId)
     val state by viewModel.collectAsState()
     val comment = state.parentComment ?: return
     val actionsEnabled = !comment.isBlinded && !comment.isDeleted
@@ -52,9 +53,9 @@ internal fun CommentViewerActions(commentId: Int, hazeState: HazeState, navigati
             } else {
                 null
             },
-            tint = if (comment.isLiked && actionsEnabled) Like else Color.White
+            tint = if (comment.isLiked && actionsEnabled) Like else Color.White,
+            modifier = Modifier.likePop(comment.isLiked)
         )
-        // 댓글 상세는 원글·조상 댓글 고정이 있어 뷰어 위로 화면을 올림
         ViewerCountPill(
             hazeState = hazeState,
             icon = painterResource(R.drawable.ic_post_comment),
@@ -68,7 +69,7 @@ internal fun CommentViewerActions(commentId: Int, hazeState: HazeState, navigati
 /** 댓글 좋아요 결과 스낵바·볼 수 없는 댓글이면 뷰어 닫기 */
 @Composable
 internal fun CommentViewerEffects(commentId: Int, snackbarBottomPadding: Dp, onDismissViewer: () -> Unit) {
-    val viewModel = viewerViewModel<CommentDetailViewModel>("viewer_comment_$commentId", "commentId" to commentId)
+    val viewModel = viewerViewModel<CommentDetailViewModel>("viewer_comment_$commentId", "commentId", commentId)
     val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 

@@ -23,7 +23,8 @@ import com.ninezero.halo.feature.subscription.domain.model.UserTierInfo
 import com.ninezero.halo.feature.subscription.domain.repository.SubscriptionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import org.orbitmvi.orbit.OrbitContainer
 import org.orbitmvi.orbit.OrbitContainerHost
@@ -48,7 +49,7 @@ class ProductDetailViewModel @Inject constructor(
 
     private val productId: Int = savedStateHandle.get<Int>("productId") ?: 0
 
-    // 중복 요청 방지 플래그
+    // 중복 요청 방지
     private var isWishlistInProgress = false
 
     override val container: OrbitContainer<ProductDetailState, ProductDetailState, ProductDetailSideEffect> =
@@ -58,6 +59,12 @@ class ProductDetailViewModel @Inject constructor(
         observeCartCount()
         loadProduct()
         refreshCartCount()
+    }
+
+    private fun observeCartCount() {
+        cartRepository.cartCount
+            .onEach { count -> intent { reduce { state.copy(cartItemCount = count) } } }
+            .launchIn(viewModelScope)
     }
 
     fun onIntent(intent: ProductDetailIntent) {
@@ -106,9 +113,8 @@ class ProductDetailViewModel @Inject constructor(
                     isLoading = false,
                     error = productResult.exceptionOrNull()?.message ?: "연결에 실패했습니다",
                     snackbarState = SnackbarState(
-                        message = productResult.exceptionOrNull()?.message ?: "연결에 실패했습니다",
-                        actionLabel = "재시도",
-                        // 재시도·dismiss 전까지 유지
+                        productResult.exceptionOrNull()?.message ?: "연결에 실패했습니다",
+                        actionLabel = Constants.SnackbarAction.RETRY,
                         persistent = true
                     )
                 )
@@ -147,7 +153,6 @@ class ProductDetailViewModel @Inject constructor(
                 }
             }
 
-            // 보조 데이터 별도 로드
             loadExtraData(creatorId)
         }
     }
@@ -241,7 +246,7 @@ class ProductDetailViewModel @Inject constructor(
             val roomId = sharedRoomIds.first()
             reduce {
                 state.copy(
-                    snackbarState = SnackbarState("메시지를 보냈습니다", actionLabel = "채팅 열기"),
+                    snackbarState = SnackbarState("메시지를 보냈습니다", actionLabel = Constants.SnackbarAction.OPEN_CHAT),
                     navigateRoomId = roomId
                 )
             }
@@ -287,10 +292,10 @@ class ProductDetailViewModel @Inject constructor(
 
     // 위시리스트
     private fun toggleWishlist() = intent {
+        val product = state.product ?: return@intent
         if (isWishlistInProgress) return@intent
         isWishlistInProgress = true
 
-        val product = state.product ?: run { isWishlistInProgress = false; return@intent }
         val prevIsWishlisted = state.isWishlisted
         val prevLikeCount = product.likeCount
 
@@ -305,24 +310,23 @@ class ProductDetailViewModel @Inject constructor(
 
         wishlistRepository.toggleWishlist(productId)
             .onSuccess { isWishlisted ->
-                // 서버 토글 결과로 확정
+                // 서버 결과로 맞춤
                 reduce {
                     state.copy(
                         isWishlisted = isWishlisted,
-                        product = state.product?.copy(likeCount = (prevLikeCount + if (isWishlisted) 1 else -1).coerceAtLeast(0))
+                        product = state.product?.copy(likeCount = (prevLikeCount + if (isWishlisted) 1 else -1).coerceAtLeast(0)),
+                        snackbarState = SnackbarState(if (isWishlisted) "위시리스트에 추가됨" else "위시리스트에서 제거됨")
                     )
                 }
-                val message = if (isWishlisted) "위시리스트에 추가됨" else "위시리스트에서 제거됨"
-                postSideEffect(ProductDetailSideEffect.ShowCenterToast(message))
             }
             .onFailure {
                 reduce {
                     state.copy(
                         isWishlisted = prevIsWishlisted,
-                        product = state.product?.copy(likeCount = prevLikeCount)
+                        product = state.product?.copy(likeCount = prevLikeCount),
+                        snackbarState = SnackbarState("위시리스트 변경에 실패했습니다")
                     )
                 }
-                reduce { state.copy(snackbarState = SnackbarState("위시리스트 변경에 실패했습니다")) }
             }
 
         isWishlistInProgress = false
@@ -337,7 +341,7 @@ class ProductDetailViewModel @Inject constructor(
         reduce { state.copy(showPurchaseSheet = false) }
     }
 
-    private fun updateQuantity(quantity: Int) = blockingIntent {  // 구매 버튼 직전 확정이 먼저 반영
+    private fun updateQuantity(quantity: Int) = blockingIntent {  // 구매 버튼을 누르기 전에 수량이 먼저 반영되게
         val maxSelectable = maxOf(
             1,
             minOf(state.product?.stock ?: 1, Constants.Commerce.MAX_CART_QUANTITY)
@@ -346,7 +350,7 @@ class ProductDetailViewModel @Inject constructor(
         reduce { state.copy(purchaseQuantity = clampedQuantity) }
     }
 
-    // 내 상품인지, 캐시가 비면 한 번 조회
+    // 내 상품인지 여부
     private suspend fun isOwnProduct(): Boolean {
         val myUserId = getCachedMyProfileUseCase()?.userId ?: getMyProfileUseCase().getOrNull()?.userId ?: return false
         return container.stateFlow.value.product?.creator?.id == myUserId
@@ -369,7 +373,7 @@ class ProductDetailViewModel @Inject constructor(
                     state.copy(
                         isAddingToCart = false,
                         showPurchaseSheet = false,
-                        snackbarState = SnackbarState("장바구니에 담았습니다", actionLabel = "보러가기")
+                        snackbarState = SnackbarState("장바구니에 담았습니다", actionLabel = Constants.SnackbarAction.OPEN_CART)
                     )
                 }
             }
@@ -394,28 +398,17 @@ class ProductDetailViewModel @Inject constructor(
             }
             return@intent
         }
-        // 장바구니를 거치지 않고 이 상품·수량만 결제
+        // 장바구니를 거치지 않고 바로 결제
         val quantity = state.purchaseQuantity
         reduce { state.copy(showPurchaseSheet = false) }
         postSideEffect(ProductDetailSideEffect.NavigateToDirectCheckout(productId, quantity))
-    }
-
-    private fun observeCartCount() {
-        viewModelScope.launch {
-            cartRepository.cartCount
-                .collectLatest { count ->
-                    intent {
-                        reduce { state.copy(cartItemCount = count) }
-                    }
-                }
-        }
     }
 
     private fun refreshCartCount() = intent {
         cartRepository.refreshCartCount()
     }
 
-    // 복귀 시 재고·가격·판매 상태 조용히 갱신
+    // 화면에 돌아오면 재고와 가격 다시 받음
     private fun refreshProduct() = intent {
         if (state.product == null) return@intent
         getProductUseCase(productId).onSuccess { product ->

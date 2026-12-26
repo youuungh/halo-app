@@ -6,7 +6,9 @@ import com.ninezero.halo.feature.feed.data.remote.api.ReportApi
 import com.ninezero.halo.feature.feed.data.remote.dto.ReportRequestDto
 import com.ninezero.halo.feature.feed.domain.repository.ReportRepository
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class ReportRepositoryImpl @Inject constructor(
     private val api: ReportApi
 ) : ReportRepository {

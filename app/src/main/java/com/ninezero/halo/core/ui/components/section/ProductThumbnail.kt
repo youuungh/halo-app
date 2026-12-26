@@ -41,7 +41,6 @@ import com.ninezero.halo.core.model.UserSummary
 import com.ninezero.halo.core.ui.components.badge.DealCountdownImageOverlay
 import com.ninezero.halo.core.ui.components.badge.MembershipBadge
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.core.ui.theme.LocalIsDarkTheme
@@ -50,6 +49,8 @@ import com.ninezero.halo.core.ui.theme.SoldOutBgLight
 import com.ninezero.halo.core.ui.theme.SoldOutTextDark
 import com.ninezero.halo.core.ui.theme.SoldOutTextLight
 import com.ninezero.halo.core.ui.theme.StarYellow
+import com.ninezero.halo.core.util.toFormattedCount
+import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.store.domain.model.Product
 import com.ninezero.halo.feature.store.domain.model.ProductStatus
 import com.ninezero.halo.feature.subscription.domain.model.SubscriptionPlanTier
@@ -58,7 +59,6 @@ import dev.chrisbanes.haze.hazeSource
 
 private val ThumbnailTagShape = RoundedCornerShape(5.dp)
 
-/** 상품 썸네일 */
 @Composable
 fun ProductThumbnail(
     product: Product,
@@ -67,7 +67,6 @@ fun ProductThumbnail(
     width: Dp? = 140.dp
 ) {
     val isDarkTheme = LocalIsDarkTheme.current
-    val numberFormat = rememberKoreanNumberFormat()
     val hazeState = remember { HazeState() }
     val thumbnailUrl = product.imageUrls.firstOrNull()
     val isDiscontinued = product.status == ProductStatus.DISCONTINUED
@@ -78,7 +77,7 @@ fun ProductThumbnail(
         modifier = modifier
             .then(if (width != null) Modifier.width(width) else Modifier)
             .bounceClick()
-            // 하단 라운드는 chip과 일치
+            // 아래 모서리는 칩과 같게
             .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -175,7 +174,7 @@ fun ProductThumbnail(
             }
 
             Text(
-                text = "${numberFormat.format(product.price)}원",
+                text = product.price.toFormattedPrice(),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = if (product.isDealActive) MaterialTheme.colorScheme.error
@@ -202,7 +201,7 @@ fun ProductThumbnail(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = " (${product.reviewCount})",
+                    text = " (${product.reviewCount.toFormattedCount()})",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Normal,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -271,14 +270,10 @@ fun ProductThumbnail(
     }
 }
 
-/** 상품 썸네일 스켈레톤 */
 @Composable
-fun ProductThumbnailSkeleton(
-    modifier: Modifier = Modifier,
-    width: Dp = 140.dp
-) {
+fun ProductThumbnailSkeleton(modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier.width(width)
+        modifier = modifier.width(140.dp)
     ) {
         Box(
             modifier = Modifier
@@ -315,7 +310,6 @@ fun ProductThumbnailSkeleton(
     }
 }
 
-/** 썸네일 뱃지 */
 @Composable
 private fun ThumbnailTag(text: String, large: Boolean, modifier: Modifier = Modifier) {
     Text(

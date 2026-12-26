@@ -6,6 +6,7 @@ data class Notification(
     val senderUsername: String?,
     val senderAvatarUrl: String?,
     val type: String,
+    val title: String,
     val message: String,
     val targetType: String?,
     val targetId: Int?,

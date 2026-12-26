@@ -7,6 +7,7 @@ import com.ninezero.halo.feature.chat.data.remote.dto.MessageDto
 import com.ninezero.halo.feature.chat.data.remote.dto.MessageReadEventDto
 import com.ninezero.halo.feature.chat.data.remote.dto.RoomArchivedEventDto
 import com.ninezero.halo.feature.chat.data.remote.dto.RoomClearedEventDto
+import com.ninezero.halo.feature.chat.data.remote.dto.RoomMutedEventDto
 import com.ninezero.halo.feature.chat.data.remote.dto.RoomReadEventDto
 import com.ninezero.halo.feature.chat.data.remote.dto.toDomain
 import com.ninezero.halo.feature.chat.domain.model.ChatEvent
@@ -55,12 +56,17 @@ class ChatEventRepositoryImpl @Inject constructor(
                     ChatEvent.RoomArchived(dto.roomId, dto.archived)
                 }
 
+                RealtimeFrameType.ROOM_MUTED -> frame.data?.let {
+                    val dto = json.decodeFromJsonElement<RoomMutedEventDto>(it)
+                    ChatEvent.RoomMuted(dto.roomId, dto.muted)
+                }
+
                 RealtimeFrameType.ROOM_CLEARED -> frame.data?.let {
                     ChatEvent.RoomCleared(json.decodeFromJsonElement<RoomClearedEventDto>(it).roomId)
                 }
 
                 RealtimeFrameType.CONNECTED -> ChatEvent.Connected
-                RealtimeFrameType.ERROR -> ChatEvent.Error(frame.message ?: "연결 실패")
+                RealtimeFrameType.ERROR -> ChatEvent.Error(frame.message ?: "연결에 실패했습니다")
                 else -> null
             }
         } catch (e: Exception) {

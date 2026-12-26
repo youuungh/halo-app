@@ -36,6 +36,13 @@ class TokenManager @Inject constructor(  // Keystore 암호화, 복호화 실패
     @param:ApplicationContext private val context: Context,
     private val cipher: TokenCipher
 ) : TokenStore, TokenProvider {
+    companion object {
+        private val ACCESS_TOKEN_KEY = stringPreferencesKey("access_token")
+        private val REFRESH_TOKEN_KEY = stringPreferencesKey("refresh_token")
+        private val EXPIRES_AT_KEY = longPreferencesKey("access_token_expires_at")
+        private val USER_ID_KEY = intPreferencesKey("user_id")
+    }
+
     private val dataStore = context.tokenDataStore
 
     @Volatile private var cachedAccessToken: String? = null
@@ -48,42 +55,12 @@ class TokenManager @Inject constructor(  // Keystore 암호화, 복호화 실패
     private val _loggedIn = MutableStateFlow(false)
     val loggedIn: StateFlow<Boolean> = _loggedIn.asStateFlow()
 
-    // access token 회전 성공 시 방출, 소켓 재연결용
+    // 토큰이 갱신되면 알림, 소켓 재연결용
     private val _tokenRefreshed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val tokenRefreshed: SharedFlow<Unit> = _tokenRefreshed.asSharedFlow()
 
-    private fun publishLoginState() {
-        _loggedIn.value = cachedAccessToken != null
-    }
-
-    companion object {
-        private val ACCESS_TOKEN_KEY = stringPreferencesKey("access_token")
-        private val REFRESH_TOKEN_KEY = stringPreferencesKey("refresh_token")
-        private val EXPIRES_AT_KEY = longPreferencesKey("access_token_expires_at")
-        private val USER_ID_KEY = intPreferencesKey("user_id")
-    }
-
-    /** 캐시 1회 로드 */
-    private suspend fun ensureLoaded() {  // mutex 직렬화
-        if (loaded) return
-        loadMutex.withLock {
-            if (loaded) return
-            val prefs = dataStore.data.firstOrNull()
-            cachedAccessToken = prefs?.get(ACCESS_TOKEN_KEY)?.let { cipher.decrypt(it) }
-            cachedRefreshToken = prefs?.get(REFRESH_TOKEN_KEY)?.let { cipher.decrypt(it) }
-            cachedExpiresAtMs = prefs?.get(EXPIRES_AT_KEY)
-            cachedUserId = prefs?.get(USER_ID_KEY)
-            loaded = true
-            publishLoginState()
-        }
-    }
-
-    /** 남은 초를 절대 만료 시각으로 */
-    private fun expiresAtFrom(expiresInSeconds: Long?): Long? =
-        expiresInSeconds?.let { System.currentTimeMillis() + it * 1000 }
-
     /** 토큰과 사용자 id 저장 */
-    override suspend fun saveLoginResult(token: AuthToken, userId: Int) {  // 단일 DataStore 트랜잭션
+    override suspend fun saveLoginResult(token: AuthToken, userId: Int) {
         val expiresAtMs = expiresAtFrom(token.expiresIn)
         dataStore.edit { preferences ->
             preferences[ACCESS_TOKEN_KEY] = cipher.encrypt(token.accessToken)
@@ -104,7 +81,7 @@ class TokenManager @Inject constructor(  // Keystore 암호화, 복호화 실패
         return cachedAccessToken
     }
 
-    override fun getAccessTokenBlocking(): String? {  // 캐시 없으면 1회 runBlocking
+    override fun getAccessTokenBlocking(): String? {  // 캐시가 없을 때만 저장소에서 읽음
         if (loaded) return cachedAccessToken
         return runBlocking {
             ensureLoaded()
@@ -171,4 +148,27 @@ class TokenManager @Inject constructor(  // Keystore 암호화, 복호화 실패
         }
         cachedUserId = null
     }
+
+    private fun publishLoginState() {
+        _loggedIn.value = cachedAccessToken != null
+    }
+
+    /** 캐시 1회 로드 */
+    private suspend fun ensureLoaded() {
+        if (loaded) return
+        loadMutex.withLock {
+            if (loaded) return
+            val prefs = dataStore.data.firstOrNull()
+            cachedAccessToken = prefs?.get(ACCESS_TOKEN_KEY)?.let { cipher.decrypt(it) }
+            cachedRefreshToken = prefs?.get(REFRESH_TOKEN_KEY)?.let { cipher.decrypt(it) }
+            cachedExpiresAtMs = prefs?.get(EXPIRES_AT_KEY)
+            cachedUserId = prefs?.get(USER_ID_KEY)
+            loaded = true
+            publishLoginState()
+        }
+    }
+
+    /** 남은 초를 절대 만료 시각으로 */
+    private fun expiresAtFrom(expiresInSeconds: Long?): Long? =
+        expiresInSeconds?.let { System.currentTimeMillis() + it * 1000 }
 }

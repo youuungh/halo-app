@@ -6,18 +6,17 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 
 /** 미디어 morph용 SharedTransitionScope */
-val LocalMediaSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { null }  // null이면 morph 없음
+val LocalMediaSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { null }
 
 /** 뷰어에 떠 있는 미디어 키 */
-val LocalActiveViewerMediaKey = compositionLocalOf<String?> { null }  // 닫혀 있으면 null
+val LocalActiveViewerMediaKey = compositionLocalOf<String?> { null }
 
-/** 미디어 morph 키 */
-fun mediaSharedKey(url: String, ownerKey: String? = null): String =  // 같은 URL 중복 렌더 시 ownerKey로 구분
+fun mediaSharedKey(url: String, ownerKey: String? = null): String =  // 같은 사진이 여러 곳에 있으면 ownerKey로 구분
     if (ownerKey == null) "media-viewer:$url" else "media-viewer:$ownerKey:$url"
 
 /** 미디어 썸네일 shared element */
 @Composable
-fun Modifier.mediaSharedElement(  // scope null이면 그대로, 활성 키면 자리 숨김
+fun Modifier.mediaSharedElement(
     scope: SharedTransitionScope?,
     activeKey: String?,
     url: String,

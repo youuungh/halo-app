@@ -19,12 +19,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -39,20 +37,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.components.bottomsheet.FloatingBottomSheet
 import com.ninezero.halo.core.ui.components.bottomsheet.SheetHeader
+import com.ninezero.halo.core.ui.components.bottomsheet.rememberHaloSheetState
 import com.ninezero.halo.core.ui.components.button.PrimaryButton
 import com.ninezero.halo.core.ui.components.button.PrimaryButtonStyle
 import com.ninezero.halo.core.ui.components.input.CouponCodeInputField
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
 import com.ninezero.halo.core.ui.components.modifiers.cardBorder
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
 import com.ninezero.halo.core.ui.components.toggle.SelectionRadio
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.core.util.Constants
 import com.ninezero.halo.core.util.toFormattedDate
+import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.coupon.domain.model.Coupon
 import com.ninezero.halo.feature.coupon.domain.model.CouponType
 import com.ninezero.halo.feature.coupon.domain.model.UserCouponStatus
@@ -61,7 +61,6 @@ import com.ninezero.halo.feature.store.domain.model.isCouponUsable
 import com.ninezero.halo.feature.store.presentation.checkout.CouponCreatorInfo
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
-import java.text.NumberFormat
 
 // 하단 버튼 48 + 위아래 여백
 private val BottomButtonArea = 84.dp
@@ -85,7 +84,7 @@ fun CouponSelectBottomSheet(
     onRetry: () -> Unit,
     onClaimErrorDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberHaloSheetState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     FloatingBottomSheet(
@@ -110,11 +109,11 @@ fun CouponSelectBottomSheet(
                 onApply = onApply,
                 onDismiss = onDismiss,
                 onRetry = onRetry,
-                // 쿠폰 수·로딩과 상관없이 높이 고정, 목록만 스크롤
+                // 쿠폰 수와 상관없이 시트 높이 고정
                 modifier = Modifier.fillMaxHeight()
             )
 
-            // 시트 window에 가려지지 않게 시트 안에서 표시
+            // 시트 창에 가려지지 않게 시트 안에서 표시
             DefaultSnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
@@ -142,7 +141,6 @@ private fun CouponSelectContent(
     modifier: Modifier = Modifier,
     isLoading: Boolean = false,
     error: String? = null,
-    numberFormat: NumberFormat = rememberKoreanNumberFormat(),
     onToggleCoupon: (Coupon) -> Unit = {},
     onUpdateCouponCode: (String) -> Unit = {},
     onClaimCoupon: () -> Unit = {},
@@ -156,7 +154,7 @@ private fun CouponSelectContent(
         couponInfoByCreator.keys.mapNotNull { creatorId -> grouped[creatorId]?.let { creatorId to it } }
     }
     val totalDiscount = remember(draftSelectedCoupons, orderAmountByCreatorId) {
-        draftSelectedCoupons.entries.sumOf { (creatorId, coupon) ->
+        draftSelectedCoupons.entries.sumOf { [creatorId, coupon] ->
             calcCouponBenefit(coupon, orderAmountByCreatorId[creatorId] ?: 0L)
         }
     }
@@ -164,14 +162,13 @@ private fun CouponSelectContent(
     val surface = MaterialTheme.colorScheme.surface
     val hazeState = remember { HazeState() }
     val listState = rememberLazyListState()
-    // 목록이 상단 밑으로 들어갈 때만 경계선
+    // 스크롤했을 때만 구분선 표시
     val dividerAlpha by animateFloatAsState(
         targetValue = if (listState.canScrollBackward) 1f else 0f,
         label = "couponHeaderDivider"
     )
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // 위는 흰 면 고정, 목록이 밑으로 들어가면 선만
         SheetHeader(
             title = "할인쿠폰",
             onClose = onDismiss,
@@ -194,7 +191,7 @@ private fun CouponSelectContent(
                 .weight(1f)
                 .padding(top = 6.dp)
         ) {
-            // 목록은 버튼 아래로 흐르고 버튼 뒤는 점점 흐려짐
+            // 목록이 버튼 뒤로 흐려지며 지나감
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -211,7 +208,6 @@ private fun CouponSelectContent(
                         }
                     }
 
-                    // 불러오기 실패는 "쿠폰 없음"과 구분
                     error != null -> {
                         CouponSheetMessage(
                             title = "쿠폰을 불러오지 못했습니다",
@@ -235,13 +231,12 @@ private fun CouponSelectContent(
                             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = BottomButtonArea),
                             overscrollEffect = null
                         ) {
-                            items(couponsByCreator, key = { (creatorId, _) -> creatorId }) { (creatorId, creatorCoupons) ->
+                            items(couponsByCreator, key = { [creatorId, _] -> creatorId }) { [creatorId, creatorCoupons] ->
                                 CreatorCouponGroup(
                                     creatorInfo = couponInfoByCreator.getValue(creatorId),
                                     coupons = creatorCoupons,
                                     orderAmount = orderAmountByCreatorId[creatorId] ?: 0L,
                                     selectedCoupon = draftSelectedCoupons[creatorId],
-                                    numberFormat = numberFormat,
                                     onToggleCoupon = onToggleCoupon
                                 )
                             }
@@ -250,9 +245,7 @@ private fun CouponSelectContent(
                 }
             }
 
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            HaloDivider(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .graphicsLayer { alpha = dividerAlpha }
@@ -273,7 +266,7 @@ private fun CouponSelectContent(
                     )
                 } else {
                     PrimaryButton(
-                        text = if (totalDiscount > 0L) "${numberFormat.format(totalDiscount)}원 할인 적용" else "쿠폰 없이 확인",
+                        text = if (totalDiscount > 0L) "${totalDiscount.toFormattedPrice()} 할인 적용" else "쿠폰 없이 확인",
                         onClick = onApply,
                         enabled = !isLoading
                     )
@@ -289,13 +282,12 @@ private fun CreatorCouponGroup(
     coupons: List<Coupon>,
     orderAmount: Long,
     selectedCoupon: Coupon?,
-    numberFormat: NumberFormat,
     onToggleCoupon: (Coupon) -> Unit
 ) {
-    // 쓸 수 있는 쿠폰 중 할인이 가장 큰 것
+    // 할인이 가장 큰 쿠폰
     val bestCouponId = remember(coupons, orderAmount, creatorInfo) {
         coupons
-            .filter { couponBlockReason(it, orderAmount, creatorInfo, numberFormat) == null }
+            .filter { couponBlockReason(it, orderAmount, creatorInfo) == null }
             .maxByOrNull { calcCouponBenefit(it, orderAmount) }
             ?.takeIf { calcCouponBenefit(it, orderAmount) > 0L }
             ?.id
@@ -316,17 +308,16 @@ private fun CreatorCouponGroup(
                 .cardBorder(shape)
                 .clip(shape)
         ) {
-            val hasUsableCoupon = coupons.any { couponBlockReason(it, orderAmount, creatorInfo, numberFormat) == null }
+            val hasUsableCoupon = coupons.any { couponBlockReason(it, orderAmount, creatorInfo) == null }
             coupons.forEachIndexed { index, coupon ->
                 if (index > 0) CouponRowDivider()
-                val blockReason = couponBlockReason(coupon, orderAmount, creatorInfo, numberFormat)
+                val blockReason = couponBlockReason(coupon, orderAmount, creatorInfo)
                 CouponOptionRow(
                     coupon = coupon,
                     benefit = calcCouponBenefit(coupon, orderAmount),
                     blockReason = blockReason,
                     isSelected = selectedCoupon?.id == coupon.id,
                     isBest = coupon.id == bestCouponId,
-                    numberFormat = numberFormat,
                     onClick = { onToggleCoupon(coupon) }
                 )
             }
@@ -359,15 +350,14 @@ private fun CouponOptionRow(
     blockReason: String?,
     isSelected: Boolean,
     isBest: Boolean,
-    numberFormat: NumberFormat,
     onClick: () -> Unit
 ) {
     val isEnabled = blockReason == null
     val conditions = listOfNotNull(
         coupon.minOrderAmount?.takeIf { it > 0L }
-            ?.let { "${numberFormat.format(it)}원 이상 구매 시" },
+            ?.let { "${it.toFormattedPrice()} 이상 구매 시" },
         coupon.maxDiscountAmount?.takeIf { coupon.type == CouponType.PERCENTAGE }
-            ?.let { "최대 ${numberFormat.format(it)}원" }
+            ?.let { "최대 ${it.toFormattedPrice()}" }
     ).joinToString(" · ")
 
     Row(
@@ -412,7 +402,7 @@ private fun CouponOptionRow(
                     if (coupon.daysRemaining in 0..Constants.Commerce.COUPON_EXPIRING_SOON_DAYS) {
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (coupon.daysRemaining == 0) "D-day" else "D-${coupon.daysRemaining}",
+                            text = if (coupon.daysRemaining == 0) "D-Day" else "D-${coupon.daysRemaining}",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.error,
@@ -434,7 +424,7 @@ private fun CouponOptionRow(
                     text = if (coupon.type == CouponType.FREE_SHIPPING) {
                         "무료배송"
                     } else {
-                        "${numberFormat.format(benefit)}원 할인"
+                        "${benefit.toFormattedPrice()} 할인"
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
@@ -462,11 +452,7 @@ private fun CouponOptionRow(
 
 @Composable
 private fun CouponRowDivider() {
-    HorizontalDivider(
-        thickness = 0.5.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-        modifier = Modifier.padding(horizontal = 14.dp)
-    )
+    HaloDivider(modifier = Modifier.padding(horizontal = 14.dp))
 }
 
 @Composable
@@ -514,16 +500,15 @@ private fun CouponSheetMessage(
     }
 }
 
-/** 쓸 수 없는 이유, 서버 조건과 같음 */
+/** 쿠폰을 쓸 수 없는 이유, 서버와 같은 조건 */
 private fun couponBlockReason(
     coupon: Coupon,
     orderAmount: Long,
-    creatorInfo: CouponCreatorInfo,
-    numberFormat: NumberFormat
+    creatorInfo: CouponCreatorInfo
 ): String? {
     if (!isCouponUsable(coupon, orderAmount)) {
         val minAmount = coupon.minOrderAmount ?: 0L
-        return "${numberFormat.format(minAmount - orderAmount)}원 더 담으면 사용 가능"
+        return "${(minAmount - orderAmount).toFormattedPrice()} 더 담으면 사용 가능"
     }
     if (coupon.type == CouponType.FREE_SHIPPING && creatorInfo.freeShipBlockReason != null) {
         return creatorInfo.freeShipBlockReason

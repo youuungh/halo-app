@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -16,15 +15,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
+import com.ninezero.halo.core.util.toFormattedNumber
+import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.store.presentation.components.CreatorEarnLines
 import com.ninezero.halo.feature.store.presentation.components.CreatorPriceLine
 import com.ninezero.halo.feature.store.presentation.components.CreatorShippingLines
 import com.ninezero.halo.feature.store.presentation.components.FreeShippingReason
 import com.ninezero.halo.feature.store.presentation.components.PriceBreakdownRow
-import java.text.NumberFormat
 
 /** 결제 금액 내역 */
 @Composable
@@ -35,31 +35,26 @@ fun PaymentAmountSection(
     shippingFee: Long,
     creatorLines: List<CreatorPriceLine>,
     usedPoints: Int,
-    paymentAmount: Long,
-    numberFormat: NumberFormat
+    paymentAmount: Long
 ) {
     val discountColor = MaterialTheme.colorScheme.error
 
     CheckoutCard {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            PriceBreakdownRow("상품 금액", "${numberFormat.format(productAmount)}원")
+            PriceBreakdownRow("상품 금액", productAmount.toFormattedPrice())
             if (productDiscount > 0L) {
-                PriceBreakdownRow("상품 할인", "-${numberFormat.format(productDiscount)}원", discountColor)
+                PriceBreakdownRow("상품 할인", "-${productDiscount.toFormattedPrice()}", discountColor)
             }
             if (couponDiscount > 0L) {
-                PriceBreakdownRow("쿠폰 할인", "-${numberFormat.format(couponDiscount)}원", discountColor)
+                PriceBreakdownRow("쿠폰 할인", "-${couponDiscount.toFormattedPrice()}", discountColor)
             }
-            PriceBreakdownRow("배송비", "${numberFormat.format(shippingFee)}원")
-            CreatorShippingLines(lines = creatorLines, numberFormat = numberFormat)
+            PriceBreakdownRow("배송비", shippingFee.toFormattedPrice())
+            CreatorShippingLines(lines = creatorLines)
             if (usedPoints > 0) {
-                PriceBreakdownRow("포인트 사용", "-${numberFormat.format(usedPoints)}원", discountColor)
+                PriceBreakdownRow("포인트 사용", "-${usedPoints.toFormattedPrice()}", discountColor)
             }
 
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                modifier = Modifier.padding(vertical = 10.dp)
-            )
+            HaloDivider(modifier = Modifier.padding(vertical = 10.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -73,7 +68,7 @@ fun PaymentAmountSection(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "${numberFormat.format(paymentAmount.coerceAtLeast(0L))}원",
+                    text = paymentAmount.coerceAtLeast(0L).toFormattedPrice(),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -82,10 +77,10 @@ fun PaymentAmountSection(
             Spacer(modifier = Modifier.height(4.dp))
             PriceBreakdownRow(
                 label = "구매 시 적립",
-                value = "${numberFormat.format(creatorLines.sumOf { it.earnPoints })}P",
+                value = "${creatorLines.sumOf { it.earnPoints }.toFormattedNumber()}P",
                 small = true
             )
-            CreatorEarnLines(lines = creatorLines, numberFormat = numberFormat)
+            CreatorEarnLines(lines = creatorLines)
         }
     }
 }
@@ -128,8 +123,7 @@ private fun PaymentAmountSectionPreview() {
                         )
                     ),
                     usedPoints = 0,
-                    paymentAmount = 80_000L,
-                    numberFormat = rememberKoreanNumberFormat()
+                    paymentAmount = 80_000L
                 )
             }
         }

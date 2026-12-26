@@ -23,7 +23,7 @@ class OrderCompleteViewModel @Inject constructor(
         loadOrder()
     }
 
-    // 요약 카드용, 실패는 알리지 않음
+    // 실패하면 요약 카드만 숨김
     private fun loadOrder() = intent {
         orderRepository.getOrder(orderId).onSuccess { order ->
             reduce { state.copy(order = order) }

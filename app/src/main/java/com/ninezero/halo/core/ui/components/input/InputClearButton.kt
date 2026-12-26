@@ -18,7 +18,6 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 
-/** 입력 지우기 버튼 */
 @Composable
 fun InputClearButton(
     onClick: () -> Unit,

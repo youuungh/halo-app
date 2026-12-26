@@ -1,6 +1,7 @@
 package com.ninezero.halo.feature.feed.presentation.reply
 
 import android.net.Uri
+import com.ninezero.halo.core.model.UserSummary
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarState
 import com.ninezero.halo.feature.feed.domain.model.Comment
 import com.ninezero.halo.feature.feed.domain.model.Post
@@ -8,9 +9,11 @@ import com.ninezero.halo.feature.profile.domain.model.UserProfile
 
 data class ReplyState(
     val post: Post? = null,
-    val parentComment: Comment? = null,  // CommentDetail에서 이동 시 부모 댓글
+    val parentComment: Comment? = null,
+    val isReplyToComment: Boolean = false,
     val myProfile: UserProfile? = null,
     val replyContent: String = "",
+    val mentionUsers: List<UserSummary> = emptyList(),
     val selectedMediaUris: List<Uri> = emptyList(),
     val isSubmitting: Boolean = false,
     val snackbarState: SnackbarState? = null
@@ -18,6 +21,7 @@ data class ReplyState(
 
 sealed interface ReplyIntent {
     data class UpdateReplyContent(val content: String) : ReplyIntent
+    data class SearchMention(val username: String?) : ReplyIntent  // null이면 목록 닫기
     data class AddMedia(val uris: List<Uri>) : ReplyIntent
     data class RemoveMedia(val uri: Uri) : ReplyIntent
     data object ClearAllMedia : ReplyIntent
@@ -29,5 +33,5 @@ sealed interface ReplyIntent {
 
 sealed interface ReplySideEffect {
     data object NavigateBack : ReplySideEffect
-    data object ReplySubmitted : ReplySideEffect  // 게시 요청 완료
+    data object ReplySubmitted : ReplySideEffect
 }

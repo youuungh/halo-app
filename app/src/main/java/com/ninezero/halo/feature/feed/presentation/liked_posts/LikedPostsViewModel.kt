@@ -18,11 +18,13 @@ import com.ninezero.halo.feature.feed.domain.usecase.CacheCommentsUseCase
 import com.ninezero.halo.feature.feed.domain.usecase.DeleteCommentUseCase
 import com.ninezero.halo.feature.feed.domain.usecase.DeletePostUseCase
 import com.ninezero.halo.feature.feed.domain.usecase.TogglePinPostUseCase
+import com.ninezero.halo.feature.profile.domain.usecase.GetCachedMyProfileUseCase
 import com.ninezero.halo.feature.profile.domain.usecase.GetMyProfileUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import org.orbitmvi.orbit.OrbitContainer
 import org.orbitmvi.orbit.OrbitContainerHost
 import org.orbitmvi.orbit.viewmodel.orbitContainer
@@ -42,16 +44,16 @@ class LikedPostsViewModel @Inject constructor(
     private val togglePinPostUseCase: TogglePinPostUseCase,
     private val cacheCommentsUseCase: CacheCommentsUseCase,
     private val getCurrentUserIdUseCase: GetCurrentUserIdUseCase,
+    private val getCachedMyProfileUseCase: GetCachedMyProfileUseCase,
     private val getMyProfileUseCase: GetMyProfileUseCase
 ) : ViewModel(), OrbitContainerHost<LikedPostsState, LikedPostsState, LikedPostsSideEffect> {
 
-    // init에서 즉시 로드하므로 초기 상태를 로딩으로 둠
     override val container: OrbitContainer<LikedPostsState, LikedPostsState, LikedPostsSideEffect> =
         orbitContainer(LikedPostsState(isLoading = true))
 
-    private val listGeneration = ListGeneration()  // 새로고침 뒤 늦게 온 더보기 응답 버림
+    private val listGeneration = ListGeneration()  // 새로고침 전에 보낸 더보기 응답 무시용
 
-    // 빠진 항목 판별용, init보다 앞에 둘 것
+    // init에서 쓰므로 그보다 먼저 선언
     private var cachedPostIds: Set<Int> = emptySet()
     private var cachedCommentIds: Set<Int> = emptySet()
 
@@ -59,6 +61,31 @@ class LikedPostsViewModel @Inject constructor(
         observeCache()
         loadCurrentUser()
         loadItems()
+    }
+
+    private fun observeCache() {
+        combine(
+            postRepository.observeCachedPosts(),
+            commentRepository.observeCachedComments()
+        ) { posts, comments ->
+            posts.associateBy { it.id } to comments
+        }.onEach { [postsById, commentsById] ->
+            // 다른 화면에서 삭제된 글은 목록에서도 제거
+            val previousPostIds = cachedPostIds
+            val previousCommentIds = cachedCommentIds
+            cachedPostIds = postsById.keys
+            cachedCommentIds = commentsById.keys
+            intent {
+                reduce {
+                    state.syncWithCache(
+                        postsById = postsById,
+                        commentsById = commentsById,
+                        previousPostIds = previousPostIds,
+                        previousCommentIds = previousCommentIds
+                    )
+                }
+            }
+        }.launchIn(viewModelScope)
     }
 
     fun onIntent(intent: LikedPostsIntent) {
@@ -94,11 +121,11 @@ class LikedPostsViewModel @Inject constructor(
             is LikedPostsIntent.SharePost -> sharePost(intent.postId)
             is LikedPostsIntent.DismissShareSheet -> dismissShareSheet()
             is LikedPostsIntent.ShareCompleted -> shareCompleted(intent.sharedRoomIds, intent.recipientCount)
-            // 네비게이션
+            // 내비게이션
             is LikedPostsIntent.NavigateToPostDetail -> navigateToPostDetail(intent.postId)
             is LikedPostsIntent.NavigateToCommentDetail -> navigateToCommentDetail(intent.commentId)
             is LikedPostsIntent.NavigateToUserProfile -> navigateToUserProfile(intent.userId)
-            // Snackbar
+            // 스낵바
             is LikedPostsIntent.SnackbarDismissed -> dismissSnackbar()
         }
     }
@@ -107,10 +134,8 @@ class LikedPostsViewModel @Inject constructor(
         val userId = getCurrentUserIdUseCase()
         reduce { state.copy(currentUserId = userId) }
 
-        getMyProfileUseCase()
-            .onSuccess { profile ->
-                reduce { state.copy(isCurrentUserCreator = profile.isCreator) }
-            }
+        val profile = getCachedMyProfileUseCase() ?: getMyProfileUseCase().getOrNull()
+        reduce { state.copy(isCurrentUserCreator = profile?.isCreator == true) }
     }
 
     // 데이터 로딩
@@ -125,7 +150,7 @@ class LikedPostsViewModel @Inject constructor(
                 if (state.selectedTab != tab) return@intent
                 listGeneration.next()
                 cacheLoadedItems(items)
-                // 다 걸러진 페이지면 로딩 표시를 유지한 채 이어 받음
+                // 받은 항목이 모두 걸러졌으면 다음 페이지까지 로딩 유지
                 val chain = items.isEmpty() && nextCursor != null
                 reduce {
                     state.copy(
@@ -137,12 +162,12 @@ class LikedPostsViewModel @Inject constructor(
                 }
                 if (chain) loadMoreItems(chained = true)
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 if (state.selectedTab != tab) return@intent
                 reduce {
                     state.copy(
                         isLoading = false,
-                        error = e.message ?: "좋아요 목록을 불러올 수 없습니다"
+                        error = error.message ?: "좋아요 목록을 불러올 수 없습니다"
                     )
                 }
             }
@@ -161,7 +186,6 @@ class LikedPostsViewModel @Inject constructor(
                 }
                 listGeneration.next()
                 cacheLoadedItems(items)
-                // 목록을 갈아끼운 쪽이 로딩 표시를 맡음
                 val chain = items.isEmpty() && nextCursor != null
                 reduce {
                     state.copy(
@@ -174,18 +198,18 @@ class LikedPostsViewModel @Inject constructor(
                 }
                 if (chain) loadMoreItems(chained = true)
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 reduce {
                     state.copy(
                         isRefreshing = false,
-                        snackbarState = SnackbarState(message = e.message ?: "새로고침 실패")
+                        snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)
                     )
                 }
             }
     }
 
-    // chained는 갈아끼운 쪽의 이어 받기, 로딩 가드 건너뜀
-    private fun loadMoreItems(chained: Boolean = false): Job = intent {  // 자기를 다시 불러 타입 명시
+    // chained = 모두 걸러진 페이지에 이어서 받는 요청, 로딩 중에도 진행
+    private fun loadMoreItems(chained: Boolean = false): Job = intent {
         if ((state.isLoading && !chained) || !state.hasMore) return@intent
 
         reduce { state.copy(isLoading = true) }
@@ -195,15 +219,15 @@ class LikedPostsViewModel @Inject constructor(
         val generation = listGeneration.current()
         val cursor = state.nextCursor
         likeRepository.getMyLikedItems(targetType, cursor = cursor, limit = PAGE_SIZE)
-            .onSuccess { (newItems, nextCursor) ->
+            .onSuccess { [newItems, nextCursor] ->
                 if (state.selectedTab != tab) return@intent
                 if (listGeneration.current() != generation) {
-                    // 목록 수가 그대로면 트리거가 안 걸려 다시 요청
+                    // 목록 수가 같으면 자동으로 더 불러오지 않아 직접 요청
                     if (!state.isLoading && state.items.isNotEmpty()) loadMoreItems()
                     return@intent
                 }
                 cacheLoadedItems(newItems)
-                // 목록 수가 그대로면 스크롤 트리거가 다시 안 걸려 이어 받음
+                // 받은 항목이 없으면 다음 페이지까지 이어서 요청
                 val chain = newItems.isEmpty() && nextCursor != null
                 reduce {
                     state.copy(
@@ -215,12 +239,12 @@ class LikedPostsViewModel @Inject constructor(
                 }
                 if (chain) loadMoreItems(chained = true)
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 if (state.selectedTab != tab || listGeneration.current() != generation) return@intent
                 reduce {
                     state.copy(
                         isLoading = false,
-                        snackbarState = SnackbarState(message = e.message ?: "더 불러오기 실패")
+                        snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")
                     )
                 }
             }
@@ -228,7 +252,7 @@ class LikedPostsViewModel @Inject constructor(
 
     private fun selectTab(tabIndex: Int) = intent {
         if (state.selectedTab == tabIndex) return@intent
-        listGeneration.next()  // 탭을 빠르게 오가도 옛 탭 더보기가 붙지 않게
+        listGeneration.next()  // 이전 탭의 더보기 응답 무시
         reduce { state.copy(selectedTab = tabIndex, items = emptyList(), nextCursor = null, hasMore = true) }
         loadItems()
     }
@@ -238,7 +262,7 @@ class LikedPostsViewModel @Inject constructor(
     private fun likePost(postId: Int) = intent {
         postMutationDelegate.togglePostLike(postId, shouldLike = true)
             ?.onFailure {
-                reduce { state.copy(snackbarState = SnackbarState("좋아요 실패")) }
+                reduce { state.copy(snackbarState = SnackbarState("좋아요에 실패했습니다")) }
             }
     }
 
@@ -247,7 +271,7 @@ class LikedPostsViewModel @Inject constructor(
         val removed = state.items.getOrNull(index)
         postMutationDelegate.togglePostLike(postId, shouldLike = false)
             ?.onSuccess {
-                // 좋아요 화면이므로 좋아요 해제 시 목록에서 제거
+                // 좋아요를 취소하면 목록에서 제거
                 reduce {
                     state.copy(
                         items = state.items.filter {
@@ -257,7 +281,12 @@ class LikedPostsViewModel @Inject constructor(
                 }
             }
             ?.onFailure {
-                reduce { state.copy(items = state.items.restoredIfMissing(index, removed), snackbarState = SnackbarState("좋아요 취소 실패")) }
+                reduce {
+                    state.copy(
+                        items = state.items.restoredIfMissing(index, removed),
+                        snackbarState = SnackbarState("좋아요 취소에 실패했습니다")
+                    )
+                }
             }
     }
 
@@ -265,7 +294,7 @@ class LikedPostsViewModel @Inject constructor(
         val targetItem = state.items.find {
             it.targetType == LikeTargetType.POST && it.targetId == postId
         }
-        val shouldBookmark = !(targetItem?.post?.isBookmarked ?: false)
+        val shouldBookmark = targetItem?.post?.isBookmarked != true
 
         postMutationDelegate.togglePostBookmark(postId, shouldBookmark)
             ?.onSuccess {
@@ -276,7 +305,7 @@ class LikedPostsViewModel @Inject constructor(
                 }
             }
             ?.onFailure {
-                reduce { state.copy(snackbarState = SnackbarState("저장 실패")) }
+                reduce { state.copy(snackbarState = SnackbarState("저장에 실패했습니다")) }
             }
     }
 
@@ -312,7 +341,7 @@ class LikedPostsViewModel @Inject constructor(
                 }
             }
             .onFailure { error ->
-                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "삭제 실패")) }
+                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "삭제에 실패했습니다")) }
             }
     }
 
@@ -329,7 +358,7 @@ class LikedPostsViewModel @Inject constructor(
 
         togglePinPostUseCase(post.id, shouldPin)
             .onFailure { error ->
-                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "고정 처리 실패")) }
+                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "고정 처리에 실패했습니다")) }
             }
     }
 
@@ -363,7 +392,7 @@ class LikedPostsViewModel @Inject constructor(
                 }
             }
             .onFailure { error ->
-                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "차단 실패")) }
+                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "차단에 실패했습니다")) }
             }
     }
 
@@ -371,12 +400,12 @@ class LikedPostsViewModel @Inject constructor(
 
     private fun followUser(userId: Int) = intent {
         postMutationDelegate.toggleAuthorFollow(userId, shouldFollow = true)
-            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("팔로우 실패")) } }
+            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("팔로우에 실패했습니다")) } }
     }
 
     private fun unfollowUser(userId: Int) = intent {
         postMutationDelegate.toggleAuthorFollow(userId, shouldFollow = false)
-            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("팔로우 취소 실패")) } }
+            ?.onFailure { reduce { state.copy(snackbarState = SnackbarState("팔로우 취소에 실패했습니다")) } }
     }
 
     // 댓글 상호작용
@@ -384,7 +413,7 @@ class LikedPostsViewModel @Inject constructor(
     private fun likeComment(commentId: Int) = intent {
         postMutationDelegate.toggleCommentLike(commentId, shouldLike = true)
             ?.onFailure {
-                reduce { state.copy(snackbarState = SnackbarState("좋아요 실패")) }
+                reduce { state.copy(snackbarState = SnackbarState("좋아요에 실패했습니다")) }
             }
     }
 
@@ -393,7 +422,7 @@ class LikedPostsViewModel @Inject constructor(
         val removed = state.items.getOrNull(index)
         postMutationDelegate.toggleCommentLike(commentId, shouldLike = false)
             ?.onSuccess {
-                // 좋아요 화면이므로 좋아요 해제 시 목록에서 제거
+                // 좋아요를 취소하면 목록에서 제거
                 reduce {
                     state.copy(
                         items = state.items.filter {
@@ -403,7 +432,12 @@ class LikedPostsViewModel @Inject constructor(
                 }
             }
             ?.onFailure {
-                reduce { state.copy(items = state.items.restoredIfMissing(index, removed), snackbarState = SnackbarState("좋아요 취소 실패")) }
+                reduce {
+                    state.copy(
+                        items = state.items.restoredIfMissing(index, removed),
+                        snackbarState = SnackbarState("좋아요 취소에 실패했습니다")
+                    )
+                }
             }
     }
 
@@ -438,7 +472,7 @@ class LikedPostsViewModel @Inject constructor(
                 }
             }
             .onFailure { error ->
-                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "삭제 실패")) }
+                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "삭제에 실패했습니다")) }
             }
     }
 
@@ -461,7 +495,7 @@ class LikedPostsViewModel @Inject constructor(
                 }
             }
             ?.onFailure {
-                reduce { state.copy(snackbarState = SnackbarState("저장 실패")) }
+                reduce { state.copy(snackbarState = SnackbarState("저장에 실패했습니다")) }
             }
     }
 
@@ -512,7 +546,7 @@ class LikedPostsViewModel @Inject constructor(
         }
     }
 
-    // 낙관적 반영으로 빠진 항목을 실패 시 제자리에 되돌림
+    // 실패하면 지운 항목을 원래 자리에 되돌림
     private fun List<LikedItem>.restoredIfMissing(index: Int, item: LikedItem?): List<LikedItem> =
         if (item == null || any { it.targetType == item.targetType && it.targetId == item.targetId }) {
             this
@@ -520,36 +554,8 @@ class LikedPostsViewModel @Inject constructor(
             toMutableList().apply { add(index.coerceIn(0, size), item) }
         }
 
-    private fun observeCache() {
-        viewModelScope.launch {
-            combine(
-                postRepository.observeCachedPosts(),
-                commentRepository.observeCachedComments()
-            ) { posts, comments ->
-                posts.associateBy { it.id } to comments
-            }.collect { (postsById, commentsById) ->
-                // 직전에 있다 빠진 항목은 다른 화면에서 제거됨
-                val previousPostIds = cachedPostIds
-                val previousCommentIds = cachedCommentIds
-                cachedPostIds = postsById.keys
-                cachedCommentIds = commentsById.keys
-                intent {
-                    reduce {
-                        state.syncWithCache(
-                            postsById = postsById,
-                            commentsById = commentsById,
-                            previousPostIds = previousPostIds,
-                            previousCommentIds = previousCommentIds
-                        )
-                    }
-                }
-            }
-        }
-    }
-
     private fun cacheLoadedItems(items: List<LikedItem>) {
         postRepository.cachePosts(items.mapNotNull { it.post })
-        // 캐시의 첫 답글·미리보기는 유지
         cacheCommentsUseCase(items.mapNotNull { it.comment })
     }
 

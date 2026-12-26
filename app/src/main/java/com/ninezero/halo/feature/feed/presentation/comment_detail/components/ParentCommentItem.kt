@@ -3,7 +3,6 @@ package com.ninezero.halo.feature.feed.presentation.comment_detail.components
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,25 +31,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.badge.PostAuthorBadge
 import com.ninezero.halo.core.ui.components.badge.VerifiedBadge
+import com.ninezero.halo.core.ui.components.button.LikeButton
+import com.ninezero.halo.core.ui.components.button.ReactionButton
 import com.ninezero.halo.core.ui.components.comment.BlindHideButton
 import com.ninezero.halo.core.ui.components.comment.CommentMedia
-import com.ninezero.halo.core.ui.components.modifiers.bounceClick
 import com.ninezero.halo.core.ui.components.overlay.CoverOverlay
 import com.ninezero.halo.core.ui.components.overlay.CoverOverlayShape
+import com.ninezero.halo.core.ui.components.popup.windowRect
+import com.ninezero.halo.core.ui.components.post.PostLayout
+import com.ninezero.halo.core.ui.components.text.MentionText
 import com.ninezero.halo.core.ui.components.viewer.ViewerMediaItem
 import com.ninezero.halo.core.ui.components.viewer.toViewerItems
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
-import com.ninezero.halo.core.ui.theme.Like
 import com.ninezero.halo.core.util.toRelativeTime
 import com.ninezero.halo.feature.feed.domain.model.Author
 import com.ninezero.halo.feature.feed.domain.model.Comment
@@ -60,7 +62,8 @@ import dev.chrisbanes.haze.hazeSource
 @Composable
 fun ParentCommentItem(
     comment: Comment,
-    onProfileClick: (IntOffset) -> Unit,
+    onProfileClick: (IntRect) -> Unit,
+    onMentionClick: (Int) -> Unit,
     onCommentClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLikeClick: () -> Unit = {},
@@ -71,25 +74,19 @@ fun ParentCommentItem(
 ) {
     val hazeState = remember { HazeState() }
     var isBlindRevealed by rememberSaveable { mutableStateOf(false) }
-    // 차단·삭제 자리는 아바타·본문을 가림
+    // 차단·삭제된 댓글은 사진과 본문 가림
     val coveredByPolicy = comment.isBlocked || comment.isDeleted
     val isCovered = coveredByPolicy || (comment.isBlinded && !isBlindRevealed)
     val hasMedia = comment.mediaAttachments.isNotEmpty() && !isCovered
     val likeAction = if (comment.isDeleted) ({}) else onLikeClick
 
-    val horizontalPadding = 8.dp
-    val avatarSize = 40.dp
-    val avatarSpacing = 12.dp
-    val lineWidth = 1.5.dp
-    val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-
-    var profilePosition by remember { mutableStateOf(IntOffset.Zero) }
+    var profilePosition by remember { mutableStateOf(IntRect.Zero) }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = null,
                 indication = null,
                 onClick = onCommentClick
             )
@@ -97,42 +94,38 @@ fun ParentCommentItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = horizontalPadding)
+                .padding(horizontal = PostLayout.SidePadding)
                 .height(IntrinsicSize.Min)
         ) {
             // 프로필 + 연결선
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.width(avatarSize)
+                modifier = Modifier.width(PostLayout.AvatarSize)
             ) {
                 if (coveredByPolicy) {
                     Image(
                         painter = painterResource(R.drawable.ic_profile_placeholder),
                         contentDescription = null,
                         modifier = Modifier
-                            .size(avatarSize)
+                            .size(PostLayout.AvatarSize)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                     )
                 } else {
                     AsyncImage(
-                        model = comment.author.avatarThumbUrl ?: comment.author.avatarUrl,
+                        model = comment.author.smallAvatarUrl,
                         contentDescription = "프로필",
                         modifier = Modifier
-                            .size(avatarSize)
+                            .size(PostLayout.AvatarSize)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                             .onGloballyPositioned { coordinates ->
-                                val position = coordinates.positionInWindow()
-                                profilePosition = IntOffset(
-                                    position.x.toInt(),
-                                    position.y.toInt() + coordinates.size.height
-                                )
+                                profilePosition = coordinates.windowRect()
                             }
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = null,
                                 indication = null,
-                                enabled = !comment.author.isDeleted,  // 탈퇴자는 프로필로 이동 안 함
+                                enabled = !comment.author.isDeleted,
                                 onClick = { onProfileClick(profilePosition) }
                             ),
                         contentScale = ContentScale.Crop,
@@ -147,13 +140,13 @@ fun ParentCommentItem(
                 // 연결선
                 Box(
                     modifier = Modifier
-                        .width(lineWidth)
+                        .width(PostLayout.LineWidth)
                         .weight(1f)
-                        .background(lineColor)
+                        .background(PostLayout.lineColor)
                 )
             }
 
-            Spacer(modifier = Modifier.width(avatarSpacing))
+            Spacer(modifier = Modifier.width(PostLayout.AvatarSpacing))
 
             // 내용
             Box(
@@ -165,7 +158,7 @@ fun ParentCommentItem(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(if (isCovered) Modifier.clip(CoverOverlayShape) else Modifier)
-                        // 오버레이 꺼져도 블러 소스 유지
+                        // 펼친 뒤에도 블러 소스 유지
                         .then(
                             if (isCovered || comment.isBlinded) Modifier.hazeSource(state = hazeState) else Modifier
                         )
@@ -175,20 +168,27 @@ fun ParentCommentItem(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = comment.author.displayName ?: comment.author.username,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        VerifiedBadge(role = comment.author.role, size = 14.dp)
-                        Text(
-                            text = " · ${comment.createdAt.toRelativeTime()}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (isPostAuthorReply && !coveredByPolicy) PostAuthorBadge()
-                        Spacer(modifier = Modifier.weight(1f))
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = comment.author.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            VerifiedBadge(role = comment.author.role, size = 14.dp)
+                            Text(
+                                text = " · ${comment.createdAt.toRelativeTime()}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (isPostAuthorReply && !coveredByPolicy) PostAuthorBadge()
+                        }
                         // 펼친 블라인드 본문 다시 가리기
                         if (comment.isBlinded && !comment.isDeleted && isBlindRevealed) {
                             BlindHideButton(
@@ -203,7 +203,7 @@ fun ParentCommentItem(
                                 modifier = Modifier
                                     .size(20.dp)
                                     .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
+                                        interactionSource = null,
                                         indication = null,
                                         onClick = onMoreClick
                                     ),
@@ -214,10 +214,10 @@ fun ParentCommentItem(
 
                     // 댓글 내용
                     if (comment.content.isNotBlank()) {
-                        Text(
+                        MentionText(
                             text = comment.content,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            mentions = comment.mentions,
+                            onMentionClick = onMentionClick,
                             modifier = Modifier.padding(top = 8.dp)
                         )
                     }
@@ -233,7 +233,7 @@ fun ParentCommentItem(
                     }
                 }
 
-                // 차단·삭제·블라인드 자리 오버레이
+                // 차단·삭제·블라인드 가림막
                 if (isCovered) {
                     val isBlindedPlaceholder = comment.isBlinded && comment.isDeleted
                     CoverOverlay(
@@ -255,7 +255,7 @@ fun ParentCommentItem(
                             else -> "차단됨"
                         },
                         color = if (comment.isBlinded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                        // 펼칠 본문 있는 작성자만 탭해서 펼침
+                        // 작성자 본인만 눌러서 펼침
                         onClick = if (comment.isBlinded && !comment.isDeleted) ({ isBlindRevealed = true }) else null
                     )
                 }
@@ -266,12 +266,10 @@ fun ParentCommentItem(
         if (hasMedia) {
             CommentMedia(
                 mediaAttachments = comment.mediaAttachments,
-                startPadding = horizontalPadding + avatarSize + avatarSpacing,
-                endPadding = horizontalPadding,
+                startPadding = PostLayout.ContentStart,
+                endPadding = PostLayout.SidePadding,
                 showLine = true,
-                linePadStart = horizontalPadding + (avatarSize - lineWidth) / 2,
-                lineWidth = lineWidth,
-                lineColor = lineColor,
+                linePadStart = PostLayout.LineStart,
                 onMediaClick = { index -> onMediaClick(comment.toViewerItems(), index) },
                 isVideoPlaying = isVideoPlaying
             )
@@ -284,22 +282,21 @@ fun ParentCommentItem(
                 // 선
                 Box(
                     modifier = Modifier
-                        .padding(start = horizontalPadding + (avatarSize - lineWidth) / 2)
-                        .width(lineWidth)
+                        .padding(start = PostLayout.LineStart)
+                        .width(PostLayout.LineWidth)
                         .fillMaxHeight()
-                        .background(lineColor)
+                        .background(PostLayout.lineColor)
                 )
 
-                // 버튼
                 ParentReplyButtons(
                     comment = comment,
                     onLikeClick = onLikeClick,
                     onCommentClick = onCommentClick,
                     modifier = Modifier.padding(
-                        start = horizontalPadding + avatarSize + avatarSpacing,
+                        start = PostLayout.ContentStart,
                         top = 8.dp,
                         bottom = 8.dp,
-                        end = horizontalPadding
+                        end = PostLayout.SidePadding
                     )
                 )
             }
@@ -318,71 +315,26 @@ private fun ParentReplyButtons(
     modifier: Modifier = Modifier
 ) {
     val enabled = !comment.isBlinded
-    val baseColor = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-    val likeColor = if (comment.isLiked && enabled) Like else baseColor
 
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(20.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 좋아요
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                enabled = enabled,
-                onClick = onLikeClick
-            )
-        ) {
-            Icon(
-                painter = painterResource(
-                    if (comment.isLiked) R.drawable.ic_post_heart_filled else R.drawable.ic_post_heart
-                ),
-                contentDescription = "좋아요",
-                modifier = Modifier
-                    .size(20.dp)
-                    .bounceClick(enabled = enabled),
-                tint = likeColor
-            )
-            if (comment.likeCount > 0) {
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = comment.likeCount.toString(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = likeColor
-                )
-            }
-        }
+        LikeButton(
+            isLiked = comment.isLiked,
+            count = comment.likeCount,
+            onClick = onLikeClick,
+            enabled = enabled
+        )
 
-        // 답글
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                enabled = enabled,
-                onClick = onCommentClick
-            )
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_post_comment),
-                contentDescription = "답글",
-                modifier = Modifier
-                    .size(20.dp)
-                    .bounceClick(enabled = enabled),
-                tint = baseColor
-            )
-            if (comment.replyCount > 0) {
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = comment.replyCount.toString(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = baseColor
-                )
-            }
-        }
+        ReactionButton(
+            icon = R.drawable.ic_post_comment,
+            contentDescription = "답글",
+            count = comment.replyCount,
+            onClick = onCommentClick,
+            enabled = enabled
+        )
     }
 }
 
@@ -411,6 +363,7 @@ private fun ParentCommentItemPreview() {
                         createdAt = System.currentTimeMillis() - 3600000,
                     ),
                     onProfileClick = {},
+                    onMentionClick = {},
                     onCommentClick = {}
                 )
 
@@ -433,6 +386,7 @@ private fun ParentCommentItemPreview() {
                         createdAt = System.currentTimeMillis() - 1800000,
                     ),
                     onProfileClick = {},
+                    onMentionClick = {},
                     onCommentClick = {},
                     onMoreClick = {}
                 )
@@ -466,6 +420,7 @@ private fun ParentCommentItemBlockedPreview() {
                         createdAt = System.currentTimeMillis() - 3600000,
                     ),
                     onProfileClick = {},
+                    onMentionClick = {},
                     onCommentClick = {},
                     onMoreClick = {}
                 )
@@ -489,6 +444,7 @@ private fun ParentCommentItemBlockedPreview() {
                         createdAt = System.currentTimeMillis() - 1800000,
                     ),
                     onProfileClick = {},
+                    onMentionClick = {},
                     onCommentClick = {},
                     onMoreClick = {}
                 )

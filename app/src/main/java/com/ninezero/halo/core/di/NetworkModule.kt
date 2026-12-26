@@ -146,7 +146,7 @@ object NetworkModule {
 
     private const val UPLOAD_TIMEOUT_SECONDS = 60L
 
-    // 토스 청구를 기다리는 경로, 서버 대기보다 길게
+    // 토스 결제를 기다리는 경로, 서버보다 길게 대기
     private val BILLING_CHARGE_PATHS = listOf(
         "/api/v1/billing/pay",
         "/api/v1/subscriptions",

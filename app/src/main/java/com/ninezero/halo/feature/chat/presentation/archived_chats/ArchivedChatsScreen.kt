@@ -9,10 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -21,6 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.ninezero.halo.core.ui.components.bottomsheet.rememberHaloSheetState
+import com.ninezero.halo.core.ui.components.button.PillButtonTone
 import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
 import com.ninezero.halo.core.ui.components.layout.HazeScreenHeader
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
@@ -29,7 +29,8 @@ import com.ninezero.halo.core.ui.components.list.InfiniteScrollTrigger
 import com.ninezero.halo.core.ui.components.list.ListEmptyState
 import com.ninezero.halo.core.ui.components.list.ListErrorState
 import com.ninezero.halo.core.ui.components.loading.ListLoadMoreIndicator
-import com.ninezero.halo.core.ui.components.overlay.CenterToast
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.feature.chat.presentation.components.ChatListItem
@@ -80,7 +81,7 @@ internal fun ArchivedChatsScreenContent(
     val hazeState = remember { HazeState() }
     var headerHeight by rememberSaveableDp()
     val listState = rememberLazyListState()
-    val unarchiveSheetState = rememberModalBottomSheetState()
+    val unarchiveSheetState = rememberHaloSheetState()
 
     if (state.selectedChat != null && !state.showDeleteDialog) {
         ChatOptionsBottomSheet(
@@ -98,7 +99,7 @@ internal fun ArchivedChatsScreenContent(
             message = "회원님의 계정에서 메시지 기록이 지워집니다.",
             confirmText = "삭제",
             dismissText = "취소",
-            confirmColor = MaterialTheme.colorScheme.error,
+            confirmTone = PillButtonTone.Destructive,
             onConfirm = { onIntent(ArchivedChatsIntent.DeleteSelectedChat) },
             onDismiss = { onIntent(ArchivedChatsIntent.DismissDeleteDialog) }
         )
@@ -119,6 +120,8 @@ internal fun ArchivedChatsScreenContent(
         HaloPullToRefreshBox(
             isRefreshing = state.isRefreshing || (state.isLoading && state.archivedChats.isEmpty()),
             onRefresh = { onIntent(ArchivedChatsIntent.RefreshArchivedChats) },
+            snackbarHostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.fillMaxSize(),
             indicatorPadding = PaddingValues(top = headerHeight)
         ) {
@@ -164,7 +167,7 @@ internal fun ArchivedChatsScreenContent(
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = headerHeight + 16.dp, bottom = 16.dp)
+                            contentPadding = PaddingValues(top = headerHeight + 16.dp, bottom = 16.dp + buttonNavigationHeight())
                         ) {
                             itemsIndexed(
                                 items = state.archivedChats,
@@ -178,16 +181,12 @@ internal fun ArchivedChatsScreenContent(
                                     )
 
                                     if (index < state.archivedChats.lastIndex) {
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(start = 84.dp),
-                                            thickness = 0.5.dp,
-                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                        )
+                                        HaloDivider(modifier = Modifier.padding(start = 84.dp))
                                     }
                                 }
                             }
 
-                            if (state.isLoading && state.archivedChats.isNotEmpty()) {
+                            if (state.isLoading) {
                                 item(key = "loading_more") {
                                     ListLoadMoreIndicator()
                                 }
@@ -208,13 +207,8 @@ internal fun ArchivedChatsScreenContent(
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
-        )
-
-        CenterToast(
-            visible = state.showUnarchiveToast,
-            message = state.unarchiveToastMessage,
-            onDismiss = { onIntent(ArchivedChatsIntent.DismissUnarchiveToast) }
         )
     }
 }

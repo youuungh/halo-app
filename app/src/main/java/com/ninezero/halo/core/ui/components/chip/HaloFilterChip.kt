@@ -1,92 +1,98 @@
 package com.ninezero.halo.core.ui.components.chip
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
-import com.ninezero.halo.core.ui.components.modifiers.bounceClick
-import com.ninezero.halo.core.ui.components.modifiers.haloBlur
+import com.ninezero.halo.core.ui.components.glass.GlassFill
+import com.ninezero.halo.core.ui.components.glass.GlassPress
+import com.ninezero.halo.core.ui.components.glass.NoGrowth
+import com.ninezero.halo.core.ui.components.glass.meltInGlow
+import com.ninezero.halo.core.ui.components.glass.pressGlass
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
+import com.ninezero.halo.core.ui.theme.GlassAccentBlue
+import com.ninezero.halo.core.ui.theme.LocalIsDarkTheme
 import dev.chrisbanes.haze.HazeState
 
-/** 필터 칩 */
+private val ChipHeight = 32.dp
+
 @Composable
 fun HaloFilterChip(
     selected: Boolean,
     label: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    hazeState: HazeState? = null,
-    hazeBackgroundColor: Color = MaterialTheme.colorScheme.background
+    hazeState: HazeState,
+    modifier: Modifier = Modifier
 ) {
-    Box(modifier = modifier.bounceClick()) {
-        // 칩 뒤 유리 효과
-        if (hazeState != null) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .padding(vertical = 8.dp)
-                    .clip(RoundedCornerShape(50))
-                    .haloBlur(
-                        hazeState,
-                        // 고른 칩은 회색 덧칠을 빼고 파랑만
-                        HaloBlurs.glassField(hazeBackgroundColor).let { if (selected) it.copy(tint = Color.Transparent) else it }
-                    )
+    val fillAmount by animateFloatAsState(if (selected) 1f else 0f, spring(1f, 260f), label = "chipFill")
+    val textColor by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+        spring(1f, 260f),
+        label = "chipText"
+    )
+    val source = remember { MutableInteractionSource() }
+    val press = remember { GlassPress() }
+    press.Follow(source)
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .height(ChipHeight)
+            .pressGlass(
+                state = hazeState,
+                press = press,
+                fill = GlassFill(GlassAccentBlue),
+                fillAmount = { fillAmount },
+                growth = NoGrowth
             )
-        }
-
-        FilterChip(
-            selected = selected,
-            onClick = onClick,
-            label = {
-                Text(
-                    text = label,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                )
-            },
-            shape = RoundedCornerShape(50),
-            colors = FilterChipDefaults.filterChipColors(
-                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (hazeState != null) 0.5f else 0.7f),
-                selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = if (hazeState != null) 0.85f else 1f),
-                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-            ),
-            border = FilterChipDefaults.filterChipBorder(
-                enabled = true,
+            .selectable(
                 selected = selected,
-                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                borderWidth = 0.5.dp,
-                selectedBorderColor = Color.Transparent
+                interactionSource = source,
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick
             )
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = textColor,
+            modifier = Modifier.meltInGlow(press, isDarkGlass = selected || LocalIsDarkTheme.current)
         )
     }
 }
 
-/** 필터 칩 행 */
 @Composable
 fun HaloFilterChipsRow(
     labels: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    hazeState: HazeState? = null,
-    hazeBackgroundColor: Color = MaterialTheme.colorScheme.background
+    hazeState: HazeState,
+    modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier
@@ -100,8 +106,7 @@ fun HaloFilterChipsRow(
                 selected = selectedIndex == index,
                 label = label,
                 onClick = { onSelect(index) },
-                hazeState = hazeState,
-                hazeBackgroundColor = hazeBackgroundColor
+                hazeState = hazeState
             )
         }
     }
@@ -110,12 +115,13 @@ fun HaloFilterChipsRow(
 @HaloLightDarkPreview
 @Composable
 private fun HaloFilterChipPreview() {
+    val hazeState = remember { HazeState() }
     HaloSurfacePreview {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            HaloFilterChipsRow(labels = listOf("전체", "사용 가능", "사용 완료"), selectedIndex = 0, onSelect = {})
+            HaloFilterChipsRow(labels = listOf("전체", "사용 가능", "사용 완료"), selectedIndex = 0, onSelect = {}, hazeState = hazeState)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HaloFilterChip(selected = true, label = "고름", onClick = {})
-                HaloFilterChip(selected = false, label = "안 고름", onClick = {})
+                HaloFilterChip(selected = true, label = "고름", onClick = {}, hazeState = hazeState)
+                HaloFilterChip(selected = false, label = "안 고름", onClick = {}, hazeState = hazeState)
             }
         }
     }

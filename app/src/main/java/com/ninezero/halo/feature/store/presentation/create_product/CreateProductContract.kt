@@ -16,10 +16,28 @@ data class CharFormat(
     val textColor: String? = null
 )
 
-/** 에디터 블록 */
-data class EditorBlock(  // 새 이미지는 uri, 기존 이미지는 url
+/** 서식이 같은 글자끼리 묶음 */
+internal fun splitByFormat(text: String, formats: List<CharFormat>): List<Pair<String, CharFormat>> {
+    if (text.isEmpty()) return emptyList()
+    val result = mutableListOf<Pair<String, CharFormat>>()
+    var currentFormat = formats.getOrElse(0) { CharFormat() }
+    var start = 0
+    for (i in text.indices) {
+        val format = formats.getOrElse(i) { CharFormat() }
+        if (format != currentFormat) {
+            result.add(text.substring(start, i) to currentFormat)
+            currentFormat = format
+            start = i
+        }
+    }
+    result.add(text.substring(start) to currentFormat)
+    return result
+}
+
+/** 상세 설명 편집 블록 */
+data class EditorBlock(
     val id: String = UUID.randomUUID().toString(),
-    // 재정렬 영역 식별자, 같은 글 영역은 같은 값
+    // 함께 옮겨지는 글 묶음 id
     val regionId: String = UUID.randomUUID().toString(),
     val type: EditorBlockType = EditorBlockType.TEXT,
     val text: String = "",
@@ -28,15 +46,15 @@ data class EditorBlock(  // 새 이미지는 uri, 기존 이미지는 url
     val textAlignment: RichTextAlignment = RichTextAlignment.START,
     val imageUri: Uri? = null,
     val imageUrl: String? = null,
-    // 기존 이미지 원본 치수 보존
+    // 기존 이미지의 원본 크기
     val imageWidth: Int? = null,
     val imageHeight: Int? = null
 )
 
 enum class EditorBlockType { TEXT, IMAGE }
 
-/** 드래그 재정렬 영역 그룹핑 */
-fun List<EditorBlock>.toDetailRegions(): List<List<EditorBlock>> {  // 같은 regionId 연속 텍스트만 한 영역
+/** 끌어서 옮기는 단위로 묶음 */
+fun List<EditorBlock>.toDetailRegions(): List<List<EditorBlock>> {  // regionId가 같은 연속된 글은 한 묶음
     val regions = mutableListOf<List<EditorBlock>>()
     val run = mutableListOf<EditorBlock>()
     fun flush() {
@@ -60,7 +78,7 @@ fun List<EditorBlock>.toDetailRegions(): List<List<EditorBlock>> {  // 같은 re
 
 data class CreateProductState(
     val isLoading: Boolean = false,
-    val error: String? = null,  // 로드 실패 시 재시도 화면
+    val error: String? = null,
     val isSaving: Boolean = false,
     val isEditMode: Boolean = false,
     val productId: Int? = null,
@@ -73,7 +91,9 @@ data class CreateProductState(
     val brandName: String = "",
     val requiredTier: SubscriptionPlanTier = SubscriptionPlanTier.FREE,
     val planTiers: Set<SubscriptionPlanTier> = emptySet(),  // 활성 플랜이 있는 등급
-    // 수정 폼을 연 때 값, 바뀐 경우만 보냄
+    val planTiersLoadFailed: Boolean = false,
+    val isRetryingPlanTiers: Boolean = false,
+    // 불러온 값, 바뀐 경우만 전송
     val loadedStock: Int? = null,
     val loadedRequiredTier: SubscriptionPlanTier? = null,
     // 대표 이미지
@@ -83,7 +103,7 @@ data class CreateProductState(
     // 상세 콘텐츠
     val detailBlocks: List<EditorBlock> = listOf(EditorBlock()),
     val focusedBlockId: String? = null,
-    // 프로그램 포커스 대상 블록
+    // 포커스를 옮길 블록
     val pendingFocusBlockId: String? = null,
     val showTextFormatBar: Boolean = false,
     val typingFormats: Map<String, CharFormat> = emptyMap(),
@@ -103,10 +123,10 @@ data class CreateProductState(
     val stockError: String? = null,
     // 섹션 접기
     val collapsedSections: Set<String> = emptySet(),
-    // 나가기 확인, 기준은 새 상품이면 처음 값·수정이면 불러온 값
+    // 나가기 확인에 쓰는 처음 값, 수정이면 불러온 값
     val initialForm: ProductFormSnapshot? = null,
     val showExitConfirmDialog: Boolean = false,
-    // Snackbar
+    // 스낵바
     val snackbarState: SnackbarState? = null
 ) {
     val hasUnsavedChanges: Boolean
@@ -156,24 +176,25 @@ sealed interface CreateProductIntent {
     data class UpdateOriginalPrice(val originalPrice: String) : CreateProductIntent
     data class UpdateStock(val stock: String) : CreateProductIntent
     data class UpdateRequiredTier(val tier: SubscriptionPlanTier) : CreateProductIntent
+    data object RetryPlanTiers : CreateProductIntent
     data class AddImages(val uris: List<Uri>) : CreateProductIntent
     data class RemoveImage(val uri: Uri) : CreateProductIntent
     data class RemoveExistingImage(val url: String) : CreateProductIntent
     data object Save : CreateProductIntent
-    // Snackbar
+    // 스낵바
     data object SnackbarDismissed : CreateProductIntent
     // 상세 콘텐츠 블록 에디터
     data class UpdateBlockText(val blockId: String, val text: String, val cursorPosition: Int) : CreateProductIntent
     data class RemoveBlock(val blockId: String) : CreateProductIntent
-    // 영역 단위 드래그 재정렬
+    // 순서 변경
     data class MoveRegion(val fromBlockId: String, val toIndex: Int) : CreateProductIntent
-    // 이미지 탭 토글
+    // 이미지를 누르면 아래에 글 추가
     data class ToggleTextAfterImage(val imageId: String) : CreateProductIntent
     data class InsertDetailImages(val uris: List<Uri>, val cursorOffset: Int? = null) : CreateProductIntent  // null이면 끝에 삽입
     data class MergeBlockBackward(val blockId: String) : CreateProductIntent
-    // 리스트 블록 엔터는 새 항목
+    // 목록에서 엔터를 누르면 새 항목
     data class SplitListItem(val blockId: String, val splitOffset: Int) : CreateProductIntent
-    // 인용 더블 엔터는 새 문단
+    // 인용에서 엔터를 두 번 누르면 새 문단
     data class ExitQuote(val blockId: String, val splitOffset: Int) : CreateProductIntent
     data class FocusBlock(val blockId: String?) : CreateProductIntent
     data object ToggleTextFormatBar : CreateProductIntent
@@ -182,7 +203,8 @@ sealed interface CreateProductIntent {
     data class ToggleUnderline(val blockId: String, val start: Int, val end: Int) : CreateProductIntent
     data class ToggleStrikethrough(val blockId: String, val start: Int, val end: Int) : CreateProductIntent
     data class SetTextColor(val blockId: String, val start: Int, val end: Int, val colorHex: String?) : CreateProductIntent
-    data class UpdateBlockTextStyle(val blockId: String, val textStyle: RichTextBlockStyle, val cursorOffset: Int) : CreateProductIntent  // 커서 줄에만 적용
+    // 커서 줄에만 적용
+    data class UpdateBlockTextStyle(val blockId: String, val textStyle: RichTextBlockStyle, val cursorOffset: Int) : CreateProductIntent
     data class UpdateBlockTextAlignment(val blockId: String, val alignment: RichTextAlignment) : CreateProductIntent
     // 태그
     data object OpenTagBottomSheet : CreateProductIntent

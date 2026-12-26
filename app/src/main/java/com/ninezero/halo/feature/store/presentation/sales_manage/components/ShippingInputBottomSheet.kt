@@ -3,7 +3,6 @@ package com.ninezero.halo.feature.store.presentation.sales_manage.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,24 +16,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.bottomsheet.FloatingBottomSheet
+import com.ninezero.halo.core.ui.components.bottomsheet.rememberHaloSheetState
 import com.ninezero.halo.core.ui.components.button.GlassIconButton
 import com.ninezero.halo.core.ui.components.button.PrimaryButton
 import com.ninezero.halo.core.ui.components.input.FormSection
 import com.ninezero.halo.core.ui.components.input.FormTextField
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
@@ -66,7 +64,7 @@ fun ShippingInputBottomSheet(
     onShippingErrorDismiss: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberHaloSheetState()
 
     FloatingBottomSheet(
         onDismissRequest = onDismiss,
@@ -117,16 +115,15 @@ private fun ShippingInputContent(
             ) {
                 GlassIconButton(
                     onClick = onDismiss,
-                    icon = painterResource(R.drawable.ic_close),
+                    icon = R.drawable.ic_close,
                     contentDescription = "닫기",
                     hazeState = hazeState,
-                    backgroundColor = MaterialTheme.colorScheme.surface,
                     size = 36.dp,
                     iconSize = 20.dp,
                     modifier = Modifier.align(Alignment.CenterStart)
                 )
                 Text(
-                    text = if (isEditing) "송장번호 수정" else "송장번호 입력",
+                    text = if (isEditing) "운송장번호 수정" else "운송장번호 입력",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -202,17 +199,17 @@ private fun ShippingInputContent(
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures { /* 터치 이벤트 소비 */ }
-                    }
+                    .blockTouches()
             )
         }
 
-        // 시트 window에 가려지지 않게 시트 안에서 표시
+        // 시트 창에 가려지지 않게 시트 안에서 표시
         DefaultSnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter),
-            bottomBarPadding = 56.dp  // 등록 버튼 48 + 하단 여백 8
+            hazeState = hazeState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 56.dp)  // 등록 버튼 48 + 하단 여백 8
         )
     }
 

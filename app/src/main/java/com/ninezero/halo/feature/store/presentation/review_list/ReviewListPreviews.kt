@@ -54,9 +54,9 @@ private fun ReviewListScreenPreview() {
             state = ReviewListState(
                 reviews = previewReviews,
                 reviewSummary = previewReviewSummary,
-                totalReviews = 86,
                 currentUserId = 10
-            )
+            ),
+            onIntent = {}
         )
     }
 }
@@ -72,7 +72,8 @@ private fun ReviewListDeleteDialogPreview() {
                 currentUserId = 10,
                 showDeleteConfirm = true,
                 selectedReview = previewReviews.first()
-            )
+            ),
+            onIntent = {}
         )
     }
 }
@@ -82,7 +83,8 @@ private fun ReviewListDeleteDialogPreview() {
 private fun ReviewListLoadingPreview() {
     HaloScreenPreview {
         ReviewListScreenContent(
-            state = ReviewListState(isLoading = true)
+            state = ReviewListState(isLoading = true),
+            onIntent = {}
         )
     }
 }
@@ -94,9 +96,9 @@ private fun ReviewListEmptyPreview() {
         ReviewListScreenContent(
             state = ReviewListState(
                 reviews = emptyList(),
-                reviewSummary = previewReviewSummary,
-                totalReviews = 0
-            )
+                reviewSummary = previewReviewSummary
+            ),
+            onIntent = {}
         )
     }
 }
@@ -108,7 +110,8 @@ private fun ReviewListErrorPreview() {
         ReviewListScreenContent(
             state = ReviewListState(
                 error = "네트워크 연결을 확인해주세요"
-            )
+            ),
+            onIntent = {}
         )
     }
 }

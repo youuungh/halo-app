@@ -1,7 +1,6 @@
 package com.ninezero.halo.feature.store.presentation.review_list.components
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,11 +14,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.media.Avatar
@@ -50,7 +49,6 @@ internal fun ReviewItem(
             .fillMaxWidth()
             .padding(top = 12.dp)
     ) {
-        // 텍스트 컨텐츠 섹션
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -58,9 +56,9 @@ internal fun ReviewItem(
             verticalAlignment = Alignment.Top
         ) {
             Avatar(
-                model = review.user.avatarThumbUrl ?: review.user.avatarUrl,
+                model = review.user.smallAvatarUrl,
                 size = avatarSize,
-                contentDescription = "${review.user.displayName} 프로필"
+                contentDescription = "${review.user.name} 프로필"
             )
 
             Spacer(modifier = Modifier.width(avatarSpacing))
@@ -88,7 +86,7 @@ internal fun ReviewItem(
                             modifier = Modifier
                                 .size(20.dp)
                                 .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
+                                    interactionSource = null,
                                     indication = null,
                                     onClick = onMoreClick
                                 )
@@ -104,9 +102,12 @@ internal fun ReviewItem(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = review.user.displayName ?: review.user.username,
+                        text = review.user.name,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Text(
                         text = " · ",
@@ -131,7 +132,6 @@ internal fun ReviewItem(
             }
         }
 
-        // 이미지
         ReviewImageRow(
             images = review.images,
             startPadding = contentStartPadding,

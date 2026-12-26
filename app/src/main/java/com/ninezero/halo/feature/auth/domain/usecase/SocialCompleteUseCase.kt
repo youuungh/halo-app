@@ -7,7 +7,7 @@ import com.ninezero.halo.feature.auth.domain.repository.AuthRepository
 import com.ninezero.halo.feature.auth.domain.repository.TokenStore
 import javax.inject.Inject
 
-class SocialCompleteUseCase @Inject constructor(  // 계정 생성 후 토큰 저장
+class SocialCompleteUseCase @Inject constructor(
     private val repository: AuthRepository,
     private val tokenStore: TokenStore
 ) {

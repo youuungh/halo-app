@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 
-/** 목록 빈 상태 */
 @Composable
 fun ListEmptyState(
     title: String,

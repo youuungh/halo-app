@@ -33,7 +33,7 @@ internal fun MacrobenchmarkScope.startApp() {
     startActivityAndWait()
 }
 
-/** 필요할 때만 하는 시드 계정 로그인 */
+/** 로그인되어 있지 않으면 시드 계정으로 로그인 */
 internal fun MacrobenchmarkScope.logInIfNeeded() {
     // 하단 탭이 먼저 뜨면 이미 로그인된 상태
     val shown = waitForAny(FEED_TAB, LOGIN_BUTTON, timeoutMs = NETWORK_TIMEOUT_MS)
@@ -81,7 +81,7 @@ internal fun MacrobenchmarkScope.waitForFeed() {
 /** 피드 스크롤과 포스트 상세 */
 internal fun MacrobenchmarkScope.browseFeed() {
     flingList(times = 3)
-    // 댓글 버튼이 포스트 상세로 감
+    // 댓글 버튼을 누르면 포스트 상세로 이동
     device.findObject(COMMENT_BUTTON)?.let { comment ->
         comment.click()
         device.waitForIdle(IDLE_TIMEOUT_MS)
@@ -90,7 +90,7 @@ internal fun MacrobenchmarkScope.browseFeed() {
     }
 }
 
-/** 탐색·메시지·프로필 탭 돌기 */
+/** 탐색·메시지·프로필 탭 열기 */
 internal fun MacrobenchmarkScope.visitTabs() {
     // 읽음 처리가 생기지 않게 채팅방엔 안 들어감
     for (tab in listOf("탐색", "메시지", "프로필")) {
@@ -102,11 +102,11 @@ internal fun MacrobenchmarkScope.visitTabs() {
     device.waitForIdle(IDLE_TIMEOUT_MS)
 }
 
-/** 보이는 목록 아래로 넘기기 */
+/** 목록을 아래로 스크롤 */
 private fun MacrobenchmarkScope.flingList(times: Int) {
     repeat(times) {
         val list = device.findObject(By.scrollable(true)) ?: return
-        // 가장자리 제스처가 뒤로 가기로 잡히지 않게
+        // 가장자리 제스처가 뒤로가기로 잡히지 않게
         list.setGestureMargin(device.displayWidth / 5)
         try {
             list.fling(Direction.DOWN)

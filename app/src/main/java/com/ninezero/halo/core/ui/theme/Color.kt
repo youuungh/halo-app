@@ -1,5 +1,7 @@
 package com.ninezero.halo.core.ui.theme
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
@@ -61,8 +63,6 @@ val Info = Color(0xFF5AC8FA)
 val Like = Color(0xFFFF6B6B)
 
 // 미디어 뷰어
-val ViewerControlTint = Color(0x66000000)
-val ViewerControlBorder = Color(0x2EFFFFFF)
 val ViewerSeekBubble = Color(0xD9FFFFFF)
 
 // 로그인 브랜드
@@ -73,7 +73,7 @@ val SocialIconDark = Color(0xFF191919)
 // 별점
 val StarYellow = Color(0xFFFFC107)
 
-// 품절 배지
+// 품절 뱃지
 val SoldOutBgLight = Color(0xFFFEF2F2)
 val SoldOutTextLight = Color(0xFFDC2626)
 val SoldOutBgDark = Color(0xFF3D1515)
@@ -85,25 +85,45 @@ val MembershipLabelDark = Color(0xFF9BB4FF)
 val MembershipBorderLight = Color(0xFF6B7CE6)
 val MembershipTextStart = Color(0xFF5B5FE0)
 val MembershipTextEnd = Color(0xFF2F8FE8)
-val MembershipSparkle = Color(0xFFB6C4FF)
 
-// 유리 안쪽 빛, 버튼·팝업 공용
-val GlassLightTone = Color(0xFF282828)
-val DarkGlassLightTone = Color(0xFF1A1A1A)
-
-// 다크 유리 바탕
-val DarkGlassTint = Color(0xFF28282C)
+// 스낵바·안내 유리, 다크는 배경과 구분되게 조금 밝게
+private val SnackbarLight = Color(0xFF050506)
+private val SnackbarDark = Color(0xFF2C2C2F)
+val SnackbarColor: Color
+    @Composable @ReadOnlyComposable get() = if (LocalIsDarkTheme.current) SnackbarDark else SnackbarLight
 
 // 강조 유리 버튼
 val GlassAccentBlue = Color(0xFF0088FF)
-val PagerGlassTint = Color(0xFF1E1E24)
 
-// 다크 메뉴 칸
-val DarkMenuTile = Color(0xFF2C2C2E)
 val DarkExpandText = Color(0xFF4DA3FF)
 
-// 사진 없는 프로필 회색
-val FallbackCoverGray = Color(0xFF6B6B70)
+// 내 프로필 크리에이터 메뉴
+val DarkCreatorMenu = Color(0xFF58A9FF)
+
+// 사진 위에서도 읽히는 프로필 회색 글자
+private val ProfileSubTextLight = Color(0xFF45444A)
+private val ProfileSubTextDark = Color(0xFFB8B8BE)
+val ProfileSubText: Color
+    @Composable @ReadOnlyComposable get() = if (LocalIsDarkTheme.current) ProfileSubTextDark else ProfileSubTextLight
+
+// 사진이 없는 프로필 배경, 아래로 갈수록 옅어짐
+val NoPhotoTopLight = Color(0xFF96969C)
+val NoPhotoBottomLight = Color(0xFFE2E2E6)
+val NoPhotoTopDark = Color(0xFF58585E)
+val NoPhotoBottomDark = Color(0xFF222226)
+
+// 잠금 글 배경과 사진 위 어둠
+val LockedCoverColor = Color(0xFF242427)
+val LockedCoverShade = Color(0xFF0E0E10).copy(alpha = 0.64f)
+
+// 다크 확인창 배경
+val DarkDialogColor = Color(0xFF2A2A2D)
+
+// 블러 입력칸 배경, 확인창 취소 버튼과 같은 회색
+private val BlurFieldLight = Color(0xFFF0F0F0).copy(alpha = 0.7f)
+private val BlurFieldDark = Color(0xFF3E3E41).copy(alpha = 0.7f)
+val BlurFieldTint: Color
+    @Composable @ReadOnlyComposable get() = if (LocalIsDarkTheme.current) BlurFieldDark else BlurFieldLight
 
 // Halo 시그니처 그라데이션
 val HaloGradientStart = Color(0xFF9B9FFF)

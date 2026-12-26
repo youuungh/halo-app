@@ -54,35 +54,31 @@ class RealtimeSocket @Inject constructor(  // 포그라운드에서만 연결, �
     val frames: SharedFlow<RealtimeFrame> = _frames.asSharedFlow()
 
     @Volatile
-    private var isOpen = false // 완전히 열렸는지, 정상 종료·취소 판별용
+    private var isOpen = false  // 완전히 열렸는지, 정상 종료·취소 판별용
 
-    // 연결은 한 번에 하나, 겹치면 소켓 둘
-    private val connectMutex = Mutex()
+    private val connectMutex = Mutex()  // 연결은 한 번에 하나, 겹치면 소켓 둘
 
-    // 소켓 일련번호, 옛 응답 무시용
-    private val generation = AtomicInteger(0)
+    private val generation = AtomicInteger(0)  // 소켓 일련번호, 옛 응답 무시용
 
     // 재연결을 계속할지 여부, 여러 스레드가 함께 읽음
     @Volatile
     private var shouldReconnect = true
     private val reconnectAttempts = AtomicInteger(0)
 
-    // 포그라운드 여부, 정리 틈에 재연결 방지, 소켓 생성 직전에 이 값을 한 번 더 확인해 차단
     @Volatile
-    private var isForeground = false
+    private var isForeground = false  // 포그라운드 여부, 소켓을 만들기 직전에도 확인
 
-    // 401 누적, 성공 시 0
-    private val authFailures = AtomicInteger(0)
+    private val authFailures = AtomicInteger(0)  // 401 누적, 성공 시 0
 
     @Volatile
     private var networkCallbackRegistered = false
 
-    fun setForeground(foreground: Boolean) {  // 내려갈 때는 정리보다 먼저 false
+    fun setForeground(foreground: Boolean) {  // 연결을 끊기 전에 먼저 false로
         isForeground = foreground
     }
 
     suspend fun connect() {
-        // 취소 여부 먼저 확인, 아니면 소켓 부활
+        // 취소된 작업이 소켓을 다시 열지 않게
         currentCoroutineContext().ensureActive()
         registerNetworkCallbackOnce()
         reconnectAttempts.set(0)
@@ -101,6 +97,21 @@ class RealtimeSocket @Inject constructor(  // 포그라운드에서만 연결, �
         scope.launch { doConnect() }
     }
 
+    fun disconnect() {
+        // 재연결부터 꺼야 연결 중인 작업도 멈춤
+        shouldReconnect = false
+        generation.incrementAndGet()  // 늦게 온 옛 연결의 응답 무시
+        // 연결 중이면 취소해야 서버에 세션이 안 남음
+        if (isOpen) {
+            webSocket?.close(1000, "User disconnected")
+        } else {
+            webSocket?.cancel()
+        }
+        webSocket = null
+        isOpen = false
+        Timber.d("Realtime: 연결 해제됨")
+    }
+
     /** 네트워크 복귀 즉시 재연결 등록 */
     private fun registerNetworkCallbackOnce() {
         if (networkCallbackRegistered) return
@@ -109,7 +120,7 @@ class RealtimeSocket @Inject constructor(  // 포그라운드에서만 연결, �
         connectivityManager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 reconnectAttempts.set(0)
-                // 사전 필터
+                // 이미 연결됐거나 끊기로 했으면 건너뜀
                 if (shouldReconnect && webSocket == null) {
                     Timber.d("Realtime: 네트워크 사용 가능 — 즉시 재연결")
                     scope.launch { doConnect() }
@@ -120,10 +131,8 @@ class RealtimeSocket @Inject constructor(  // 포그라운드에서만 연결, �
 
     private suspend fun doConnect() {
         connectMutex.withLock {
-            // disconnect 후 재연결 차단
             if (!shouldReconnect) return
 
-            // 백그라운드면 여기서 차단
             if (!isForeground) return
 
             if (webSocket != null) {
@@ -133,13 +142,12 @@ class RealtimeSocket @Inject constructor(  // 포그라운드에서만 연결, �
 
             val token = tokenProvider.getAccessToken()
             if (token == null) {
-                // 토큰 없으면 무한 재연결 방지
                 Timber.w("Realtime: access token 없음 — 재연결 중단")
                 shouldReconnect = false
                 return
             }
 
-            if (!shouldReconnect) return  // 토큰 읽기는 1회, 백그라운드 재확인
+            if (!shouldReconnect) return  // 토큰을 읽는 사이 끊겼는지 재확인
 
             val request = Request.Builder()
                 .url("${Constants.WS_BASE_URL}ws/realtime")
@@ -150,27 +158,12 @@ class RealtimeSocket @Inject constructor(  // 포그라운드에서만 연결, �
             val socket = wsClient.newWebSocket(request, listener)
             webSocket = socket
 
-            // 대입 전 실패·끊기 확인, 안 하면 재연결 막힘
+            // 대입하기 전에 이미 실패했으면 정리, 남으면 재연결이 막힘
             if (!shouldReconnect || listener.dead) {
                 webSocket = null
                 socket.cancel()
             }
         }
-    }
-
-    fun disconnect() {
-        // 재연결 먼저 꺼 연결 중인 쪽이 취소
-        shouldReconnect = false
-        generation.incrementAndGet()  // 일련번호도 올려 옛 응답 무시
-        // 열린 소켓은 정상 종료, 연결 중이면 취소. 안 그러면 연결이 완료돼 서버에 세션이 남음
-        if (isOpen) {
-            webSocket?.close(1000, "User disconnected")
-        } else {
-            webSocket?.cancel()
-        }
-        webSocket = null
-        isOpen = false
-        Timber.d("Realtime: 연결 해제됨")
     }
 
     /** 일련번호 달린 소켓 리스너 */
@@ -183,7 +176,7 @@ class RealtimeSocket @Inject constructor(  // 포그라운드에서만 연결, �
 
         override fun onOpen(webSocket: WebSocket, response: Response) {
             if (!isCurrent()) {
-                // 안 닫으면 서버가 푸시를 계속 생략
+                // 안 닫으면 서버가 푸시를 보내지 않음
                 Timber.d("Realtime: 교체된 소켓(socketGeneration=$socketGeneration) — 닫는다")
                 webSocket.close(1000, "Superseded")
                 return
@@ -197,7 +190,7 @@ class RealtimeSocket @Inject constructor(  // 포그라운드에서만 연결, �
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) {
-            // 옛 소켓 메시지까지 흘리면 같은 이벤트 두 번 처리됨
+            // 옛 소켓 메시지는 무시, 중복 처리 방지
             if (!isCurrent()) return
 
             Timber.d("Realtime: 수신 - $text")
@@ -207,22 +200,22 @@ class RealtimeSocket @Inject constructor(  // 포그라운드에서만 연결, �
                 Timber.d("Realtime: 파싱할 수 없는 프레임 - $text")
                 return
             }
-            // 서버 CONNECTED는 버림, 중복 조회 방지
+            // 서버의 CONNECTED는 무시, 중복 조회 방지
             if (frame.type == RealtimeFrameType.CONNECTED) return
             emit(frame)
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            // 옛 소켓 확인보다 먼저 표시
+            // 옛 소켓이어도 실패 표시는 남겨야 해서 확인보다 먼저
             dead = true
             if (!isCurrent()) return
 
             isOpen = false
             Timber.e(t, "Realtime: 연결 실패 (httpCode=${response?.code})")
-            emit(RealtimeFrame(type = RealtimeFrameType.ERROR, message = t.message ?: "연결 실패"))
+            emit(RealtimeFrame(type = RealtimeFrameType.ERROR, message = t.message ?: "연결에 실패했습니다"))
             this@RealtimeSocket.webSocket = null
 
-            // 여러 번 실패해야 중단
+            // 401이 여러 번이면 재연결 중단
             if (response?.code == 401) {
                 val failures = authFailures.incrementAndGet()
                 if (failures >= MAX_AUTH_FAILURES) {
@@ -237,7 +230,7 @@ class RealtimeSocket @Inject constructor(  // 포그라운드에서만 연결, �
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
             Timber.d("Realtime: 종료 중 - code: $code, reason: $reason")
-            webSocket.close(1000, null)  // 서버가 끊어도 close 호출 필수, 안 하면 이후 연결 차단
+            webSocket.close(1000, null)  // 서버가 끊어도 호출해야 다음 연결이 됨
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
@@ -267,7 +260,7 @@ class RealtimeSocket @Inject constructor(  // 포그라운드에서만 연결, �
     private fun scheduleReconnect(cause: String) {  // 횟수 제한 없음
         if (!shouldReconnect) return
 
-        // 증가값을 지역 변수로, 필드 재읽기는 크래시
+        // 그사이 0으로 바뀔 수 있어 지역 변수 사용
         val attempt = reconnectAttempts.incrementAndGet()
         // 1s → 2s → 4s → 8s → 16s, 30s 캡
         val baseMs = (1000L shl (attempt - 1).coerceAtMost(5)).coerceAtMost(30_000L)

@@ -15,9 +15,8 @@ import kotlin.math.abs
 
 object ChatTransferNotifications {
 
-    // 로그아웃 정리용 채널 id
     private const val CHANNEL_ID = "halo_media_transfer"
-    // 서버·트레이 알림 id와 안 겹치는 음수 대역
+    // 서버 알림 id와 겹치지 않게 음수 사용
     private const val UPLOAD_ID_BASE = -5_000_001
     private const val DOWNLOAD_ID_BASE = -5_001_001
     private const val COMPLETE_ID_BASE = -5_002_001
@@ -27,20 +26,6 @@ object ChatTransferNotifications {
 
     fun downloadNotificationId(fileUrl: String): Int =
         DOWNLOAD_ID_BASE - abs(fileUrl.hashCode()) % 1_000
-
-    private fun completeNotificationId(fileUrl: String): Int =
-        COMPLETE_ID_BASE - abs(fileUrl.hashCode()) % 1_000
-
-    private fun ensureChannel(context: Context) {
-        val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ID,
-                "파일 전송/다운로드",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply { description = "채팅 미디어 전송 및 파일 다운로드 진행률" }
-        )
-    }
 
     /** FGS 승격용 초기 진행률 알림 */
     fun foregroundInfo(
@@ -67,21 +52,6 @@ object ChatTransferNotifications {
         context.getSystemService(NotificationManager::class.java)
             .notify(notificationId, progressNotification(context, title, text, percent))
     }
-
-    private fun progressNotification(
-        context: Context,
-        title: String,
-        text: String?,
-        percent: Int
-    ): Notification =
-        NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_small)
-            .setContentTitle(title)
-            .apply { text?.let { setContentText(it) } }
-            .setProgress(100, percent.coerceAtLeast(0), percent < 0)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .build()
 
     fun notifyDownloadComplete(
         context: Context,
@@ -125,4 +95,33 @@ object ChatTransferNotifications {
         context.getSystemService(NotificationManager::class.java)
             .notify(completeNotificationId(fileUrl), notification)
     }
+
+    private fun completeNotificationId(fileUrl: String): Int =
+        COMPLETE_ID_BASE - abs(fileUrl.hashCode()) % 1_000
+
+    private fun ensureChannel(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID,
+                "파일 전송/다운로드",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply { description = "채팅 미디어 전송 및 파일 다운로드 진행률" }
+        )
+    }
+
+    private fun progressNotification(
+        context: Context,
+        title: String,
+        text: String?,
+        percent: Int
+    ): Notification =
+        NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification_small)
+            .setContentTitle(title)
+            .apply { text?.let { setContentText(it) } }
+            .setProgress(100, percent.coerceAtLeast(0), percent < 0)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
 }

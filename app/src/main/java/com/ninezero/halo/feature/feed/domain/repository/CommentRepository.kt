@@ -4,13 +4,13 @@ import com.ninezero.halo.feature.feed.domain.model.Comment
 import kotlinx.coroutines.flow.Flow
 
 interface CommentRepository {
-    // 캐시 관련
+    // 캐시
 
     /** 캐시 댓글 조회 */
     fun getCachedComment(commentId: Int): Comment?
 
-    /** 캐시 댓글 조회 */
-    fun getCachedCommentOrInlineReply(commentId: Int): Comment?  // 부모 안의 인라인 첫 답글까지
+    /** 캐시 댓글 조회, 미리보기 답글 포함 */
+    fun getCachedCommentOrInlineReply(commentId: Int): Comment?
 
     /** 댓글 캐시 저장 */
     fun cacheComment(comment: Comment)
@@ -66,7 +66,7 @@ interface CommentRepository {
         content: String,
         parentCommentId: Int? = null,
         mediaDraftIds: List<Int> = emptyList(),  // 표시 순서대로
-        clientRequestId: String? = null  // 같은 요청이 반복되면 서버가 만든 댓글을 그대로 응답
+        clientRequestId: String? = null  // 중복 게시 방지용 id
     ): Result<Comment>
 
     /** 댓글 수정 */

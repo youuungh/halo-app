@@ -15,22 +15,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import com.ninezero.halo.core.ui.components.layout.HazeScreenHeader
+import com.ninezero.halo.core.ui.components.layout.OnReturnEffect
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
 import com.ninezero.halo.core.ui.components.list.HaloPullToRefreshBox
 import com.ninezero.halo.core.ui.components.list.InfiniteScrollTrigger
 import com.ninezero.halo.core.ui.components.list.ListErrorState
-import com.ninezero.halo.core.ui.components.overlay.CenterToast
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.feature.notification.domain.model.Notification
@@ -52,26 +49,19 @@ fun NotificationScreen(
     onNavigateToOrderDetail: (Int) -> Unit,
     onNavigateToChatRoom: (Int) -> Unit,
     onNavigateToProductDetail: (Int) -> Unit,
-    onNavigateToCommentDetail: (commentId: Int, highlightReplyId: Int?) -> Unit = { _, _ -> },
-    onNavigateToPoint: () -> Unit = {},
-    onNavigateToCreatorApplication: () -> Unit = {},
-    onNavigateToMySubscriptions: () -> Unit = {},
-    onNavigateToSalesManage: () -> Unit = {},
-    onNavigateToReviewList: (productId: Int, reviewId: Int?) -> Unit = { _, _ -> },
+    onNavigateToCommentDetail: (commentId: Int, highlightReplyId: Int?) -> Unit,
+    onNavigateToPoint: () -> Unit,
+    onNavigateToCreatorApplication: () -> Unit,
+    onNavigateToMySubscriptions: () -> Unit,
+    onNavigateToSalesManage: () -> Unit,
+    onNavigateToReviewList: (productId: Int, reviewId: Int?) -> Unit,
     viewModel: NotificationViewModel = hiltViewModel()
 ) {
-    val state = viewModel.collectAsState().value
+    val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // 화면 복귀 시 서버 상태로 조용히 재조회
-    var hasInitialResumeHandled by rememberSaveable { mutableStateOf(false) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (hasInitialResumeHandled) {
-            viewModel.onIntent(NotificationIntent.RefreshOnResume)
-        } else {
-            hasInitialResumeHandled = true
-        }
-    }
+    // 화면에 돌아오면 다시 받음
+    OnReturnEffect { viewModel.onIntent(NotificationIntent.RefreshOnResume) }
 
     viewModel.collectSideEffect { sideEffect ->
         when (sideEffect) {
@@ -99,16 +89,16 @@ fun NotificationScreen(
 
     NotificationScreenContent(
         state = state,
-        snackbarHostState = snackbarHostState,
-        onIntent = viewModel::onIntent
+        onIntent = viewModel::onIntent,
+        snackbarHostState = snackbarHostState
     )
 }
 
 @Composable
 internal fun NotificationScreenContent(
     state: NotificationState,
-    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    onIntent: (NotificationIntent) -> Unit = {}
+    onIntent: (NotificationIntent) -> Unit = {},
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     val listState = rememberLazyListState()
     val hazeState = remember { HazeState() }
@@ -116,7 +106,7 @@ internal fun NotificationScreenContent(
     var swipedOpenId by remember { mutableIntStateOf(-1) }
     var headerHeight by rememberSaveableDp()
 
-    // 스크롤 시 열린 스와이프 닫기
+    // 스크롤하면 열린 삭제 버튼 닫기
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress && swipedOpenId != -1) {
             swipedOpenId = -1
@@ -138,6 +128,8 @@ internal fun NotificationScreenContent(
         HaloPullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = { onIntent(NotificationIntent.RefreshNotifications) },
+            snackbarHostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.fillMaxSize(),
             indicatorPadding = PaddingValues(top = headerHeight)
         ) {
@@ -145,7 +137,9 @@ internal fun NotificationScreenContent(
                 // 초기 로딩 스켈레톤
                 state.isLoading && state.notifications.isEmpty() -> {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .hazeSource(hazeState),
                         contentPadding = PaddingValues(top = headerHeight)
                     ) {
                         items(8) {
@@ -154,11 +148,12 @@ internal fun NotificationScreenContent(
                     }
                 }
 
-                // 에러 상태
+                // 오류 상태
                 state.error != null && state.notifications.isEmpty() -> {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .hazeSource(hazeState)
                             .padding(top = headerHeight),
                         contentAlignment = Alignment.Center
                     ) {
@@ -181,9 +176,9 @@ internal fun NotificationScreenContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .hazeSource(hazeState),
-                        contentPadding = PaddingValues(top = headerHeight, bottom = 16.dp)
+                        contentPadding = PaddingValues(top = headerHeight, bottom = 16.dp + buttonNavigationHeight())
                     ) {
-                        grouped.forEach { (section, notifications) ->
+                        grouped.forEach { [section, notifications] ->
                             item(key = "section_$section", contentType = "section_header") {
                                 NotificationSectionHeader(
                                     title = section,
@@ -198,7 +193,7 @@ internal fun NotificationScreenContent(
                             ) { notification ->
                                 NotificationItem(
                                     notification = notification,
-                                    // 열린 칸이 있으면 첫 탭은 닫기만
+                                    // 삭제 버튼이 열려 있으면 닫기만
                                     onClick = {
                                         if (swipedOpenId != -1) {
                                             swipedOpenId = -1
@@ -216,7 +211,7 @@ internal fun NotificationScreenContent(
                                             return@NotificationItem
                                         }
                                         notification.senderId?.let { senderId ->
-                                            // 아바타 탭은 프로필로, deepLink 비움
+                                            // 프로필 사진을 누르면 프로필로 이동
                                             onIntent(NotificationIntent.NavigateToTarget(
                                                 notification.copy(targetType = "USER", targetId = senderId, deepLink = null)
                                             ))
@@ -232,14 +227,13 @@ internal fun NotificationScreenContent(
                         }
 
                         // 페이지네이션 로딩
-                        if (state.isLoading && state.notifications.isNotEmpty()) {
+                        if (state.isLoading) {
                             items(3) {
                                 NotificationItemSkeleton()
                             }
                         }
                     }
 
-                    // 다른 목록 화면처럼 화면 가운데
                     if (state.notifications.isEmpty() && !state.isLoading) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -264,16 +258,10 @@ internal fun NotificationScreenContent(
             onHeightMeasured = { headerHeight = it }
         )
 
-
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
-        )
-
-        CenterToast(
-            visible = state.toastMessage != null,
-            message = state.toastMessage ?: "",
-            onDismiss = { onIntent(NotificationIntent.DismissToast) }
         )
     }
 }
@@ -281,7 +269,7 @@ internal fun NotificationScreenContent(
 private fun groupNotificationsBySection(
     notifications: List<Notification>
 ): List<Pair<String, List<Notification>>> {
-    val dayMillis = 86_400_000L  // 반드시 Long, Int 곱은 오버플로
+    val dayMillis = 86_400_000L  // Int로 곱하면 오버플로
     val todayStart = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     val yesterdayStart = todayStart - dayMillis
     val weekStart = todayStart - 6 * dayMillis

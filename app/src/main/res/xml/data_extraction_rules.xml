@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-   API 31+ 백업/기기이전 규칙.
-   인증 토큰·기기 식별자는 백업에서 제외
--->
+<!-- API 31 이상 백업, 토큰·기기 식별자·채팅·임시 저장 제외 -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude
@@ -11,6 +8,15 @@
         <exclude
             domain="file"
             path="datastore/device_id.preferences_pb" />
+        <exclude
+            domain="file"
+            path="datastore/fcm_registration.preferences_pb" />
+        <exclude
+            domain="file"
+            path="media/" />
+        <exclude
+            domain="database"
+            path="." />
     </cloud-backup>
     <device-transfer>
         <exclude
@@ -19,5 +25,14 @@
         <exclude
             domain="file"
             path="datastore/device_id.preferences_pb" />
+        <exclude
+            domain="file"
+            path="datastore/fcm_registration.preferences_pb" />
+        <exclude
+            domain="file"
+            path="media/" />
+        <exclude
+            domain="database"
+            path="." />
     </device-transfer>
 </data-extraction-rules>

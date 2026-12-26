@@ -1,6 +1,6 @@
 name: Release
 
-# Actions 화면에서 버튼을 눌러야만 돈다
+# Actions 화면의 버튼으로만 실행
 on:
   workflow_dispatch:
 
@@ -76,12 +76,11 @@ jobs:
           TOSS_CLIENT_KEY: ${{ secrets.TOSS_CLIENT_KEY }}
           KAKAO_NATIVE_APP_KEY: ${{ secrets.KAKAO_NATIVE_APP_KEY }}
           NAVER_CLIENT_ID: ${{ secrets.NAVER_CLIENT_ID }}
-          NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           # 빠진 값이 있으면 키 없는 APK가 나가지 않게 멈춤
           for name in KEYSTORE_BASE64 RELEASE_STORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD \
-                      TOSS_CLIENT_KEY KAKAO_NATIVE_APP_KEY NAVER_CLIENT_ID NAVER_CLIENT_SECRET GOOGLE_SERVICES_JSON; do
+                      TOSS_CLIENT_KEY KAKAO_NATIVE_APP_KEY NAVER_CLIENT_ID GOOGLE_SERVICES_JSON; do
             if [ -z "${!name}" ]; then
               echo "::error::secret이 비어 있습니다: $name"
               exit 1
@@ -93,14 +92,13 @@ jobs:
             echo "TOSS_CLIENT_KEY=$TOSS_CLIENT_KEY"
             echo "KAKAO_NATIVE_APP_KEY=$KAKAO_NATIVE_APP_KEY"
             echo "NAVER_CLIENT_ID=$NAVER_CLIENT_ID"
-            echo "NAVER_CLIENT_SECRET=$NAVER_CLIENT_SECRET"
             echo "RELEASE_STORE_FILE=release.jks"
             echo "RELEASE_STORE_PASSWORD=$RELEASE_STORE_PASSWORD"
             echo "RELEASE_KEY_ALIAS=$RELEASE_KEY_ALIAS"
             echo "RELEASE_KEY_PASSWORD=$RELEASE_KEY_PASSWORD"
           } > local.properties
 
-      # Windows에서 커밋돼 실행 권한이 없다
+      # Windows에서 커밋돼 실행 권한이 없음
       - run: chmod +x gradlew
 
       - name: Build

@@ -29,7 +29,7 @@ private fun countdownRemainingOf(targetMillis: Long, nowMillis: Long): Countdown
 
 /** 매초 갱신 카운트다운 State */
 @Composable
-fun rememberCountdown(targetMillis: Long): State<CountdownRemaining> {  // value는 leaf 컴포저블에서만 읽을 것
+fun rememberCountdown(targetMillis: Long): State<CountdownRemaining> {  // 매초 바뀌므로 값은 글자 컴포저블에서만 읽을 것
     val state = remember(targetMillis) {
         mutableStateOf(countdownRemainingOf(targetMillis, System.currentTimeMillis()))
     }
@@ -39,7 +39,7 @@ fun rememberCountdown(targetMillis: Long): State<CountdownRemaining> {  // value
             val remaining = countdownRemainingOf(targetMillis, now)
             state.value = remaining
             if (remaining.isFinished) break
-            delay(1000L - (now % 1000L))  // 다음 초 경계까지 정렬 대기
+            delay(1000L - (now % 1000L))  // 다음 초까지 대기
         }
     }
     return state

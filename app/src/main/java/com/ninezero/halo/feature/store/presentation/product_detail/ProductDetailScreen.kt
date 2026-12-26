@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,49 +15,48 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import com.ninezero.halo.R
 import com.ninezero.halo.core.deeplink.DeepLinks
+import com.ninezero.halo.core.ui.components.button.GlassActionButton
 import com.ninezero.halo.core.ui.components.button.GlassIconButton
-import com.ninezero.halo.core.ui.components.button.PrimaryButton
+import com.ninezero.halo.core.ui.components.glass.GlassPress
+import com.ninezero.halo.core.ui.components.glass.meltInGlow
+import com.ninezero.halo.core.ui.components.glass.pressGlass
+import com.ninezero.halo.core.ui.components.layout.OnReturnEffect
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
-import com.ninezero.halo.core.ui.components.modifiers.bounceClick
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
+import com.ninezero.halo.core.ui.components.modifiers.floatAboveNavigationBar
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
 import com.ninezero.halo.core.ui.components.modifiers.navigationBarsPaddingIgnoringVisibility
 import com.ninezero.halo.core.ui.components.modifiers.statusBarsPaddingIgnoringVisibility
-import com.ninezero.halo.core.ui.components.overlay.CenterToast
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.core.ui.components.text.AnimatedCounter
@@ -66,6 +64,8 @@ import com.ninezero.halo.core.ui.components.viewer.MediaViewerOverlay
 import com.ninezero.halo.core.ui.components.viewer.MediaViewerState
 import com.ninezero.halo.core.ui.components.viewer.ViewerMediaItem
 import com.ninezero.halo.core.ui.theme.Like
+import com.ninezero.halo.core.ui.theme.LocalIsDarkTheme
+import com.ninezero.halo.core.util.Constants
 import com.ninezero.halo.feature.share.presentation.ShareIntent
 import com.ninezero.halo.feature.share.presentation.ShareSheetHost
 import com.ninezero.halo.feature.store.domain.model.Product
@@ -93,36 +93,28 @@ import org.orbitmvi.orbit.compose.collectSideEffect
 fun ProductDetailScreen(
     onNavigateBack: () -> Unit,
     onNavigateToDirectCheckout: (productId: Int, quantity: Int) -> Unit,
-    onNavigateToCart: () -> Unit = {},
-    onNavigateToReviewList: (Int) -> Unit = {},
-    onNavigateToProductDetail: (Int) -> Unit = {},
-    onNavigateToUserProfile: (Int) -> Unit = {},
-    onNavigateToChatRoom: (Int) -> Unit = {},
+    onNavigateToCart: () -> Unit,
+    onNavigateToReviewList: (Int) -> Unit,
+    onNavigateToProductDetail: (Int) -> Unit,
+    onNavigateToUserProfile: (Int) -> Unit,
+    onNavigateToChatRoom: (Int) -> Unit,
     viewModel: ProductDetailViewModel = hiltViewModel()
 ) {
-    val state = viewModel.collectAsState().value
-    var hasInitialResumeHandled by rememberSaveable { mutableStateOf(false) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (hasInitialResumeHandled) {
-            viewModel.onIntent(ProductDetailIntent.RefreshCartCount)
-            viewModel.onIntent(ProductDetailIntent.RefreshReviewPreview)
-            viewModel.onIntent(ProductDetailIntent.RefreshProduct)
-        } else {
-            hasInitialResumeHandled = true
-        }
+    val state by viewModel.collectAsState()
+    OnReturnEffect {
+        viewModel.onIntent(ProductDetailIntent.RefreshCartCount)
+        viewModel.onIntent(ProductDetailIntent.RefreshReviewPreview)
+        viewModel.onIntent(ProductDetailIntent.RefreshProduct)
     }
     val snackbarHostState = remember { SnackbarHostState() }
-    var centerToastVisible by remember { mutableStateOf(false) }
-    var centerToastMessage by remember { mutableStateOf("") }
-
     SnackbarHandler(
         snackbarState = state.snackbarState,
         hostState = snackbarHostState,
         onAction = {
             when (state.snackbarState?.actionLabel) {
-                "보러가기" -> viewModel.onIntent(ProductDetailIntent.NavigateToCart)
-                "재시도" -> viewModel.onIntent(ProductDetailIntent.LoadProduct)
-                "채팅 열기" -> {
+                Constants.SnackbarAction.OPEN_CART -> viewModel.onIntent(ProductDetailIntent.NavigateToCart)
+                Constants.SnackbarAction.RETRY -> viewModel.onIntent(ProductDetailIntent.LoadProduct)
+                Constants.SnackbarAction.OPEN_CHAT -> {
                     val roomId = state.navigateRoomId
                     if (roomId != null) {
                         viewModel.onIntent(ProductDetailIntent.NavigateToChatRoom(roomId))
@@ -143,43 +135,34 @@ fun ProductDetailScreen(
             is ProductDetailSideEffect.NavigateToProductDetail -> onNavigateToProductDetail(
                 sideEffect.productId
             )
-
-            is ProductDetailSideEffect.ShowCenterToast -> {
-                centerToastMessage = sideEffect.message
-                centerToastVisible = true
-            }
         }
     }
 
+    val hazeState = remember { HazeState() }
     Box(modifier = Modifier.fillMaxSize()) {
         ProductDetailScreenContent(
             state = state,
             onIntent = viewModel::onIntent,
-            onNavigateToUserProfile = onNavigateToUserProfile
+            onNavigateToUserProfile = onNavigateToUserProfile,
+            hazeState = hazeState
         )
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter),
-            bottomBarPadding = if (state.product == null) 0.dp else 60.dp  // 버튼 48 + 아래 여백 12
+            bottomBarPadding = if (state.product == null) 0.dp else 48.dp  // 버튼 높이
         )
 
-        // 이미지 뷰어 오버레이
         MediaViewerOverlay(
             state = MediaViewerState(
                 isVisible = state.isImageViewerVisible,
-                items = state.imageViewerUrls.map { ViewerMediaItem(url = it) },
+                items = state.imageViewerUrls.map { ViewerMediaItem(url = it, canSave = false) },
                 initialIndex = state.imageViewerInitialIndex
             ),
             onDismiss = { viewModel.onIntent(ProductDetailIntent.DismissImageViewer) }
         )
     }
-
-    CenterToast(
-        visible = centerToastVisible,
-        message = centerToastMessage,
-        onDismiss = { centerToastVisible = false }
-    )
 
     ShareSheetHost(
         visible = state.showShareSheet && state.product != null,
@@ -197,14 +180,15 @@ fun ProductDetailScreen(
     )
 }
 
-/** 스크롤 반응형 상단 오버레이 */
+/** 스크롤에 따라 바뀌는 톱바 */
 @Composable
-private fun BoxScope.ProductDetailTopOverlay(  // 스크롤 읽기를 여기 가둬 본문 recomposition 방지
+private fun BoxScope.ProductDetailTopOverlay(  // 스크롤할 때 본문이 다시 그려지지 않게 분리
     scrollState: ScrollState,
     collapseThresholdPx: Float,
     backgroundColor: Color,
     hazeState: HazeState,
     statusBarHeight: Dp,
+    isOverDarkPhoto: Boolean,
     cartItemCount: Int,
     onNavigateBack: () -> Unit,
     onNavigateToCart: () -> Unit,
@@ -215,7 +199,6 @@ private fun BoxScope.ProductDetailTopOverlay(  // 스크롤 읽기를 여기 가
             .align(Alignment.TopCenter)
             .fillMaxWidth()
             .height(statusBarHeight + 56.dp)
-            // 스크롤 값은 그리기 단계에서만 읽음
             .graphicsLayer {
                 val progress = if (collapseThresholdPx > 0f) {
                     1f - (scrollState.value.toFloat() / collapseThresholdPx).coerceIn(0f, 1f)
@@ -235,20 +218,19 @@ private fun BoxScope.ProductDetailTopOverlay(  // 스크롤 읽기를 여기 가
             .padding(horizontal = 8.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // 뒤로가기 버튼
         GlassIconButton(
             onClick = onNavigateBack,
-            icon = painterResource(R.drawable.ic_chevron_left),
+            icon = R.drawable.ic_chevron_left,
             contentDescription = "뒤로가기",
             hazeState = hazeState,
-            backgroundColor = backgroundColor,
-            iconTint = buttonIconTint
+            iconTint = buttonIconTint,
+            isOverDarkPhoto = isOverDarkPhoto
         )
 
         GlassPillActionButtons(
             hazeState = hazeState,
-            backgroundColor = backgroundColor,
             iconTint = buttonIconTint,
+            isOverDarkPhoto = isOverDarkPhoto,
             cartItemCount = cartItemCount,
             onCartClick = onNavigateToCart,
             onShareClick = onShare
@@ -260,11 +242,11 @@ private fun BoxScope.ProductDetailTopOverlay(  // 스크롤 읽기를 여기 가
 internal fun ProductDetailScreenContent(
     state: ProductDetailState,
     onIntent: (ProductDetailIntent) -> Unit,
-    onNavigateToUserProfile: (Int) -> Unit
+    onNavigateToUserProfile: (Int) -> Unit,
+    hazeState: HazeState = remember { HazeState() }
 ) {
     val backgroundColor = MaterialTheme.colorScheme.background
     val density = LocalDensity.current
-    val hazeState = remember { HazeState() }
     val scrollState = rememberScrollState()
 
     val statusBarHeight = with(density) {
@@ -272,13 +254,17 @@ internal fun ProductDetailScreenContent(
         WindowInsets.statusBarsIgnoringVisibility.getTop(this).toDp()
     }
 
-    // 스크롤 값은 오버레이에서만 읽어 recomposition 회피
     val imageHeightPx = with(density) { ProductHeroHeight.toPx() }
     val topBarHeightPx = with(density) { (statusBarHeight + 56.dp).toPx() }
     val collapseThresholdPx = imageHeightPx - topBarHeightPx
 
-    // 버튼은 스켈레톤부터 같은 것을 유지하고 내용만 교체
-    // 바탕을 소스 밖에 칠해야 유리 버튼이 빈 곳에 진한 색을 냄
+    // 톱바가 반 이상 나타나면 상태바 글자를 테마 색으로 변경
+    val isPhotoBehindStatusBar by remember(scrollState, collapseThresholdPx) {
+        derivedStateOf { scrollState.value < collapseThresholdPx * 0.65f }
+    }
+    var isPhotoTopDark by remember { mutableStateOf(false) }
+
+    // 배경은 블러 소스 밖에 칠해야 유리가 진하게 보임
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -299,7 +285,9 @@ internal fun ProductDetailScreenContent(
                 state = state,
                 hazeState = hazeState,
                 scrollState = scrollState,
+                isPhotoBehindStatusBar = isPhotoBehindStatusBar,
                 backgroundColor = backgroundColor,
+                onIsPhotoTopDarkChange = { isPhotoTopDark = it },
                 onIntent = onIntent,
                 onNavigateToUserProfile = onNavigateToUserProfile
             )
@@ -311,16 +299,16 @@ internal fun ProductDetailScreenContent(
             backgroundColor = backgroundColor,
             hazeState = hazeState,
             statusBarHeight = statusBarHeight,
+            isOverDarkPhoto = isPhotoBehindStatusBar && isPhotoTopDark,
             cartItemCount = state.cartItemCount,
             onNavigateBack = { onIntent(ProductDetailIntent.NavigateBack) },
             onNavigateToCart = { onIntent(ProductDetailIntent.NavigateToCart) },
-            // 공유할 상품 정보가 있어야 동작
             onShare = { if (product != null) onIntent(ProductDetailIntent.ShareProduct) }
         )
     }
 }
 
-/** 내 찜 상태와 전체 찜 수를 함께 보여주는 버튼 */
+/** 찜 버튼과 전체 찜 수 */
 @Composable
 private fun WishlistButton(
     isWishlisted: Boolean,
@@ -333,18 +321,16 @@ private fun WishlistButton(
         targetValue = if (isWishlisted) Like else MaterialTheme.colorScheme.onSurface,
         label = "wishlistColor"
     )
+    val source = remember { MutableInteractionSource() }
+    val press = remember { GlassPress() }
+    press.Follow(source)
     Row(
         modifier = Modifier
-            .bounceClick()
             .height(48.dp)
-            .clip(CircleShape)
-            .haloBlur(hazeState, HaloBlurs.glassField(backgroundColor))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = true),
-                onClick = onClick
-            )
-            .padding(start = 10.dp, end = 14.dp),
+            .pressGlass(hazeState, press, backgroundColor)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(start = 10.dp, end = 14.dp)
+            .meltInGlow(press, LocalIsDarkTheme.current),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -362,7 +348,7 @@ private fun WishlistButton(
     }
 }
 
-/** 큰 영역을 나누는 띠 */
+/** 영역 사이의 굵은 구분선 */
 @Composable
 private fun DetailSectionBand() {
     Spacer(modifier = Modifier.height(28.dp))
@@ -381,7 +367,9 @@ private fun ProductDetailBody(
     state: ProductDetailState,
     hazeState: HazeState,
     scrollState: ScrollState,
+    isPhotoBehindStatusBar: Boolean,
     backgroundColor: Color,
+    onIsPhotoTopDarkChange: (Boolean) -> Unit,
     onIntent: (ProductDetailIntent) -> Unit,
     onNavigateToUserProfile: (Int) -> Unit
 ) {
@@ -411,7 +399,7 @@ private fun ProductDetailBody(
                 .hazeSource(hazeState)
                 .verticalScroll(scrollState)
         ) {
-            // 사진 아래쪽이 본문 뒤로 겹치도록 영역을 줄임
+            // 본문이 사진 아래쪽을 덮도록 높이를 줄임
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -423,7 +411,9 @@ private fun ProductDetailBody(
                     onImageClick = { index ->
                         onIntent(ProductDetailIntent.ShowImageViewer(product.imageUrls, index))
                     },
-                    parallaxOffset = { scrollState.value * 0.5f }
+                    parallaxOffset = { scrollState.value * 0.5f },
+                    isBehindStatusBar = isPhotoBehindStatusBar,
+                    onIsTopDarkChange = onIsPhotoTopDarkChange
                 )
             }
 
@@ -449,7 +439,7 @@ private fun ProductDetailBody(
 
                 DetailSectionBand()
 
-                // 리뷰 프리뷰
+                // 리뷰 미리보기
                 if (state.recentReviews.isNotEmpty()) {
                     ReviewPreviewSection(
                         recentReviews = state.recentReviews,
@@ -459,7 +449,6 @@ private fun ProductDetailBody(
                         }
                     )
                 } else if (!state.isLoading) {
-                    // 리뷰 없음, 로딩 끝난 뒤만
                     ReviewEmptySection()
                 }
 
@@ -476,7 +465,7 @@ private fun ProductDetailBody(
                     )
                 }
 
-                // 상세 컨텐츠 블럭
+                // 상세 콘텐츠 블록
                 if (product.detailContent.isNotEmpty()) {
                     DetailContentSection(
                         detailContent = product.detailContent,
@@ -509,7 +498,7 @@ private fun ProductDetailBody(
                 Spacer(
                     modifier = Modifier
                         .navigationBarsPaddingIgnoringVisibility()
-                        .height(72.dp)
+                        .height(60.dp)
                 )
             }
         }
@@ -520,11 +509,9 @@ private fun ProductDetailBody(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .haloBlur(hazeState, HaloBlurs.fadeUp(backgroundColor))
-                .pointerInput(Unit) {
-                    detectTapGestures { /* 터치 이벤트 소비 */ }
-                }
-                .navigationBarsPaddingIgnoringVisibility()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .blockTouches()
+                .floatAboveNavigationBar(WindowInsets.navigationBarsIgnoringVisibility)
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp)
         ) {
             val isAvailable = product.canBuy()
             val disabledText = product.purchaseBlockedLabel()
@@ -544,14 +531,16 @@ private fun ProductDetailBody(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                PrimaryButton(
+                GlassActionButton(
                     onClick = { onIntent(ProductDetailIntent.ShowPurchaseSheet) },
+                    hazeState = hazeState,
+                    height = 48.dp,
                     enabled = isAvailable,
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
                         text = disabledText ?: "구매하기",
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                 }

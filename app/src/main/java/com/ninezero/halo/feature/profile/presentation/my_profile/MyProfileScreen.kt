@@ -15,8 +15,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -25,8 +27,10 @@ import com.ninezero.halo.core.deeplink.DeepLinks
 import com.ninezero.halo.core.model.ReportTargetType
 import com.ninezero.halo.core.ui.components.bottomsheet.CommentOptionBottomSheet
 import com.ninezero.halo.core.ui.components.bottomsheet.PostOptionBottomSheet
+import com.ninezero.halo.core.ui.components.layout.TabScreenTopBar
 import com.ninezero.halo.core.ui.components.layout.collapsingGlassTopBarHeight
 import com.ninezero.halo.core.ui.components.layout.jumpOrAnimateToTop
+import com.ninezero.halo.core.ui.components.layout.rememberCollapsibleHeaderState
 import com.ninezero.halo.core.ui.components.list.HaloPullToRefreshBox
 import com.ninezero.halo.core.ui.components.list.InfiniteScrollTrigger
 import com.ninezero.halo.core.ui.components.list.ListErrorState
@@ -38,21 +42,20 @@ import com.ninezero.halo.core.ui.components.popup.ProfilePopupData
 import com.ninezero.halo.core.ui.components.popup.ProfilePopupHost
 import com.ninezero.halo.core.ui.components.popup.rememberProfilePopupHostState
 import com.ninezero.halo.core.ui.components.post.LocalReportRequester
-import com.ninezero.halo.core.ui.components.post.PostCardSkeleton
+import com.ninezero.halo.core.ui.components.section.ProfileHomeSkeleton
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.core.ui.components.viewer.ViewerMediaItem
 import com.ninezero.halo.feature.feed.domain.model.PostContextType
 import com.ninezero.halo.feature.profile.domain.model.SectionType
-import com.ninezero.halo.feature.profile.presentation.components.ProfileHeaderSkeleton
 import com.ninezero.halo.feature.profile.presentation.components.ProfileScreenShell
 import com.ninezero.halo.feature.profile.presentation.components.ProfileTab
-import com.ninezero.halo.feature.profile.presentation.components.rememberCollapsibleHeaderState
-import com.ninezero.halo.feature.profile.presentation.my_profile.components.CollapsibleHeaderLayout
-import com.ninezero.halo.feature.profile.presentation.my_profile.components.MyProfileTopBar
+import com.ninezero.halo.feature.profile.presentation.my_profile.components.MyProfileHeaderLayout
+import com.ninezero.halo.feature.profile.presentation.my_profile.components.ProfileHeaderSkeleton
 import com.ninezero.halo.feature.share.presentation.ShareIntent
 import com.ninezero.halo.feature.share.presentation.ShareSheetHost
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import org.orbitmvi.orbit.compose.collectAsState
@@ -60,29 +63,33 @@ import org.orbitmvi.orbit.compose.collectSideEffect
 
 @Composable
 fun MyProfileScreen(
+    isVisible: Boolean,
     onNavigateToEditProfile: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToCommentDetail: (Int) -> Unit,
-    onNavigateToPostDetail: (Int) -> Unit = {},
-    onNavigateToUserProfile: (Int) -> Unit = {},
-    onNavigateToEditPost: (Int) -> Unit = {},
-    onNavigateToProductDetail: (Int) -> Unit = {},
-    onNavigateToSectionDetail: (SectionType, Int, Int?, String) -> Unit = { _, _, _, _ -> },
-    onNavigateToCreateCommunityPost: (Int) -> Unit = {},
-    onNavigateToFollowList: (userId: Int, displayName: String, initialTab: Int, followerCount: Int, followingCount: Int, subscriberCount: Int, showSubscribers: Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
-    onNavigateToMembershipManage: () -> Unit = {},
-    onNavigateToMySubscriptions: () -> Unit = {},
-    onNavigateToPoint: () -> Unit = {},
-    onNavigateToCoupon: () -> Unit = {},
-    onNavigateToCouponManage: () -> Unit = {},
-    onNavigateToMyReviews: () -> Unit = {},
-    onNavigateToAddress: () -> Unit = {},
-    onNavigateToWishlist: () -> Unit = {},
-    onNavigateToCart: () -> Unit = {},
-    onNavigateToMyOrders: () -> Unit = {},
-    onNavigateToMyProducts: () -> Unit = {},
-    onNavigateToSalesManage: () -> Unit = {},
-    onNavigateToChatRoom: (Int) -> Unit = {},
+    onNavigateToPostDetail: (Int) -> Unit,
+    onNavigateToUserProfile: (Int) -> Unit,
+    onNavigateToEditPost: (Int) -> Unit,
+    onNavigateToProductDetail: (Int) -> Unit,
+    onNavigateToSectionDetail: (SectionType, Int, Int?, String) -> Unit,
+    onNavigateToCreateCommunityPost: (Int) -> Unit,
+    onNavigateToFollowList: (
+        userId: Int, displayName: String, initialTab: Int, followerCount: Int, followingCount: Int,
+        subscriberCount: Int, showSubscribers: Boolean
+    ) -> Unit,
+    onNavigateToMembershipManage: () -> Unit,
+    onNavigateToMySubscriptions: () -> Unit,
+    onNavigateToPoint: () -> Unit,
+    onNavigateToCoupon: () -> Unit,
+    onNavigateToCouponManage: () -> Unit,
+    onNavigateToMyReviews: () -> Unit,
+    onNavigateToAddress: () -> Unit,
+    onNavigateToWishlist: () -> Unit,
+    onNavigateToCart: () -> Unit,
+    onNavigateToMyOrders: () -> Unit,
+    onNavigateToMyProducts: () -> Unit,
+    onNavigateToSalesManage: () -> Unit,
+    onNavigateToChatRoom: (Int) -> Unit,
     tabReselectFlow: Flow<Unit>? = null,
     onShowProfileImageViewer: ((String?) -> Unit)? = null,
     viewModel: MyProfileViewModel = hiltViewModel()
@@ -122,12 +129,22 @@ fun MyProfileScreen(
         }
     }
 
+    // 숨은 탭일 때 돌아왔으면 다시 보일 때 새로고침
+    var needsRefresh by remember { mutableStateOf(false) }
+    LaunchedEffect(isVisible, needsRefresh) {
+        if (isVisible && needsRefresh) {
+            needsRefresh = false
+            viewModel.onIntent(MyProfileIntent.RefreshOnResume)
+        }
+    }
+
     ProfileScreenShell(
-        onResume = { viewModel.onIntent(MyProfileIntent.RefreshOnResume) },
+        onResume = { needsRefresh = true },
         externalShowProfileImageViewer = onShowProfileImageViewer
     ) { callbacks ->
         MyProfileScreenContent(
             state = state,
+            onIntent = viewModel::onIntent,
             snackbarHostState = snackbarHostState,
             onShowMediaViewer = callbacks.onShowMediaViewer,
             onShowProfileImageViewer = callbacks.onShowProfileImageViewer,
@@ -170,8 +187,7 @@ fun MyProfileScreen(
                         profile.isCreator
                     )
                 }
-            },
-            onIntent = viewModel::onIntent
+            }
         )
     }
 
@@ -187,10 +203,8 @@ fun MyProfileScreen(
         snackbarState = state.snackbarState,
         hostState = snackbarHostState,
         onAction = {
-            if (state.snackbarState?.actionLabel == "채팅 열기") {
-                state.navigateRoomId?.let { roomId ->
-                    viewModel.onIntent(MyProfileIntent.NavigateToChatRoom(roomId))
-                }
+            state.navigateRoomId?.let { roomId ->
+                viewModel.onIntent(MyProfileIntent.NavigateToChatRoom(roomId))
             }
         },
         onDismiss = { viewModel.onIntent(MyProfileIntent.SnackbarDismissed) }
@@ -200,19 +214,19 @@ fun MyProfileScreen(
 @Composable
 internal fun MyProfileScreenContent(
     state: MyProfileState,
+    onIntent: (MyProfileIntent) -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onShowMediaViewer: (List<ViewerMediaItem>, Int, String?) -> Unit = { _, _, _ -> },
     onShowProfileImageViewer: (String?) -> Unit = {},
     tabReselectFlow: Flow<Unit>? = null,
     onFollowerClick: () -> Unit = {},
     onFollowingClick: () -> Unit = {},
-    onSubscriberClick: () -> Unit = {},
-    onIntent: (MyProfileIntent) -> Unit
+    onSubscriberClick: () -> Unit = {}
 ) {
     val hazeState = remember { HazeState() }
     val topBarBlurColor = MaterialTheme.colorScheme.background
 
-    // 커뮤니티 글 작성 버튼은 하단 바 옆에 붙음
+    // 커뮤니티 글쓰기 버튼은 하단 바 옆에 표시
     val canWriteCommunityPost = state.selectedTab == ProfileTab.COMMUNITY && state.profile?.isCreator == true
     val bottomBarSideButton = LocalBottomBarSideButton.current
     val latestOnIntent by rememberUpdatedState(onIntent)
@@ -242,7 +256,7 @@ internal fun MyProfileScreenContent(
     val storeListState = rememberLazyListState()
     val headerState = rememberCollapsibleHeaderState()
 
-    // 같은 탭 재선택은 header 펼치기 + list top, 완전 top·펼침에서 한 번 더면 PullToRefresh
+    // 같은 탭을 다시 누르면 맨 위로, 이미 맨 위면 새로고침
     LaunchedEffect(tabReselectFlow, state.selectedTab) {
         tabReselectFlow?.collect {
             val activeListState = when (state.selectedTab) {
@@ -269,7 +283,7 @@ internal fun MyProfileScreenContent(
 
     val profilePopupState = rememberProfilePopupHostState()
 
-    // scrollToPage로 중간 탭 컴포지션 방지
+    // 중간 탭을 그리지 않도록 바로 이동
     LaunchedEffect(state.selectedTab, tabs) {
         val targetPage = tabs.indexOf(state.selectedTab).takeIf { it >= 0 } ?: 0
         if (pagerState.currentPage != targetPage) {
@@ -285,7 +299,6 @@ internal fun MyProfileScreenContent(
         }
     }
 
-    // 포스트 무한 스크롤
     InfiniteScrollTrigger(
         listState = postsListState,
         isLoading = state.isPostsLoading,
@@ -294,7 +307,6 @@ internal fun MyProfileScreenContent(
         onIntent(MyProfileIntent.LoadMorePosts)
     }
 
-    // 답글 무한 스크롤
     InfiniteScrollTrigger(
         listState = repliesListState,
         isLoading = state.isRepliesLoading,
@@ -305,21 +317,24 @@ internal fun MyProfileScreenContent(
 
     val topBarHeight = collapsingGlassTopBarHeight()
     val topBar: @Composable (collapseReveal: () -> Float, blurAlpha: () -> Float) -> Unit = { collapseReveal, blurAlpha ->
-        MyProfileTopBar(
+        TabScreenTopBar(
             title = state.profile?.username?.takeIf { it.isNotBlank() } ?: "프로필",
+            actionIcon = R.drawable.ic_settings,
+            actionDescription = "설정",
             hazeState = hazeState,
             backgroundColor = topBarBlurColor,
             collapseReveal = collapseReveal,
             blurAlpha = blurAlpha,
-            onSettingsClick = { onIntent(MyProfileIntent.NavigateToSettings) }
+            onActionClick = { onIntent(MyProfileIntent.NavigateToSettings) }
         )
     }
 
     Scaffold(
         snackbarHost = {
-            // PillSpace만 더해 이중 계산 방지
+            // 내비게이션 바 높이는 스낵바에서 더하므로 PillSpace만
             DefaultSnackbarHost(
                 hostState = snackbarHostState,
+                hazeState = hazeState,
                 modifier = Modifier.padding(bottom = BottomBarDefaults.PillSpace)
             )
         },
@@ -328,6 +343,8 @@ internal fun MyProfileScreenContent(
         HaloPullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = { onIntent(MyProfileIntent.RefreshProfile) },
+            snackbarHostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),
@@ -337,21 +354,26 @@ internal fun MyProfileScreenContent(
                 when {
                     state.isLoading && state.profile == null -> {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .hazeSource(hazeState),
                         contentPadding = PaddingValues(top = topBarHeight, bottom = LocalBottomBarPadding.current)
                     ) {
                         item(key = "profile_header_skeleton") {
                             ProfileHeaderSkeleton()
                         }
-                        items(5) {
-                            PostCardSkeleton()
+                        // 크리에이터는 홈 탭이 먼저 열림
+                        item(key = "home_skeleton") {
+                            ProfileHomeSkeleton()
                         }
                     }
                 }
 
                 state.error != null && state.profile == null -> {
                     Box(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .hazeSource(hazeState),
                         contentAlignment = Alignment.Center
                     ) {
                         ListErrorState(
@@ -363,7 +385,7 @@ internal fun MyProfileScreenContent(
                 }
 
                 state.profile != null -> {
-                    CollapsibleHeaderLayout(
+                    MyProfileHeaderLayout(
                         state = state,
                         pagerState = pagerState,
                         homeListState = homeListState,
@@ -410,10 +432,8 @@ internal fun MyProfileScreenContent(
 
     if (state.showPostOptionsSheet && state.selectedPost != null) {
         val selectedPost = state.selectedPost
-        // 커뮤니티 글은 contextType으로 분기
         val isCommunityPost = selectedPost.contextType == PostContextType.COMMUNITY
         val isOwnPost = selectedPost.author.id == state.profile?.userId
-        // 포스트 탭 커뮤니티 글은 남의 커뮤니티일 수 있음
         val fromCommunityTab = state.selectedTab == ProfileTab.COMMUNITY
         val reportRequester = LocalReportRequester.current
         PostOptionBottomSheet(
@@ -427,7 +447,7 @@ internal fun MyProfileScreenContent(
             onNotInterested = null,
             onBlock = { onIntent(MyProfileIntent.BlockPostAuthor) },
             onReport = { reportRequester(ReportTargetType.POST, selectedPost.id) },
-            // 고정은 내 커뮤니티·크리에이터 피드 글, 비밀글은 해제만
+            // 비밀글은 고정 해제만 가능
             canPin = state.profile?.isCreator == true && when {
                 fromCommunityTab -> !selectedPost.isSecret || selectedPost.isPinned
                 else -> selectedPost.contextType == PostContextType.CREATOR_FEED
@@ -455,7 +475,7 @@ internal fun MyProfileScreenContent(
     if (state.showThreadPostOptionsSheet && state.selectedThreadPost != null) {
         val reportRequester = LocalReportRequester.current
         PostOptionBottomSheet(
-            isOwnPost = false,  // replies tab의 포스트는 항상 다른 사람의 포스트
+            isOwnPost = false,  // 답글 탭의 원글은 항상 다른 사람 글
             isBookmarked = state.selectedThreadPost.isBookmarked,
             copyLink = state.selectedThreadPost.takeUnless { it.isSecret }?.let { DeepLinks.postLink(it.id) },
             onDismiss = { onIntent(MyProfileIntent.DismissThreadPostOptions) },
@@ -473,7 +493,8 @@ internal fun MyProfileScreenContent(
         hazeState = hazeState,
         resolveAuthor = { authorId ->
             state.myPosts.firstOrNull { it.author.id == authorId }?.author?.let { ProfilePopupData(it.id, it.isFollowing) }
-                ?: (state.communityPosts + state.communityPinnedPosts).firstOrNull { it.author.id == authorId }?.author?.let { ProfilePopupData(it.id, it.isFollowing) }
+                ?: (state.communityPosts + state.communityPinnedPosts).firstOrNull { it.author.id == authorId }?.author
+                    ?.let { ProfilePopupData(it.id, it.isFollowing) }
                 ?: state.myCommentThreads.firstNotNullOfOrNull { thread ->
                     (thread.post.author.takeIf { it.id == authorId }
                         ?: thread.comments.firstOrNull { it.author.id == authorId }?.author)

@@ -17,7 +17,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,13 +26,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -52,13 +51,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -68,6 +66,7 @@ import com.ninezero.halo.core.model.ReportTargetType
 import com.ninezero.halo.core.ui.components.bottomsheet.CommentOptionBottomSheet
 import com.ninezero.halo.core.ui.components.bottomsheet.PostOptionBottomSheet
 import com.ninezero.halo.core.ui.components.button.GlassIconButton
+import com.ninezero.halo.core.ui.components.button.PillButtonTone
 import com.ninezero.halo.core.ui.components.comment.CommentItemSkeleton
 import com.ninezero.halo.core.ui.components.dialog.AlertDialog
 import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
@@ -75,28 +74,29 @@ import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
 import com.ninezero.halo.core.ui.components.list.HaloPullToRefreshBox
 import com.ninezero.halo.core.ui.components.list.InfiniteScrollTrigger
 import com.ninezero.halo.core.ui.components.media.Avatar
-import com.ninezero.halo.core.ui.components.media.VideoPreloader
+import com.ninezero.halo.core.ui.components.media.PreloadNextVideos
 import com.ninezero.halo.core.ui.components.media.rememberAutoplayTarget
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
 import com.ninezero.halo.core.ui.components.modifiers.LocalActiveViewerMediaKey
 import com.ninezero.halo.core.ui.components.modifiers.LocalMediaSharedTransitionScope
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
 import com.ninezero.halo.core.ui.components.modifiers.statusBarsPaddingIgnoringVisibility
-import com.ninezero.halo.core.ui.components.overlay.CenterToast
 import com.ninezero.halo.core.ui.components.popup.SortPopupMenu
 import com.ninezero.halo.core.ui.components.post.LocalReportRequester
 import com.ninezero.halo.core.ui.components.post.LocalSubscribeRequester
 import com.ninezero.halo.core.ui.components.post.LockedPostCard
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.LocalSnackbarRelay
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.core.ui.components.snackbar.showOrToast
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
 import com.ninezero.halo.core.ui.components.viewer.LocalViewerOverlayHostState
 import com.ninezero.halo.core.ui.components.viewer.ViewerMediaItem
 import com.ninezero.halo.core.ui.components.viewer.ViewerOverlayHost
 import com.ninezero.halo.core.ui.components.viewer.rememberViewerOverlayHostState
 import com.ninezero.halo.core.ui.components.viewer.toViewerItems
+import com.ninezero.halo.core.util.toFormattedNumber
 import com.ninezero.halo.feature.feed.domain.model.Comment
 import com.ninezero.halo.feature.feed.domain.model.MediaType
 import com.ninezero.halo.feature.feed.domain.model.PostContextType
@@ -112,6 +112,7 @@ import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
+import kotlin.math.abs
 
 @Composable
 fun PostDetailScreen(
@@ -120,16 +121,13 @@ fun PostDetailScreen(
     onNavigateToCommentDetail: (Int) -> Unit,
     onNavigateToEditPost: (Int) -> Unit,
     onNavigateToReply: (Int, Int?) -> Unit,
-    onNavigateToChatRoom: (Int) -> Unit = {},
+    onNavigateToChatRoom: (Int) -> Unit,
     viewModel: PostDetailViewModel = hiltViewModel()
 ) {
     val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val viewerHostState = rememberViewerOverlayHostState()
     val keyboardController = LocalSoftwareKeyboardController.current
-
-    var centerToastVisible by remember { mutableStateOf(false) }
-    var centerToastMessage by remember { mutableStateOf("") }
 
     val handleBack: () -> Unit = {
         keyboardController?.hide()
@@ -145,10 +143,6 @@ fun PostDetailScreen(
 
             is PostDetailSideEffect.PostDeleted -> handleBack()
             is PostDetailSideEffect.NavigateToChatRoom -> onNavigateToChatRoom(sideEffect.roomId)
-            is PostDetailSideEffect.ShowCenterToast -> {
-                centerToastMessage = sideEffect.message
-                centerToastVisible = true
-            }
         }
     }
 
@@ -170,12 +164,6 @@ fun PostDetailScreen(
                     onIntent = viewModel::onIntent
                 )
 
-                CenterToast(
-                    visible = centerToastVisible,
-                    message = centerToastMessage,
-                    onDismiss = { centerToastVisible = false }
-                )
-
                 ViewerOverlayHost(
                     state = viewerHostState,
                     sharedTransitionScope = this@SharedTransitionLayout
@@ -191,7 +179,7 @@ internal fun PostDetailScreenContent(
     onNavigateBack: () -> Unit,
     onIntent: (PostDetailIntent) -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    onNavigateToReply: (Int, Int?) -> Unit = { _, _ -> },
+    onNavigateToReply: (Int, Int?) -> Unit,
     onShowMediaViewer: (List<ViewerMediaItem>, Int) -> Unit = { _, _ -> }
 ) {
     val backgroundColor = MaterialTheme.colorScheme.background
@@ -199,26 +187,14 @@ internal fun PostDetailScreenContent(
     val listState = rememberLazyListState()
     val density = LocalDensity.current
     var headerHeight by rememberSaveableDp()
-    // 입력바 실측 높이, 스낵바 앵커용
+    // 스낵바를 입력창 위에 띄우기 위한 높이
     var inputBarHeight by remember { mutableStateOf(0.dp) }
     var authorSectionBottom by remember { mutableIntStateOf(0) }
 
-    // 자동재생은 중앙 영상 1개
+    // 가운데 동영상 하나만 자동재생
     val allComments = remember(state.pendingComments, state.comments) {
         state.pendingComments + state.comments
     }
-    val videoItemKeys = remember(state.post, allComments) {
-        buildSet<Any> {
-            if (state.post?.mediaAttachments?.any { it.type == MediaType.VIDEO } == true) add("post_content")
-            allComments.forEach { c ->
-                if (c.mediaAttachments.any { it.type == MediaType.VIDEO }) add(c.listKey())
-            }
-        }
-    }
-    val activeVideoItemKey by rememberAutoplayTarget(listState) { item -> item.key.takeIf { it in videoItemKeys } }
-
-    // 다음 영상 2개를 미리 캐시
-    val context = LocalContext.current
     val orderedVideoUrls = remember(state.post, allComments) {
         buildList<Pair<Any, String>> {
             state.post?.mediaAttachments?.firstOrNull { it.type == MediaType.VIDEO }
@@ -229,13 +205,11 @@ internal fun PostDetailScreenContent(
             }
         }
     }
-    LaunchedEffect(activeVideoItemKey, orderedVideoUrls) {
-        val activeIndex = orderedVideoUrls.indexOfFirst { it.first == activeVideoItemKey }
-        val start = if (activeIndex >= 0) activeIndex + 1 else 0
-        VideoPreloader.prefetch(context, orderedVideoUrls.drop(start).take(2).map { it.second })
-    }
+    val videoItemKeys = remember(orderedVideoUrls) { orderedVideoUrls.mapTo(HashSet()) { it.first } }
+    val activeVideoItemKey by rememberAutoplayTarget(listState) { item -> item.key.takeIf { it in videoItemKeys } }
+    PreloadNextVideos(activeVideoItemKey, orderedVideoUrls)
 
-    // COMMENT 알림 진입
+    // 댓글 알림으로 들어온 경우 강조
     var commentHighlightPlayed by rememberSaveable { mutableStateOf(false) }
     val commentHighlight = remember { Animatable(0f) }
     var commentHighlightItemIndex by remember { mutableStateOf<Int?>(null) }
@@ -247,19 +221,19 @@ internal fun PostDetailScreenContent(
         if (commentIndex < 0) return@LaunchedEffect
         commentHighlightPlayed = true
 
-        // 아이템 순서: 헤더 spacer·본문·구분선 3·댓글
+        // 아이템 순서: 헤더 여백·본문·구분선 3·댓글
         commentHighlightItemIndex = 5 + commentIndex
     }
     LaunchedEffect(commentHighlightItemIndex) {
         val itemIndex = commentHighlightItemIndex ?: return@LaunchedEffect
         val anchorOffsetPx = with(density) { (headerHeight + 16.dp).roundToPx() }
         listState.animateScrollToItem(itemIndex, -anchorOffsetPx)
-        // 안착까지 재보정
+        // 위치가 멈출 때까지 다시 맞춤
         var stableFrames = 0
         var attempts = 0
         while (attempts < 10 && stableFrames < 2) {
             val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == itemIndex }
-            if (item != null && kotlin.math.abs(item.offset - anchorOffsetPx) <= 2) {
+            if (item != null && abs(item.offset - anchorOffsetPx) <= 2) {
                 stableFrames++
             } else {
                 listState.scrollToItem(itemIndex, -anchorOffsetPx)
@@ -275,7 +249,7 @@ internal fun PostDetailScreenContent(
 
     PostDetailSnackbar(state = state, hostState = snackbarHostState, onIntent = onIntent)
 
-    // 작성자 섹션이 스크롤을 벗어났는지 감지
+    // 작성자가 화면 위로 지나갔는지 여부
     val showHeaderProfile by remember {
         derivedStateOf {
             val firstVisibleItemIndex = listState.firstVisibleItemIndex
@@ -292,6 +266,8 @@ internal fun PostDetailScreenContent(
     HaloPullToRefreshBox(
         isRefreshing = state.isRefreshing,
         onRefresh = { onIntent(PostDetailIntent.RefreshPost) },
+        snackbarHostState = snackbarHostState,
+        hazeState = hazeState,
         modifier = Modifier
             .fillMaxSize()
             .background(backgroundColor),
@@ -304,7 +280,7 @@ internal fun PostDetailScreenContent(
                 .hazeSource(hazeState)
                 .imePadding()
         ) {
-            // 헤더 spacer
+            // 헤더 여백
             item {
                 Spacer(modifier = Modifier.height(headerHeight + 16.dp))
             }
@@ -323,7 +299,7 @@ internal fun PostDetailScreenContent(
 
             // 하단 여백
             item {
-                Spacer(modifier = Modifier.height(80.dp))
+                Spacer(modifier = Modifier.navigationBarsPadding().height(80.dp))
             }
         }
 
@@ -334,7 +310,6 @@ internal fun PostDetailScreenContent(
             onLoadMore = { onIntent(PostDetailIntent.LoadMoreComments) }
         )
 
-        // 헤더
         PostDetailHeader(
             state = state,
             showAuthor = showHeaderProfile,
@@ -359,6 +334,7 @@ internal fun PostDetailScreenContent(
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = inputBarHeight),
@@ -369,7 +345,7 @@ internal fun PostDetailScreenContent(
     PostDetailSheets(state = state, onIntent = onIntent)
 }
 
-/** 본문·정렬·댓글 목록, 상세 화면과 뷰어 시트가 같이 씀 */
+/** 본문·정렬·댓글 목록, 뷰어 시트에서도 사용 */
 internal fun LazyListScope.postDetailItems(
     state: PostDetailState,
     allComments: List<Comment>,
@@ -395,14 +371,10 @@ internal fun LazyListScope.postDetailItems(
         )
     }
 
-    // 댓글이 있거나 로딩 중이면 구분선, 정렬은 댓글이 있거나 정렬을 바꾸는 중일 때만
     if (allComments.isNotEmpty() || state.isCommentsLoading) {
         // 구분선
         item {
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
+            HaloDivider()
         }
 
         if (allComments.isNotEmpty() || state.isChangingSort) {
@@ -417,12 +389,9 @@ internal fun LazyListScope.postDetailItems(
                 )
             }
 
-            // 정렬 밑 구분선
+            // 구분선
             item {
-                HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
+                HaloDivider()
             }
         }
     }
@@ -442,7 +411,6 @@ internal fun LazyListScope.postDetailItems(
         items = allComments,
         key = { _, comment -> comment.listKey() }
     ) { index, comment ->
-        // COMMENT 알림 진입 하이라이트 배경
         val isHighlightTarget =
             !comment.isUploading && comment.id == state.highlightCommentId
         CommentListItem(
@@ -460,13 +428,10 @@ internal fun LazyListScope.postDetailItems(
         )
     }
 
-    // 마지막 댓글 뒤 구분선
+    // 구분선
     if (allComments.isNotEmpty()) {
         item {
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
+            HaloDivider()
         }
     }
 
@@ -481,12 +446,9 @@ internal fun LazyListScope.postDetailItems(
     }
 
     // 댓글이 없는 경우
-    if (state.post != null && !state.isCommentsLoading && state.comments.isEmpty()) {
+    if (state.post != null && !state.isCommentsLoading && allComments.isEmpty()) {
         item {
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
+            HaloDivider()
         }
         item {
             Box(
@@ -505,7 +467,7 @@ internal fun LazyListScope.postDetailItems(
     }
 }
 
-/** 댓글 입력창, 댓글 로드 성공 시에만·잠금 글은 작성만 막음 */
+/** 댓글 입력창, 잠금 글은 작성 불가 */
 @Composable
 internal fun PostDetailCommentInput(
     state: PostDetailState,
@@ -515,12 +477,12 @@ internal fun PostDetailCommentInput(
     modifier: Modifier = Modifier
 ) {
     if (!(state.isCommentsLoading && state.comments.isEmpty() && !state.isChangingSort) && state.commentsError == null) {
-        // 잠금 글: 댓글 열람은 열어두되 작성은 구독자 전용
+        // 잠금 글은 댓글을 볼 수만 있음
         val context = LocalContext.current
         val snackbarRelay = LocalSnackbarRelay.current
         val subscribeRequester = LocalSubscribeRequester.current
         CommentInputBar(
-            targetAuthorName = state.post?.author?.displayName ?: state.post?.author?.username,
+            targetAuthorName = state.post?.author?.name,
             replyTo = state.replyToComment,
             hazeState = hazeState,
             onInputClick = {
@@ -532,7 +494,7 @@ internal fun PostDetailCommentInput(
                         post.isRestricted ->
                             subscribeRequester(
                                 post.author.id,
-                                post.author.displayName ?: post.author.username
+                                post.author.name
                             )
 
                         else -> onNavigateToReply(post.id, state.replyToComment?.id)
@@ -547,7 +509,7 @@ internal fun PostDetailCommentInput(
     }
 }
 
-/** 상단 바: 스크롤하면 작성자 사진·이름, 조회수 */
+/** 톱바, 스크롤하면 작성자 표시 */
 @Composable
 private fun PostDetailHeader(
     state: PostDetailState,
@@ -563,9 +525,7 @@ private fun PostDetailHeader(
         modifier = Modifier
             .fillMaxWidth()
             .haloBlur(hazeState, HaloBlurs.fadeDown(backgroundColor))
-            .pointerInput(Unit) {
-                detectTapGestures { /* 터치 이벤트 소비 */ }
-            }
+            .blockTouches()
             .onGloballyPositioned { coordinates ->
                 onHeightMeasured(with(density) { coordinates.size.height.toDp() })
             }
@@ -577,13 +537,11 @@ private fun PostDetailHeader(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 뒤로가기 버튼
             GlassIconButton(
                 onClick = onNavigateBack,
-                icon = painterResource(id = R.drawable.ic_chevron_left),
+                icon = R.drawable.ic_chevron_left,
                 contentDescription = "뒤로가기",
-                hazeState = hazeState,
-                backgroundColor = backgroundColor
+                hazeState = hazeState
             )
 
             Spacer(modifier = Modifier.width(12.dp))
@@ -593,7 +551,7 @@ private fun PostDetailHeader(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 프로필 사진, 스크롤 시 표시
+                // 프로필 사진
                 AnimatedVisibility(
                     visible = showAuthor && state.post != null,
                     enter = scaleIn(
@@ -618,8 +576,7 @@ private fun PostDetailHeader(
                 ) {
                     Row {
                         Avatar(
-                            model = state.post?.author?.avatarThumbUrl
-                                ?: state.post?.author?.avatarUrl,
+                            model = state.post?.author?.smallAvatarUrl,
                             size = 32.dp,
                             contentDescription = "프로필"
                         )
@@ -629,21 +586,22 @@ private fun PostDetailHeader(
 
                 // 타이틀 + 조회수
                 Column {
-                    val numberFormat = rememberKoreanNumberFormat()
 
                     // 타이틀
                     Text(
                         text = if (showAuthor && state.post != null) {
-                            state.post.author.displayName ?: state.post.author.username
+                            state.post.author.name
                         } else {
                             "포스트"
                         },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
 
-                    // 조회수, 로드 후 슬라이드업
+                    // 조회수
                     AnimatedVisibility(
                         visible = state.isViewCountLoaded && state.post != null,
                         enter = expandVertically(
@@ -663,7 +621,7 @@ private fun PostDetailHeader(
                     ) {
                         state.post?.let { post ->
                             Text(
-                                text = "조회 ${numberFormat.format(post.viewCount)}회",
+                                text = "조회 ${post.viewCount.toFormattedNumber()}회",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -674,19 +632,17 @@ private fun PostDetailHeader(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // 더보기 버튼
             GlassIconButton(
                 onClick = onMoreClick,
-                icon = painterResource(id = R.drawable.ic_ellipsis_horizontal_circle),
+                icon = R.drawable.ic_ellipsis_horizontal_circle,
                 contentDescription = "더보기",
-                hazeState = hazeState,
-                backgroundColor = backgroundColor
+                hazeState = hazeState
             )
         }
     }
 }
 
-/** 포스트 본문 칸, 잠금 글은 잠금 카드 */
+/** 포스트 본문, 잠금 글이면 잠금 카드 */
 @Composable
 private fun PostContentItem(
     state: PostDetailState,
@@ -701,7 +657,7 @@ private fun PostContentItem(
     if (state.isLoading) {
         PostContentSkeleton()
     } else if (state.post == null) {
-        // 삭제·차단된 글, 네트워크 실패는 스켈레톤 유지
+        // 삭제·차단된 글
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -717,7 +673,6 @@ private fun PostContentItem(
     } else {
         state.post.let { post ->
             if (post.isRestricted) {
-                // 잠금 글은 잠금 카드 + 구독 동선
                 val snackbarRelay = LocalSnackbarRelay.current
                 val subscribeRequester = LocalSubscribeRequester.current
                 LockedPostCard(
@@ -728,7 +683,7 @@ private fun PostContentItem(
                         } else {
                             subscribeRequester(
                                 post.author.id,
-                                post.author.displayName ?: post.author.username
+                                post.author.name
                             )
                         }
                     }
@@ -806,10 +761,7 @@ private fun CommentListItem(
     ) {
         // 댓글 스레드 사이 구분선
         if (showTopDivider) {
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
+            HaloDivider()
         }
 
         PostCommentThreadItem(
@@ -833,9 +785,9 @@ private fun CommentListItem(
             },
             onProfileClick = { userId, _ ->
                 if (comment.isUploading) return@PostCommentThreadItem
-                // 댓글/답글 프로필은 팝업 없이 바로 프로필로 이동
                 onIntent(PostDetailIntent.NavigateToUserProfile(userId))
             },
+            onMentionClick = { userId -> onIntent(PostDetailIntent.NavigateToUserProfile(userId)) },
             onCommentClick = { commentId ->
                 if (comment.isUploading) return@PostCommentThreadItem
                 onIntent(PostDetailIntent.NavigateToCommentDetail(commentId))
@@ -849,7 +801,6 @@ private fun CommentListItem(
     }
 }
 
-/** 상세 스낵바, 공유 결과의 채팅 열기 포함 */
 @Composable
 internal fun PostDetailSnackbar(
     state: PostDetailState,
@@ -860,8 +811,7 @@ internal fun PostDetailSnackbar(
         snackbarState = state.snackbarState,
         hostState = hostState,
         onAction = {
-            val roomId = state.navigateRoomId
-            if (state.snackbarState?.actionLabel == "채팅 열기" && roomId != null) {
+            state.navigateRoomId?.let { roomId ->
                 onIntent(PostDetailIntent.NavigateToChatRoom(roomId))
             }
         },
@@ -888,7 +838,6 @@ internal fun PostDetailSheets(
             onNotInterested = null,
             onBlock = { onIntent(PostDetailIntent.BlockAuthor) },
             onReport = { reportRequester(ReportTargetType.POST, state.post.id) },
-            // 피드 고정은 크리에이터 피드의 내 글만
             canPin = state.post.author.id == state.myUserId && state.isCurrentUserCreator &&
                 state.post.contextType == PostContextType.CREATOR_FEED,
             isPinned = state.post.isPinned,
@@ -915,7 +864,7 @@ internal fun PostDetailSheets(
             title = "${state.blockTargetUser.displayName}님을 차단하시겠어요?",
             confirmText = "차단",
             dismissText = "취소",
-            confirmColor = MaterialTheme.colorScheme.error,
+            confirmTone = PillButtonTone.Destructive,
             onConfirm = { onIntent(PostDetailIntent.ConfirmBlockUser) },
             onDismiss = { onIntent(PostDetailIntent.DismissBlockConfirmDialog) }
         )
@@ -944,5 +893,5 @@ internal fun PostDetailSheets(
     )
 }
 
-// 대기 행과 서버 id가 안 겹치는 key
+// 업로드 중인 댓글과 id가 겹치지 않는 key
 internal fun Comment.listKey(): String = pendingId?.let { "pending_$it" } ?: "comment_$id"

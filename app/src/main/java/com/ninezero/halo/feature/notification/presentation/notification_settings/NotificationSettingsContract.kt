@@ -10,7 +10,7 @@ data class NotificationSettingsState(
     val commerceEnabled: Boolean = true,
     val chatEnabled: Boolean = true,
     val systemEnabled: Boolean = true,
-    // 마스터 토글 끄기 전 개별 설정 백업
+    // 전체 알림을 다시 켤 때 복원할 값
     val savedSocialEnabled: Boolean = true,
     val savedCreatorActivityEnabled: Boolean = true,
     val savedCommerceEnabled: Boolean = true,

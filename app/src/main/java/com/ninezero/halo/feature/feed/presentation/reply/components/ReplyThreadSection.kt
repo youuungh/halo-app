@@ -3,7 +3,6 @@ package com.ninezero.halo.feature.feed.presentation.reply.components
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,7 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
@@ -42,13 +41,13 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import coil3.compose.AsyncImage
@@ -63,6 +62,9 @@ import com.ninezero.halo.core.ui.components.media.clampedAspectRatio
 import com.ninezero.halo.core.ui.components.media.preferredAspectRatio
 import com.ninezero.halo.core.ui.components.media.rememberAnimatedImage
 import com.ninezero.halo.core.ui.components.media.singleMediaHeightForWidth
+import com.ninezero.halo.core.ui.components.popup.windowRect
+import com.ninezero.halo.core.ui.components.post.PostLayout
+import com.ninezero.halo.core.ui.components.text.mentionVisualTransformation
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.previewMediaItem
 import com.ninezero.halo.core.ui.preview.previewUserProfile
@@ -78,10 +80,10 @@ internal fun ReplyThreadSection(
     authorAvatarUrl: String?,
     content: String,
     mediaAttachments: List<MediaItem>,
-    replyToName: String,
     myProfile: UserProfile?,
-    replyContent: String,
-    onContentChange: (String) -> Unit,
+    isReplyToComment: Boolean,
+    replyContent: TextFieldValue,
+    onContentChange: (TextFieldValue) -> Unit,
     modifier: Modifier = Modifier,
     authorRole: String? = null,
     selectedMediaUris: List<Uri> = emptyList(),
@@ -91,48 +93,38 @@ internal fun ReplyThreadSection(
     onRemoveMedia: (Uri) -> Unit = {},
     hasContent: Boolean = false,
     onClearClick: () -> Unit = {},
-    onProfileClick: (IntOffset) -> Unit = {},
+    onProfileClick: (IntRect) -> Unit = {},
     focusRequester: FocusRequester = remember { FocusRequester() }
 ) {
-    val horizontalPadding = 8.dp
-    val avatarSize = 40.dp
-    val avatarSpacing = 12.dp
-    val contentStartPadding = horizontalPadding + avatarSize + avatarSpacing  // 8 + 40 + 12 = 60dp
-    val lineWidth = 1.5.dp
-    val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
     val placeholderColor = MaterialTheme.colorScheme.surfaceVariant
-    var profilePosition by remember { mutableStateOf(IntOffset.Zero) }
+    var profilePosition by remember { mutableStateOf(IntRect.Zero) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         // 원본 포스트 섹션
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = horizontalPadding)
+                .padding(horizontal = PostLayout.SidePadding)
                 .padding(top = 12.dp)
                 .height(IntrinsicSize.Min)
         ) {
             // 왼쪽: 프로필 + 연결선
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.width(avatarSize)
+                modifier = Modifier.width(PostLayout.AvatarSize)
             ) {
                 AsyncImage(
                     model = authorAvatarUrl,
                     contentDescription = "프로필",
                     modifier = Modifier
-                        .size(avatarSize)
+                        .size(PostLayout.AvatarSize)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .onGloballyPositioned { coordinates ->
-                            val position = coordinates.positionInWindow()
-                            profilePosition = IntOffset(
-                                position.x.toInt(),
-                                position.y.toInt() + coordinates.size.height
-                            )
+                            profilePosition = coordinates.windowRect()
                         }
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = null,
                             indication = null
                         ) { onProfileClick(profilePosition) },
                     contentScale = ContentScale.Crop,
@@ -145,15 +137,15 @@ internal fun ReplyThreadSection(
 
                 Box(
                     modifier = Modifier
-                        .width(lineWidth)
+                        .width(PostLayout.LineWidth)
                         .weight(1f)
-                        .background(lineColor)
+                        .background(PostLayout.lineColor)
                 )
             }
 
-            Spacer(modifier = Modifier.width(avatarSpacing))
+            Spacer(modifier = Modifier.width(PostLayout.AvatarSpacing))
 
-            // 오른쪽: 텍스트 컨텐츠
+            // 오른쪽: 텍스트 콘텐츠
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -164,7 +156,10 @@ internal fun ReplyThreadSection(
                         text = authorName,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     VerifiedBadge(role = authorRole, size = 14.dp)
                 }
@@ -179,34 +174,26 @@ internal fun ReplyThreadSection(
             }
         }
 
-        // 미디어 섹션
         OriginalPostMedia(
             mediaAttachments = mediaAttachments,
-            horizontalPadding = horizontalPadding,
-            avatarSize = avatarSize,
-            contentStartPadding = contentStartPadding,
-            lineWidth = lineWidth,
-            lineColor = lineColor,
             placeholderColor = placeholderColor
         )
 
-        // 원본 포스트와 답글 입력 섹션 사이 여백
         Spacer(modifier = Modifier.height(12.dp))
 
         // 답글 입력 섹션
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = horizontalPadding)
+                .padding(horizontal = PostLayout.SidePadding)
         ) {
-            // 내 프로필
             Avatar(
-                model = myProfile?.avatarThumbUrl ?: myProfile?.avatarUrl,
-                size = avatarSize,
+                model = myProfile?.smallAvatarUrl,
+                size = PostLayout.AvatarSize,
                 contentDescription = "내 프로필"
             )
 
-            Spacer(modifier = Modifier.width(avatarSpacing))
+            Spacer(modifier = Modifier.width(PostLayout.AvatarSpacing))
 
             // 입력 영역
             Column(modifier = Modifier.weight(1f)) {
@@ -219,6 +206,8 @@ internal fun ReplyThreadSection(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
 
@@ -230,7 +219,7 @@ internal fun ReplyThreadSection(
                                 .padding(end = 8.dp)
                                 .size(18.dp)
                                 .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
+                                    interactionSource = null,
                                     indication = null
                                 ) { onClearClick() },
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -240,7 +229,7 @@ internal fun ReplyThreadSection(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                // hint·text 수직 정렬 일치
+                // 힌트와 입력 글자의 높이를 맞춤
                 val replyTextStyle = MaterialTheme.typography.bodyMedium.copy(
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                     lineHeightStyle = LineHeightStyle(
@@ -248,6 +237,7 @@ internal fun ReplyThreadSection(
                         trim = LineHeightStyle.Trim.None
                     )
                 )
+                val mentionColor = MaterialTheme.colorScheme.primary
                 BasicTextField(
                     value = replyContent,
                     onValueChange = onContentChange,
@@ -257,14 +247,17 @@ internal fun ReplyThreadSection(
                     textStyle = replyTextStyle.copy(
                         color = MaterialTheme.colorScheme.onSurface
                     ),
+                    visualTransformation = remember(mentionColor) { mentionVisualTransformation(mentionColor) },
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     decorationBox = { innerTextField ->
                         Box {
-                            if (replyContent.isEmpty()) {
+                            if (replyContent.text.isEmpty()) {
                                 Text(
-                                    text = "${replyToName}님에게 답글 남기기",
+                                    text = "${authorName}님에게 ${if (isReplyToComment) "답글" else "댓글"} 남기기",
                                     style = replyTextStyle,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.MiddleEllipsis
                                 )
                             }
                             innerTextField()
@@ -274,12 +267,12 @@ internal fun ReplyThreadSection(
             }
         }
 
-        // 선택된 미디어 미리보기
+        // 선택한 미디어 미리보기
         if (selectedMediaUris.isNotEmpty()) {
             SelectedMediaRow(
                 uris = selectedMediaUris,
-                startPadding = contentStartPadding,
-                endPadding = horizontalPadding,
+                startPadding = PostLayout.ContentStart,
+                endPadding = PostLayout.SidePadding,
                 placeholderColor = placeholderColor,
                 sizes = MediaPreviewSizes.Comment,
                 onRemove = onRemoveMedia
@@ -288,9 +281,8 @@ internal fun ReplyThreadSection(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // 이미지·비디오·카메라 첨부 버튼
         AttachButtonRow(
-            startPadding = contentStartPadding,
+            startPadding = PostLayout.ContentStart,
             showVideoButton = true,
             onImageClick = onImageClick,
             onVideoClick = onVideoClick,
@@ -303,11 +295,6 @@ internal fun ReplyThreadSection(
 @Composable
 private fun OriginalPostMedia(
     mediaAttachments: List<MediaItem>,
-    horizontalPadding: Dp,
-    avatarSize: Dp,
-    contentStartPadding: Dp,
-    lineWidth: Dp,
-    lineColor: Color,
     placeholderColor: Color
 ) {
     if (mediaAttachments.isNotEmpty()) {
@@ -319,8 +306,8 @@ private fun OriginalPostMedia(
             BoxWithConstraints(
                 modifier = Modifier.fillMaxWidth()
             ) {
-                val availableWidth = maxWidth - contentStartPadding - horizontalPadding
-                // 세로 영상 9:16 허용, 이미지 4:5
+                val availableWidth = maxWidth - PostLayout.ContentStart - PostLayout.SidePadding
+                // 세로로 긴 동영상은 9:16, 이미지는 4:5까지
                 val singleMinRatio = if (media.type == MediaType.VIDEO) {
                     MediaDisplayPolicy.COMMENT_SINGLE_VIDEO_MIN_RATIO
                 } else {
@@ -337,14 +324,12 @@ private fun OriginalPostMedia(
                     minRatio = singleMinRatio,
                     maxRatio = MediaDisplayPolicy.COMMENT_SINGLE_MAX_RATIO
                 )
-                // 세로 영상은 높이만 비율 유지
                 val displayHeight = if (media.type == MediaType.VIDEO) {
                     singleMediaHeight.coerceAtMost(availableWidth * MediaDisplayPolicy.COMMENT_SINGLE_VIDEO_MAX_HEIGHT_RATIO)
                 } else {
                     singleMediaHeight
                 }
 
-                // 선은 여백까지 채워 끊김 없이
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -352,17 +337,17 @@ private fun OriginalPostMedia(
                 ) {
                     Box(
                         modifier = Modifier
-                            .padding(start = horizontalPadding + (avatarSize - lineWidth) / 2)
-                            .width(lineWidth)
+                            .padding(start = PostLayout.LineStart)
+                            .width(PostLayout.LineWidth)
                             .fillMaxHeight()
-                            .background(lineColor)
+                            .background(PostLayout.lineColor)
                     )
 
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(vertical = mediaPadding)
-                            .padding(start = contentStartPadding, end = horizontalPadding)
+                            .padding(start = PostLayout.ContentStart, end = PostLayout.SidePadding)
                     ) {
                         if (media.type == MediaType.VIDEO) {
                             VideoPlayer(
@@ -405,10 +390,10 @@ private fun OriginalPostMedia(
                 // 선
                 Box(
                     modifier = Modifier
-                        .padding(start = horizontalPadding + (avatarSize - lineWidth) / 2)
-                        .width(lineWidth)
+                        .padding(start = PostLayout.LineStart)
+                        .width(PostLayout.LineWidth)
                         .fillMaxHeight()
-                        .background(lineColor)
+                        .background(PostLayout.lineColor)
                 )
 
                 // 미디어
@@ -417,7 +402,7 @@ private fun OriginalPostMedia(
                         .fillMaxSize()
                         .padding(vertical = mediaPadding)
                 ) {
-                    val maxItemWidth = (maxWidth - contentStartPadding - horizontalPadding).coerceAtLeast(1.dp)
+                    val maxItemWidth = (maxWidth - PostLayout.ContentStart - PostLayout.SidePadding).coerceAtLeast(1.dp)
                     val maxVisibleRatio = (maxItemWidth / multiMediaHeight).coerceIn(
                         MediaDisplayPolicy.COMMENT_MULTI_MIN_RATIO,
                         MediaDisplayPolicy.COMMENT_MULTI_MAX_RATIO
@@ -426,10 +411,10 @@ private fun OriginalPostMedia(
                     LazyRow(
                         modifier = Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(start = contentStartPadding, end = horizontalPadding),
+                        contentPadding = PaddingValues(start = PostLayout.ContentStart, end = PostLayout.SidePadding),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        itemsIndexed(mediaAttachments) { _, media ->
+                        items(mediaAttachments) { media ->
                             if (media.type == MediaType.VIDEO) {
                                 VideoPlayer(
                                     videoUrl = media.url,
@@ -473,7 +458,6 @@ private fun OriginalPostMedia(
             }
         }
 
-        // 미디어 아래 여백
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -481,14 +465,13 @@ private fun OriginalPostMedia(
         ) {
             Box(
                 modifier = Modifier
-                    .padding(start = horizontalPadding + (avatarSize - lineWidth) / 2)
-                    .width(lineWidth)
+                    .padding(start = PostLayout.LineStart)
+                    .width(PostLayout.LineWidth)
                     .fillMaxHeight()
-                    .background(lineColor)
+                    .background(PostLayout.lineColor)
             )
         }
     } else {
-        // 이미지 없으면 텍스트 아래 여백
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -496,10 +479,10 @@ private fun OriginalPostMedia(
         ) {
             Box(
                 modifier = Modifier
-                    .padding(start = horizontalPadding + (avatarSize - lineWidth) / 2)
-                    .width(lineWidth)
+                    .padding(start = PostLayout.LineStart)
+                    .width(PostLayout.LineWidth)
                     .fillMaxHeight()
-                    .background(lineColor)
+                    .background(PostLayout.lineColor)
             )
         }
     }
@@ -515,9 +498,9 @@ private fun ReplyThreadSectionPreview() {
                 authorAvatarUrl = null,
                 content = "testtesttesttesttesttesttesttesttesttesttesttesttesttesttest",
                 mediaAttachments = emptyList(),
-                replyToName = "개발자",
                 myProfile = previewUserProfile(),
-                replyContent = "",
+                isReplyToComment = false,
+                replyContent = TextFieldValue(""),
                 onContentChange = {}
             )
         }
@@ -539,9 +522,9 @@ private fun ReplyThreadSectionWithMediaPreview() {
                     previewMediaItem(1, url = "https://picsum.photos/400/300"),
                     previewMediaItem(2, url = "https://picsum.photos/400/301")
                 ),
-                replyToName = "디자인러버",
                 myProfile = previewUserProfile(),
-                replyContent = "멋진 작업이네요!",
+                isReplyToComment = false,
+                replyContent = TextFieldValue("멋진 작업이네요!"),
                 onContentChange = {},
                 hasContent = true
             )
@@ -560,9 +543,9 @@ private fun ReplyThreadSectionSelectedMediaPreview() {
                 authorAvatarUrl = null,
                 content = "댓글에 사진 붙여보세요.",
                 mediaAttachments = emptyList(),
-                replyToName = "개발자",
                 myProfile = previewUserProfile(),
-                replyContent = "이렇게요!",
+                isReplyToComment = false,
+                replyContent = TextFieldValue("이렇게요!"),
                 onContentChange = {},
                 selectedMediaUris = listOf(
                     "https://picsum.photos/200/200".toUri(),

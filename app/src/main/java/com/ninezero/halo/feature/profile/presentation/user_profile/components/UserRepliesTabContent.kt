@@ -17,9 +17,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.components.comment.CommentItemSkeleton
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
 import com.ninezero.halo.core.ui.components.viewer.ViewerMediaItem
 import com.ninezero.halo.feature.profile.domain.model.ThreadUser
 import com.ninezero.halo.feature.profile.presentation.components.CommentThreadItem
@@ -35,7 +36,7 @@ fun UserRepliesTabContent(
     topPadding: Dp,
     listState: LazyListState,
     onShowMediaViewer: (List<ViewerMediaItem>, Int, String?) -> Unit,
-    onProfileClick: (ThreadUser, IntOffset) -> Unit,
+    onProfileClick: (ThreadUser, IntRect) -> Unit,
     onIntent: (UserProfileIntent) -> Unit
 ) {
     val isBlocked = state.profile?.isBlocked == true
@@ -44,14 +45,14 @@ fun UserRepliesTabContent(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = topPadding + ProfileTabRowHeight, bottom = 16.dp)
+        contentPadding = PaddingValues(top = topPadding + ProfileTabRowHeight, bottom = 16.dp + buttonNavigationHeight())
     ) {
         if (isBlocked) {
             item(key = "blocked_message") { BlockedUserPlaceholder() }
             return@LazyColumn
         }
 
-        // chip은 항상 상단 고정
+        // 필터 칩
         item(key = "replies_filter_chips") {
             ProfileFilterChipsRow(
                 selectedContextType = state.repliesContextType,
@@ -89,7 +90,6 @@ fun UserRepliesTabContent(
             else -> {
                 itemsIndexed(
                     items = state.userCommentThreads,
-                    // 스레드 고유 식별자
                     key = { _, thread -> "thread_${thread.post.id}_${thread.comments.lastOrNull()?.id ?: 0}" }
                 ) { index, thread ->
                     if (index == 0) {
@@ -117,7 +117,7 @@ fun UserRepliesTabContent(
                         onCommentClick = { commentId -> onIntent(UserProfileIntent.NavigateToCommentDetail(commentId)) },
                         onCommentMoreClick = { commentId ->
                             val comment = thread.comments.find { it.id == commentId }
-                            comment?.let { onIntent(UserProfileIntent.ShowCommentOptions(it, thread)) }
+                            comment?.let { onIntent(UserProfileIntent.ShowCommentOptions(it)) }
                         },
                         onProfileClick = { userId, offset ->
                             val author = if (thread.post.author.id == userId) {
@@ -129,6 +129,7 @@ fun UserRepliesTabContent(
                                 onProfileClick(author, offset)
                             }
                         },
+                        onMentionClick = { onIntent(UserProfileIntent.NavigateToUserProfile(it)) },
                         onMediaClick = { items, index, ownerKey -> onShowMediaViewer(items, index, ownerKey) },
                         activeVideoKey = activeVideoKey
                     )
@@ -137,7 +138,7 @@ fun UserRepliesTabContent(
                         color = MaterialTheme.colorScheme.outlineVariant
                     )
                 }
-                if (state.isRepliesLoading && state.userCommentThreads.isNotEmpty()) {
+                if (state.isRepliesLoading) {
                     items(2) {
                         Column(modifier = Modifier.padding(top = 12.dp)) {
                             CommentItemSkeleton(showLine = true, avatarSize = 40.dp)

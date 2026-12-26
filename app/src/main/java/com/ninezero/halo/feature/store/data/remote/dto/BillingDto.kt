@@ -15,7 +15,7 @@ data class BillingIssueRequestDto(
 
 @Serializable
 data class BillingPayRequestDto(
-    val orderId: Int  // 앱 내부 주문 ID
+    val orderId: Int
 )
 
 @Serializable

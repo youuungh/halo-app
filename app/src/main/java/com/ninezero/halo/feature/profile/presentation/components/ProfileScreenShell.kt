@@ -8,11 +8,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
+import com.ninezero.halo.core.ui.components.layout.OnReturnEffect
 import com.ninezero.halo.core.ui.components.modifiers.LocalActiveViewerMediaKey
 import com.ninezero.halo.core.ui.components.modifiers.LocalMediaSharedTransitionScope
 import com.ninezero.halo.core.ui.components.viewer.LocalProfileImageOverlayVisible
@@ -34,25 +32,17 @@ class ProfileShellCallbacks(
 @Composable
 fun ProfileScreenShell(
     onResume: () -> Unit,
-    externalShowProfileImageViewer: ((String?) -> Unit)? = null,  // null이면 셸이 자체 오버레이 표시
+    externalShowProfileImageViewer: ((String?) -> Unit)? = null,
     sharedTransitionScope: SharedTransitionScope? = null,
     content: @Composable (ProfileShellCallbacks) -> Unit
 ) {
-    // 복귀 가드는 saveable이어야 유지
-    var hasInitialResumeHandled by rememberSaveable { mutableStateOf(false) }
     val parentViewerHost = LocalViewerOverlayHostState.current
     val localViewerHost = rememberViewerOverlayHostState()
     val viewerHostState = parentViewerHost ?: localViewerHost
     var profileImageViewerState by remember { mutableStateOf(ProfileImageViewerState()) }
     val profileViewerHazeState = remember { HazeState() }
 
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (hasInitialResumeHandled) {
-            onResume()
-        } else {
-            hasInitialResumeHandled = true
-        }
-    }
+    OnReturnEffect(onResume)
 
     val callbacks = ProfileShellCallbacks(
         onShowMediaViewer = { items, index, ownerKey ->
@@ -70,7 +60,6 @@ fun ProfileScreenShell(
         }
     )
 
-    // 하위 공유 전환용 overlayVisible
     val provideShared = externalShowProfileImageViewer == null && sharedTransitionScope != null
     val content2: @Composable () -> Unit = {
         CompositionLocalProvider(LocalViewerOverlayHostState provides viewerHostState) {

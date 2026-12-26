@@ -21,7 +21,6 @@ data class MyProductsState(
     val dealSetupProduct: Product? = null,
     val isSavingDeal: Boolean = false,
     // 피드백
-    val toastMessage: String? = null,
     val snackbarState: SnackbarState? = null,
     // 그룹 접기·색상
     val collapsedGroups: Set<Int> = emptySet(),
@@ -57,7 +56,6 @@ sealed interface MyProductsIntent {
     data object DismissDeleteDialog : MyProductsIntent
     data object ConfirmDelete : MyProductsIntent
     // 피드백
-    data object DismissToast : MyProductsIntent
     data object SnackbarDismissed : MyProductsIntent
     // 그룹 접기·색상
     data class ToggleGroupCollapse(val tagId: Int) : MyProductsIntent

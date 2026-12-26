@@ -15,5 +15,5 @@ interface BookmarkRepository {
         targetType: String? = null,  // POST·COMMENT, null이면 전체
         cursor: String? = null,
         limit: Int = 20
-    ): Result<CursorPage<BookmarkItem>>  // 서버가 비밀글 댓글을 거른 뒤라 개수로 끝을 판단하면 안 됨
+    ): Result<CursorPage<BookmarkItem>>  // 서버가 일부를 거르므로 개수로 끝을 판단하지 말 것
 }

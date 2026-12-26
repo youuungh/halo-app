@@ -25,7 +25,7 @@ class CommentRepositoryImpl @Inject constructor(
     }
 
     override fun getCachedCommentOrInlineReply(commentId: Int): Comment? {
-        // 인라인 첫 답글은 부모 안에만 있어 거기서 찾음
+        // 미리보기로만 받은 첫 답글은 부모 댓글에서 찾음
         return commentStateStore.getComment(commentId)
             ?: commentStateStore.comments.value.values.firstNotNullOfOrNull { cached ->
                 cached.firstReply?.takeIf { it.id == commentId }
@@ -59,7 +59,7 @@ class CommentRepositoryImpl @Inject constructor(
     override fun applyCommentDeletedToCache(commentId: Int, parentCommentId: Int?) {
         val deleted = getCachedCommentOrInlineReply(commentId)
 
-        // 답글이 남으면 자리만 남김, 부모 답글 수는 그대로
+        // 답글이 있으면 삭제 표시만 남김
         if (deleted != null && deleted.replyCount > 0) {
             commentStateStore.upsert(
                 deleted.copy(
@@ -75,14 +75,13 @@ class CommentRepositoryImpl @Inject constructor(
 
         commentStateStore.remove(commentId)
 
-        // 답글이 모두 사라진 삭제 자리는 위로 따라가며 함께 제거
+        // 답글이 모두 없어진 삭제 댓글도 함께 제거
         var removedId = commentId
         var parentId = deleted?.parentCommentId ?: parentCommentId
         while (parentId != null) {
             val parent = commentStateStore.getComment(parentId) ?: return
             val updated = parent.copy(
                 replyCount = maxOf(0, parent.replyCount - 1),
-                // 삭제된 답글이 부모의 미리보기였으면 비움
                 firstReply = parent.firstReply?.takeIf { it.id != removedId }
             )
             if (!updated.isDeleted || updated.replyCount > 0) {
@@ -114,9 +113,9 @@ class CommentRepositoryImpl @Inject constructor(
     override suspend fun getCommentThread(commentId: Int): Result<List<Comment>> {
         return safeApiCall {
             api.getCommentThread(commentId)
-        }.map { dtos -> dtos.map { it.toDomain() } }.also { result ->
-            // 스레드 응답엔 답글 정보가 없어 캐시 것 유지
-            result.getOrNull()?.forEach { fresh ->
+        }.map { dtos -> dtos.map { it.toDomain() } }.onSuccess { comments ->
+            // 응답에 답글 정보가 없어 캐시 값 유지
+            comments.forEach { fresh ->
                 val cached = commentStateStore.getComment(fresh.id)
                 cacheComment(
                     cached?.let {
@@ -137,9 +136,8 @@ class CommentRepositoryImpl @Inject constructor(
             api.getCommentsByPostId(postId, page, limit, sortBy)
         }.map { response ->
             response.items.map { it.toDomain() }
-        }.also { result ->
-            // CommentDetail에서 재사용하기 위해 캐시에 저장
-            result.getOrNull()?.let { cacheComments(it) }
+        }.onSuccess {
+            cacheComments(it)
         }
     }
 
@@ -153,8 +151,8 @@ class CommentRepositoryImpl @Inject constructor(
             api.getRepliesByCommentId(commentId, page, limit, sortBy)
         }.map { response ->
             response.items.map { it.toDomain() }
-        }.also { result ->
-            result.getOrNull()?.let { cacheComments(it) }
+        }.onSuccess {
+            cacheComments(it)
         }
     }
 

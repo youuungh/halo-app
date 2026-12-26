@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.ninezero.halo.R
 
-/** 상품 사진, 멤버십 전용은 흐림 + 자물쇠 */
+/** 상품 사진, 멤버십 전용이면 흐리게 하고 자물쇠 표시 */
 @Composable
 fun ProductStatusImage(
     imageUrl: String?,

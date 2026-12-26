@@ -29,12 +29,11 @@ class MySubscriptionsViewModel @Inject constructor(
             is MySubscriptionsIntent.LoadMoreSubscriptions -> loadMoreSubscriptions()
             is MySubscriptionsIntent.NavigateBack -> navigateBack()
             is MySubscriptionsIntent.FilterByStatus -> filterByStatus(intent.status)
-            is MySubscriptionsIntent.ToggleAutoRenew -> toggleAutoRenew(intent.subscriptionId, intent.autoRenew)
+            is MySubscriptionsIntent.EnableAutoRenew -> enableAutoRenew(intent.subscriptionId)
             is MySubscriptionsIntent.RequestAutoRenewOff -> requestAutoRenewOff(intent.subscription)
             is MySubscriptionsIntent.ConfirmAutoRenewOff -> confirmAutoRenewOff()
             is MySubscriptionsIntent.DismissAutoRenewOffDialog -> dismissAutoRenewOffDialog()
             is MySubscriptionsIntent.NavigateToCreatorProfile -> navigateToCreatorProfile(intent.creatorId)
-            is MySubscriptionsIntent.DismissToast -> dismissToast()
             is MySubscriptionsIntent.SnackbarDismissed -> dismissSnackbar()
         }
     }
@@ -61,6 +60,7 @@ class MySubscriptionsViewModel @Inject constructor(
                 }
             }
             .onFailure { error ->
+                if (state.selectedStatus != status) return@intent
                 reduce {
                     state.copy(
                         isLoading = false,
@@ -95,7 +95,7 @@ class MySubscriptionsViewModel @Inject constructor(
                 }
             }
             .onFailure { error ->
-                reduce { state.copy(isRefreshing = false, snackbarState = SnackbarState(error.message ?: "새로고침 실패")) }
+                reduce { state.copy(isRefreshing = false, snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)) }
             }
     }
 
@@ -123,7 +123,8 @@ class MySubscriptionsViewModel @Inject constructor(
                 }
             }
             .onFailure { error ->
-                reduce { state.copy(isLoading = false, snackbarState = SnackbarState(error.message ?: "더 불러오기 실패")) }
+                if (state.selectedStatus != status) return@intent
+                reduce { state.copy(isLoading = false, snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")) }
             }
     }
 
@@ -174,7 +175,7 @@ class MySubscriptionsViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         isUpdatingAutoRenew = false,
-                        toastMessage = "자동 갱신이 비활성화되었습니다"
+                        snackbarState = SnackbarState("자동 갱신이 비활성화되었습니다")
                     )
                 }
             }
@@ -188,32 +189,29 @@ class MySubscriptionsViewModel @Inject constructor(
                                 s.copy(autoRenew = true)
                             } else s
                         },
-                        toastMessage = error.message ?: "자동 갱신 변경에 실패했습니다"
+                        snackbarState = SnackbarState(error.message ?: "자동 갱신 변경에 실패했습니다")
                     )
                 }
             }
     }
 
-    private fun toggleAutoRenew(subscriptionId: Int, autoRenew: Boolean) = intent {
-        reduce { state.copy(isUpdatingAutoRenew = true) }
-
+    private fun enableAutoRenew(subscriptionId: Int) = intent {
         // 낙관적 갱신
         reduce {
             state.copy(
+                isUpdatingAutoRenew = true,
                 subscriptions = state.subscriptions.map { s ->
-                    if (s.id == subscriptionId) {
-                        s.copy(autoRenew = autoRenew)
-                    } else s
+                    if (s.id == subscriptionId) s.copy(autoRenew = true) else s
                 }
             )
         }
 
-        subscriptionRepository.updateAutoRenew(subscriptionId, autoRenew)
+        subscriptionRepository.updateAutoRenew(subscriptionId, true)
             .onSuccess {
                 reduce {
                     state.copy(
                         isUpdatingAutoRenew = false,
-                        toastMessage = if (autoRenew) "자동 갱신이 활성화되었습니다" else "자동 갱신이 비활성화되었습니다"
+                        snackbarState = SnackbarState("자동 갱신이 활성화되었습니다")
                     )
                 }
             }
@@ -223,11 +221,9 @@ class MySubscriptionsViewModel @Inject constructor(
                     state.copy(
                         isUpdatingAutoRenew = false,
                         subscriptions = state.subscriptions.map { s ->
-                            if (s.id == subscriptionId) {
-                                s.copy(autoRenew = !autoRenew)
-                            } else s
+                            if (s.id == subscriptionId) s.copy(autoRenew = false) else s
                         },
-                        toastMessage = error.message ?: "자동 갱신 변경에 실패했습니다"
+                        snackbarState = SnackbarState(error.message ?: "자동 갱신 변경에 실패했습니다")
                     )
                 }
             }
@@ -235,10 +231,6 @@ class MySubscriptionsViewModel @Inject constructor(
 
     private fun navigateToCreatorProfile(creatorId: Int) = intent {
         postSideEffect(MySubscriptionsSideEffect.NavigateToCreatorProfile(creatorId))
-    }
-
-    private fun dismissToast() = intent {
-        reduce { state.copy(toastMessage = null) }
     }
 
     private fun dismissSnackbar() = intent {

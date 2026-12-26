@@ -5,23 +5,23 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.bottomsheet.EditDeleteOptionBottomSheet
 import com.ninezero.halo.core.ui.components.button.GlassIconButton
+import com.ninezero.halo.core.ui.components.button.PillButtonTone
 import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
 import com.ninezero.halo.core.ui.components.list.PagedListScreenShell
 import com.ninezero.halo.core.ui.components.loading.ListLoadMoreIndicator
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.feature.coupon.domain.model.CouponStatus
 import com.ninezero.halo.feature.coupon.presentation.coupon_manage.components.CouponFormBottomSheet
@@ -77,13 +77,12 @@ internal fun CouponManageScreenContent(
         onRetry = { onIntent(CouponManageIntent.LoadCoupons) },
         onLoadMore = { onIntent(CouponManageIntent.LoadMoreCoupons) },
         snackbarHostState = snackbarHostState,
-        headerActions = { hazeState, backgroundColor ->
+        headerActions = { hazeState, _ ->
             GlassIconButton(
                 onClick = { onIntent(CouponManageIntent.ShowCreateCouponSheet) },
-                icon = painterResource(R.drawable.ic_plus),
+                icon = R.drawable.ic_plus,
                 contentDescription = "새 쿠폰 만들기",
                 hazeState = hazeState,
-                backgroundColor = backgroundColor,
                 modifier = Modifier.align(Alignment.CenterEnd)
             )
         }
@@ -91,7 +90,7 @@ internal fun CouponManageScreenContent(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp)
+            contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp + buttonNavigationHeight())
         ) {
             items(
                 items = state.coupons,
@@ -102,10 +101,7 @@ internal fun CouponManageScreenContent(
                         coupon = coupon,
                         onMoreOptions = { onIntent(CouponManageIntent.ShowCouponOptions(coupon)) }
                     )
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
+                    HaloDivider()
                 }
             }
 
@@ -159,7 +155,7 @@ internal fun CouponManageScreenContent(
             title = "쿠폰을 삭제하시겠어요?",
             confirmText = "삭제",
             dismissText = "취소",
-            confirmColor = MaterialTheme.colorScheme.error,
+            confirmTone = PillButtonTone.Destructive,
             onConfirm = { onIntent(CouponManageIntent.ConfirmDelete) },
             onDismiss = { onIntent(CouponManageIntent.DismissDeleteDialog) }
         )

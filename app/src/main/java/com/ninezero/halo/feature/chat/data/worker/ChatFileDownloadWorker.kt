@@ -19,6 +19,8 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.BufferedInputStream
@@ -32,6 +34,43 @@ class ChatFileDownloadWorker @AssistedInject constructor(
     @Assisted workerParams: WorkerParameters,
     private val downloadEventBus: ChatDownloadEventBus
 ) : CoroutineWorker(context, workerParams) {
+
+    companion object {
+        const val KEY_FILE_URL = "file_url"
+        const val KEY_FILE_NAME = "file_name"
+
+        fun createWorkRequest(fileUrl: String, fileName: String) =
+            OneTimeWorkRequestBuilder<ChatFileDownloadWorker>()
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build()
+                )
+                .setInputData(
+                    Data.Builder()
+                        .putString(KEY_FILE_URL, fileUrl)
+                        .putString(KEY_FILE_NAME, fileName)
+                        .build()
+                )
+                .addTag("chat_download_${fileUrl.hashCode()}")
+                .build()
+
+        fun enqueue(context: Context, fileUrl: String, fileName: String) {
+            // 연타해도 같은 파일은 한 번만 받음
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                uniqueWorkName(fileUrl),
+                ExistingWorkPolicy.KEEP,
+                createWorkRequest(fileUrl, fileName)
+            )
+        }
+
+        /** 받다가 중단된 파일은 워커가 삭제 */
+        fun cancel(context: Context, fileUrl: String) {
+            WorkManager.getInstance(context).cancelUniqueWork(uniqueWorkName(fileUrl))
+        }
+
+        private fun uniqueWorkName(fileUrl: String) = "chat_download_${fileUrl.hashCode()}"
+    }
 
     private var foregroundActive = false
     private var lastNotifyAt = 0L
@@ -61,56 +100,38 @@ class ChatFileDownloadWorker @AssistedInject constructor(
 
         return try {
             val saved = saveFileToDownloads(fileUrl, fileName)
-            // 화면 밖에서도 결과를 알 수 있도록 시스템 알림
+            // 화면을 나가도 결과를 알 수 있게 알림 표시
             if (saved != null) {
                 ChatTransferNotifications.notifyDownloadComplete(
                     context, fileUrl, fileName, saved.first, saved.second
                 )
+                downloadEventBus.emitResult(ChatDownloadEvent.Success(fileUrl = fileUrl, fileName = fileName))
             } else {
                 ChatTransferNotifications.notifyDownloadFailed(context, fileUrl, fileName)
+                downloadEventBus.emitResult(ChatDownloadEvent.Failure(fileUrl = fileUrl))
             }
-            if (saved != null) {
-                downloadEventBus.emitResult(
-                    ChatDownloadEvent.Success(
-                        fileUrl = fileUrl,
-                        fileName = fileName
-                    )
-                )
-                Result.success()
-            } else {
-                downloadEventBus.emitResult(
-                    ChatDownloadEvent.Failure(
-                        fileUrl = fileUrl
-                    )
-                )
-                Result.success()
-            }
+            Result.success()
         } catch (e: CancellationException) {
             // WorkManager가 재실행하므로 실패 처리하지 않음
             throw e
         } catch (e: Exception) {
             Timber.e(e, "ChatFileDownloadWorker: 다운로드 중 예외 발생")
             ChatTransferNotifications.notifyDownloadFailed(context, fileUrl, fileName)
-            downloadEventBus.emitResult(
-                ChatDownloadEvent.Failure(
-                    fileUrl = fileUrl
-                )
-            )
+            downloadEventBus.emitResult(ChatDownloadEvent.Failure(fileUrl = fileUrl))
             Result.success()
         }
     }
 
     private suspend fun saveFileToDownloads(fileUrl: String, fileName: String): Pair<Uri, String>? {
         return withContext(Dispatchers.IO) {
-            var insertedUri: Uri? = null  // 실패하면 보이지 않는 미완성 항목이 남아 지움
+            var insertedUri: Uri? = null  // 실패 시 미완성 파일 삭제용
             try {
                 val url = URL(fileUrl)
                 val connection = url.openConnection()
                 // 무한 대기 방지
                 connection.connectTimeout = 30_000
                 connection.readTimeout = 30_000
-                // gzip+chunked면 Content-Length 없음
-                // identity로 압축 꺼 Content-Length 확보
+                // 압축을 꺼야 전체 크기를 알 수 있음
                 connection.setRequestProperty("Accept-Encoding", "identity")
                 connection.connect()
 
@@ -165,6 +186,7 @@ class ChatFileDownloadWorker @AssistedInject constructor(
         var lastEmitTime = 0L
 
         while (true) {
+            currentCoroutineContext().ensureActive()
             val bytesRead = inputStream.read(buffer)
             if (bytesRead == -1) break
 
@@ -191,42 +213,5 @@ class ChatFileDownloadWorker @AssistedInject constructor(
                 }
             }
         }
-    }
-
-    companion object {
-        const val KEY_FILE_URL = "file_url"
-        const val KEY_FILE_NAME = "file_name"
-
-        fun createWorkRequest(fileUrl: String, fileName: String) =
-            OneTimeWorkRequestBuilder<ChatFileDownloadWorker>()
-                .setConstraints(
-                    Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build()
-                )
-                .setInputData(
-                    Data.Builder()
-                        .putString(KEY_FILE_URL, fileUrl)
-                        .putString(KEY_FILE_NAME, fileName)
-                        .build()
-                )
-                .addTag("chat_download_${fileUrl.hashCode()}")
-                .build()
-
-        fun enqueue(context: Context, fileUrl: String, fileName: String) {
-            // 진행률이 뜨기 전 연타해도 같은 파일은 한 번만 받음
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                uniqueWorkName(fileUrl),
-                ExistingWorkPolicy.KEEP,
-                createWorkRequest(fileUrl, fileName)
-            )
-        }
-
-        /** 받던 미완성 파일은 워커가 취소 처리에서 지움 */
-        fun cancel(context: Context, fileUrl: String) {
-            WorkManager.getInstance(context).cancelUniqueWork(uniqueWorkName(fileUrl))
-        }
-
-        private fun uniqueWorkName(fileUrl: String) = "chat_download_${fileUrl.hashCode()}"
     }
 }

@@ -24,7 +24,7 @@ interface CommentStateStore {
 
 @Singleton
 class CommentStateStoreImpl @Inject constructor() : CommentStateStore {
-    // 동시 수정 유실 방지로 update만
+    // 동시에 바뀌어도 빠지지 않게 update만 사용
     private val _comments = MutableStateFlow<Map<Int, Comment>>(emptyMap())
     override val comments: StateFlow<Map<Int, Comment>> = _comments.asStateFlow()
 
@@ -41,7 +41,7 @@ class CommentStateStoreImpl @Inject constructor() : CommentStateStore {
 
     override fun updateAuthorFollowState(authorId: Int, isFollowing: Boolean) {
         _comments.update { current ->
-            current.mapValues { (_, comment) ->
+            current.mapValues { [_, comment] ->
                 var next = comment
 
                 if (next.author.id == authorId && next.author.isFollowing != isFollowing) {
@@ -71,11 +71,11 @@ class CommentStateStoreImpl @Inject constructor() : CommentStateStore {
 
     override fun removeByAuthor(authorId: Int) {
         _comments.update { current ->
-            // 남는 댓글에 인라인으로 붙은 그 작성자의 첫 답글도 뺌
+            // 다른 댓글의 미리보기 답글에서도 제거
             syncNestedFirstReplies(
                 current
                     .filterValues { comment -> comment.author.id != authorId }
-                    .mapValues { (_, comment) ->
+                    .mapValues { [_, comment] ->
                         if (comment.firstReply?.author?.id == authorId) comment.copy(firstReply = null) else comment
                     }
             )
@@ -100,7 +100,7 @@ class CommentStateStoreImpl @Inject constructor() : CommentStateStore {
 
     /** 부모의 firstReply 사본을 최신본으로 교체 */
     private fun syncNestedFirstReplies(cache: Map<Int, Comment>): Map<Int, Comment> {
-        return cache.mapValues { (_, comment) ->
+        return cache.mapValues { [_, comment] ->
             val firstReply = comment.firstReply ?: return@mapValues comment
             val synced = cache[firstReply.id] ?: firstReply
             if (synced == firstReply) comment else comment.copy(firstReply = synced)

@@ -10,7 +10,7 @@ object ActiveChatRoomTracker {
     }
 
     fun leave(roomId: Int) {
-        // 다른 방으로 옮겼으면 덮지 않음
+        // 이미 다른 방에 들어갔으면 유지
         if (activeRoomId == roomId) activeRoomId = null
     }
 }

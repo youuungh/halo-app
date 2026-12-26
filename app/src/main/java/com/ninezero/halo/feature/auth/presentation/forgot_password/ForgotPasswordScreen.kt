@@ -22,12 +22,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.ninezero.halo.core.ui.components.button.ActionButton
+import com.ninezero.halo.core.ui.components.button.PrimaryButton
 import com.ninezero.halo.core.ui.components.input.LabeledTextField
 import com.ninezero.halo.core.ui.components.layout.HazeScreenHeader
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationPadding
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import org.orbitmvi.orbit.compose.collectAsState
@@ -39,7 +42,7 @@ fun ForgotPasswordScreen(
     onNavigateToResetCode: (email: String) -> Unit,
     viewModel: ForgotPasswordViewModel = hiltViewModel()
 ) {
-    val state = viewModel.collectAsState().value
+    val state by viewModel.collectAsState()
 
     val focusManager = LocalFocusManager.current
 
@@ -89,6 +92,7 @@ internal fun ForgotPasswordScreenContent(
                 .fillMaxSize()
                 .hazeSource(hazeState)
                 .verticalScroll(rememberScrollState())
+                .buttonNavigationPadding()
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.Start
         ) {
@@ -115,6 +119,7 @@ internal fun ForgotPasswordScreenContent(
                 value = state.email,
                 onValueChange = { onIntent(ForgotPasswordIntent.EmailChanged(it)) },
                 label = "이메일",
+                keyboardType = KeyboardType.Email,
                 isError = state.emailError != null,
                 errorMessage = state.emailError,
                 enabled = !state.isLoading
@@ -122,7 +127,7 @@ internal fun ForgotPasswordScreenContent(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            ActionButton(
+            PrimaryButton(
                 text = "인증 코드 전송",
                 onClick = { onIntent(ForgotPasswordIntent.SendResetCode) },
                 isLoading = state.isLoading,
@@ -144,9 +149,7 @@ internal fun ForgotPasswordScreenContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures { /* 터치 이벤트 소비 */ }
-                    }
+                    .blockTouches()
             )
         }
     }

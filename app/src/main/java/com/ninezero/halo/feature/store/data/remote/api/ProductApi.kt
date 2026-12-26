@@ -31,7 +31,7 @@ interface ProductApi {
         @Path("creatorId") creatorId: Int,
         @Query("page") page: Int = 1,
         @Query("limit") limit: Int = 20,
-        @Query("sort") sort: String = "LATEST"  // LATEST/PRICE_LOW/PRICE_HIGH
+        @Query("sort") sort: String = "LATEST"
     ): Response<ApiResponse<CreatorStoreSectionsResponseDto>>
 
     /** 태그별 상품 조회 (공개) */

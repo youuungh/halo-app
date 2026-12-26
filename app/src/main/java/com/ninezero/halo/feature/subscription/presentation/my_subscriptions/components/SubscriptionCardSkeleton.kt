@@ -31,7 +31,7 @@ fun SubscriptionCardSkeleton(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 프로필 이미지
+        // 프로필 사진
         Box(
             modifier = Modifier
                 .size(40.dp)
@@ -43,7 +43,7 @@ fun SubscriptionCardSkeleton(
 
         // 정보
         Column(modifier = Modifier.weight(1f)) {
-            // 크리에이터명 자리
+            // 크리에이터 이름
             Box(
                 modifier = Modifier
                     .width(80.dp)
@@ -65,7 +65,7 @@ fun SubscriptionCardSkeleton(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // 다음 결제일·이용 끝나는 날
+            // 다음 결제일·만료일
             Box(
                 modifier = Modifier
                     .width(160.dp)

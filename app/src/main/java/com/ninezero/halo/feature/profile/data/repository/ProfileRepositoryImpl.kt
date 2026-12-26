@@ -32,7 +32,7 @@ import javax.inject.Singleton
 
 @Singleton
 class ProfileRepositoryImpl @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val api: ProfileApi
 ) : ProfileRepository {
 
@@ -47,8 +47,8 @@ class ProfileRepositoryImpl @Inject constructor(
     override suspend fun getMyProfile(): Result<UserProfile> {
         return safeApiCall {
             api.getMyProfile()
-        }.map { it.toDomain() }.also { result ->
-            result.getOrNull()?.let { myProfileFlow.value = it }
+        }.map { it.toDomain() }.onSuccess {
+            myProfileFlow.value = it
         }
     }
 
@@ -63,8 +63,8 @@ class ProfileRepositoryImpl @Inject constructor(
     override suspend fun updateProfile(request: UpdateProfileRequest): Result<UserProfile> {
         return safeApiCall {
             api.updateProfile(request.toDto())
-        }.map { it.toDomain() }.also { result ->
-            result.getOrNull()?.let { myProfileFlow.value = it }
+        }.map { it.toDomain() }.onSuccess {
+            myProfileFlow.value = it
         }
     }
 
@@ -73,8 +73,8 @@ class ProfileRepositoryImpl @Inject constructor(
             ?: return Result.failure(IllegalStateException("이미지를 읽을 수 없습니다"))
         return safeApiCall {
             api.uploadAvatar(avatarPart)
-        }.map { it.toDomain() }.also { result ->
-            result.getOrNull()?.let { myProfileFlow.value = it }
+        }.map { it.toDomain() }.onSuccess {
+            myProfileFlow.value = it
         }
     }
 
@@ -111,14 +111,6 @@ class ProfileRepositoryImpl @Inject constructor(
         return safeApiCall {
             api.getCreatorStoreSections(creatorId, page, limit, sort)
         }.map { it.toCreatorStoreSection() }
-    }
-
-    override suspend fun getPinnedPosts(creatorId: Int): Result<PaginatedResult<Post>> {
-        return safeApiCall {
-            api.getPinnedPosts(creatorId)
-        }.map { response ->
-            PaginatedResult(response.items.map { it.toDomain() }, response.hasNext)
-        }
     }
 
     override suspend fun getPostsByTag(

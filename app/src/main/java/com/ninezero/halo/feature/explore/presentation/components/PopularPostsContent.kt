@@ -12,18 +12,16 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.components.list.ListErrorState
 import com.ninezero.halo.core.ui.components.media.PrefetchUpcomingPostImages
-import com.ninezero.halo.core.ui.components.media.VideoPreloader
+import com.ninezero.halo.core.ui.components.media.PreloadNextVideos
 import com.ninezero.halo.core.ui.components.media.rememberSettledVideoPostId
 import com.ninezero.halo.core.ui.components.navigation.LocalBottomBarPadding
 import com.ninezero.halo.core.ui.components.post.PostCard
@@ -34,7 +32,7 @@ import com.ninezero.halo.feature.explore.presentation.ExploreIntent
 import com.ninezero.halo.feature.explore.presentation.ExploreState
 import com.ninezero.halo.feature.feed.domain.model.Author
 import com.ninezero.halo.feature.feed.domain.model.MediaType
-import com.ninezero.halo.feature.feed.domain.model.nextVideoUrlsAfter
+import com.ninezero.halo.feature.feed.domain.model.videoUrlsById
 
 @Composable
 fun PopularPostsContent(
@@ -42,24 +40,19 @@ fun PopularPostsContent(
     topPadding: Dp,
     listState: LazyListState,
     onShowMediaViewer: (List<ViewerMediaItem>, Int) -> Unit,
-    onProfileClick: (Author, IntOffset) -> Unit,
+    onProfileClick: (Author, IntRect) -> Unit,
     onIntent: (ExploreIntent) -> Unit
 ) {
-    // 자동재생 후보는 영상 포스트만
     val videoPostIds = remember(state.popularPosts) {
         state.popularPosts
             .filter { post -> post.mediaAttachments.any { it.type == MediaType.VIDEO } }
             .mapTo(HashSet()) { it.id }
     }
-    // 중앙 최근접 영상 1개만, 스크롤 정착 후 확정
+    // 가운데 동영상 하나만, 스크롤이 멈춘 뒤 확정
     val visiblePostId by rememberSettledVideoPostId(listState, videoPostIds) {
         (it as? String)?.removePrefix("popular_")?.toIntOrNull()
     }
-    // 다음 영상 포스트 앞부분 미리 캐시
-    val context = LocalContext.current
-    LaunchedEffect(visiblePostId, state.popularPosts) {
-        VideoPreloader.prefetch(context, state.popularPosts.nextVideoUrlsAfter(visiblePostId, count = 2))
-    }
+    PreloadNextVideos(visiblePostId, remember(state.popularPosts) { state.popularPosts.videoUrlsById() })
     PrefetchUpcomingPostImages(listState = listState, posts = state.popularPosts) {
         (it as? String)?.removePrefix("popular_")?.toIntOrNull()
     }
@@ -69,11 +62,11 @@ fun PopularPostsContent(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = topPadding + ExploreTabRowHeight, bottom = LocalBottomBarPadding.current)
     ) {
-        // 재시도 중 오류 화면 유지로 error 먼저
+        // 다시 시도하는 동안 오류 화면이 유지되도록 error부터 확인
         val isInitialLoading = state.isPopularLoading && state.popularPosts.isEmpty() && state.popularError == null
 
         when {
-            // 에러 상태
+            // 오류 상태
             state.popularError != null && state.popularPosts.isEmpty() -> {
                 item(key = "error") {
                     Box(
@@ -154,7 +147,7 @@ fun PopularPostsContent(
                 }
 
                 // 추가 로딩 스켈레톤
-                if (state.isPopularLoading && state.popularPosts.isNotEmpty()) {
+                if (state.isPopularLoading) {
                     items(3) {
                         PostCardSkeleton()
                     }

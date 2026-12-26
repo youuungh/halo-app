@@ -28,9 +28,8 @@ import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.abs
 
-private val ITEM_HEIGHT = 40.dp
+private val ItemHeight = 40.dp
 
-/** 휠 피커 */
 @Composable
 fun WheelPicker(
     items: List<String>,
@@ -43,7 +42,6 @@ fun WheelPicker(
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex)
     val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
 
-    // 외부에서 selectedIndex가 바뀌면 해당 위치로 스크롤
     LaunchedEffect(selectedIndex) {
         if (listState.firstVisibleItemIndex != selectedIndex) {
             listState.scrollToItem(selectedIndex)
@@ -55,7 +53,6 @@ fun WheelPicker(
     val currentOnSelectedChanged = rememberUpdatedState(onSelectedChanged)
     LaunchedEffect(listState) {
         snapshotFlow {
-            // 패딩 아이템이 있어 첫 항목이 중앙
             listState.firstVisibleItemIndex
         }
             .distinctUntilChanged()
@@ -67,7 +64,7 @@ fun WheelPicker(
     }
 
     Box(
-        modifier = modifier.height(ITEM_HEIGHT * visibleItemCount),
+        modifier = modifier.height(ItemHeight * visibleItemCount),
         contentAlignment = Alignment.Center
     ) {
         LazyColumn(
@@ -76,16 +73,15 @@ fun WheelPicker(
             modifier = Modifier.matchParentSize().blockSheetDrag(),
             overscrollEffect = null
         ) {
-            // 첫 실제 아이템이 중앙에 올 수 있도록 하는 상단 패딩 아이템
+            // 첫 항목을 가운데 두기 위한 빈 칸
             items(halfVisible) {
-                Box(modifier = Modifier.height(ITEM_HEIGHT).fillMaxWidth())
+                Box(modifier = Modifier.height(ItemHeight).fillMaxWidth())
             }
 
             items(items.size) { index ->
                 val layoutInfo = listState.layoutInfo
                 val viewportCenter = layoutInfo.viewportStartOffset +
                         (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset) / 2
-                // LazyColumn 인덱스에는 패딩 아이템 오프셋이 포함됨
                 val lazyIndex = index + halfVisible
                 val itemInfo = layoutInfo.visibleItemsInfo.find { it.index == lazyIndex }
                 val distanceFromCenter = if (itemInfo != null) {
@@ -93,14 +89,14 @@ fun WheelPicker(
                 } else {
                     Float.MAX_VALUE
                 }
-                val maxDistance = ITEM_HEIGHT.value * halfVisible * 2
+                val maxDistance = ItemHeight.value * halfVisible * 2
                 val fraction = (distanceFromCenter / maxDistance).coerceIn(0f, 1f)
                 val itemAlpha = 1f - fraction * 0.7f
                 val fontSize = lerp(18.sp, 14.sp, fraction)
 
                 Box(
                     modifier = Modifier
-                        .height(ITEM_HEIGHT)
+                        .height(ItemHeight)
                         .fillMaxWidth()
                         .alpha(itemAlpha),
                     contentAlignment = Alignment.Center
@@ -114,28 +110,26 @@ fun WheelPicker(
                 }
             }
 
-            // 마지막 항목을 중앙에 올리는 하단 패딩
+            // 마지막 항목을 가운데 두기 위한 빈 칸
             items(halfVisible) {
-                Box(modifier = Modifier.height(ITEM_HEIGHT).fillMaxWidth())
+                Box(modifier = Modifier.height(ItemHeight).fillMaxWidth())
             }
         }
 
-        // 선택 인디케이터: 상단 divider
         HorizontalDivider(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.Center)
-                .offset(y = -(ITEM_HEIGHT / 2)),
+                .offset(y = -(ItemHeight / 2)),
             thickness = 1.dp,
             color = MaterialTheme.colorScheme.outlineVariant
         )
 
-        // 선택 인디케이터: 하단 divider
         HorizontalDivider(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.Center)
-                .offset(y = ITEM_HEIGHT / 2),
+                .offset(y = ItemHeight / 2),
             thickness = 1.dp,
             color = MaterialTheme.colorScheme.outlineVariant
         )

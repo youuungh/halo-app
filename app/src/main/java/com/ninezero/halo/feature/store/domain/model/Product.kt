@@ -17,7 +17,7 @@ data class Product(
     val dealStartAt: Long? = null,
     val dealEndAt: Long? = null,
     val isDealActive: Boolean = false,
-    // 딜 적용 전 원본값
+    // 타임딜 적용 전 가격
     val basePrice: Long? = null,
     val baseOriginalPrice: Long? = null,
     val imageUrls: List<String>,

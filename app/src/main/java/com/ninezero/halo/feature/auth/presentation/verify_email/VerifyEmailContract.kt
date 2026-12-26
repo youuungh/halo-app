@@ -25,5 +25,5 @@ sealed interface VerifyEmailSideEffect {
     data object ClearFocus : VerifyEmailSideEffect
     data class ShowToast(val message: String) : VerifyEmailSideEffect
     data object NavigateBack : VerifyEmailSideEffect
-    data object NavigateToHome : VerifyEmailSideEffect  // 코드 검증이 곧 로그인
+    data object NavigateToHome : VerifyEmailSideEffect  // 코드 검증과 함께 로그인됨
 }

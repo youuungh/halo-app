@@ -12,7 +12,7 @@ import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
-// 관대한 설정 파싱
+// 오류 응답은 모르는 필드가 있어도 읽음
 private val errorJson = Json {
     ignoreUnknownKeys = true
     coerceInputValues = true
@@ -128,7 +128,7 @@ internal fun exceptionFailure(e: Exception): ApiException {
 
 private fun backendError(errorMessage: String?, statusCode: Int): ApiException {
     return when {
-        statusCode == 401 || statusCode == 403 ->  // 403을 401과 구분
+        statusCode == 401 || statusCode == 403 ->
             ApiException(statusCode, errorMessage ?: "로그인이 필요합니다")
         statusCode == 404 -> ApiException(statusCode, errorMessage ?: "리소스를 찾을 수 없습니다")
         statusCode == 409 -> ApiException(statusCode, errorMessage ?: "충돌이 발생했습니다")

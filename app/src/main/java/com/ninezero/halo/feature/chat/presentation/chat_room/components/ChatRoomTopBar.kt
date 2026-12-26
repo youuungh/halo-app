@@ -1,9 +1,8 @@
 package com.ninezero.halo.feature.chat.presentation.chat_room.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,6 +30,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -40,29 +39,39 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.model.UserSummary
 import com.ninezero.halo.core.ui.components.badge.VerifiedBadge
 import com.ninezero.halo.core.ui.components.button.GlassIconButton
+import com.ninezero.halo.core.ui.components.glass.FIELD_WHITENESS
+import com.ninezero.halo.core.ui.components.glass.GlassPress
+import com.ninezero.halo.core.ui.components.glass.meltInGlow
+import com.ninezero.halo.core.ui.components.glass.pressGlass
 import com.ninezero.halo.core.ui.components.media.Avatar
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
-import com.ninezero.halo.core.ui.components.modifiers.haloGlass
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
+import com.ninezero.halo.core.ui.theme.LocalIsDarkTheme
 import dev.chrisbanes.haze.HazeState
 
-// 접힌 알약 = 돋보기 칸 46 + 선 + 더보기 칸 46
+// 돋보기 46 + 선 1 + 더보기 46
 private val PillCollapsedWidth = 93.dp
 private val PillIconSlot = 46.dp
+private val ExpandSpec: AnimationSpec<Float> = spring(1f, 1370f, 0.001f)
+private val CollapseSpec: AnimationSpec<Float> = spring(1f, 900f, 0.001f)
 
 @Composable
 fun ChatRoomTopBar(
@@ -83,11 +92,11 @@ fun ChatRoomTopBar(
     onClearSearch: () -> Unit = {},
     searchFocusRequester: FocusRequester? = null
 ) {
-    // 검색에 들어가면 알약이 늘어나 검색창이 됨
-    val userAlpha by animateFloatAsState(
-        targetValue = if (isSearchMode) 0f else 1f,
-        animationSpec = tween(durationMillis = 160),
-        label = "chat_top_user_alpha"
+    // 버튼이 검색창으로 늘어난 정도
+    val searchProgress by animateFloatAsState(
+        targetValue = if (isSearchMode) 1f else 0f,
+        animationSpec = if (isSearchMode) ExpandSpec else CollapseSpec,
+        label = "chat_top_search_progress"
     )
     TopAppBar(
         title = {
@@ -95,7 +104,7 @@ fun ChatRoomTopBar(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .graphicsLayer { alpha = userAlpha }
+                        .blurFade(maxBlur = 7.dp) { 1f - searchProgress * 1.8f }
                         .clip(MaterialTheme.shapes.small)
                         .clickable(
                             enabled = !isSearchMode,
@@ -106,9 +115,9 @@ fun ChatRoomTopBar(
                 ) {
                     key(otherUserLoaded) {
                         Avatar(
-                            model = otherUser?.avatarThumbUrl ?: otherUser?.avatarUrl,
+                            model = otherUser?.smallAvatarUrl,
                             size = 36.dp,
-                            contentDescription = "${otherUser?.displayName} 프로필"
+                            contentDescription = otherUser?.let { "${it.name} 프로필" }
                         )
                     }
 
@@ -117,11 +126,12 @@ fun ChatRoomTopBar(
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = otherUser?.displayName ?: otherUser?.username ?: "채팅",
+                                text = otherUser?.name ?: "채팅",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             VerifiedBadge(role = otherUser?.role, size = 16.dp)
                         }
@@ -140,6 +150,7 @@ fun ChatRoomTopBar(
                 if (isSearchMode || showActions) {
                     ExpandingSearchPill(
                         expanded = isSearchMode,
+                        progress = { searchProgress },
                         query = searchQuery,
                         onQueryChange = onSearchQueryChange,
                         onSearch = onSearch,
@@ -147,7 +158,6 @@ fun ChatRoomTopBar(
                         onSearchClick = onSearchClick,
                         onMoreClick = onMoreClick,
                         hazeState = hazeState,
-                        backgroundColor = backgroundColor,
                         focusRequester = searchFocusRequester,
                         modifier = Modifier.padding(start = 12.dp, end = 8.dp)
                     )
@@ -157,12 +167,9 @@ fun ChatRoomTopBar(
         navigationIcon = {
             GlassIconButton(
                 onClick = onBackClick,
-                icon = painterResource(
-                    if (isSearchMode) R.drawable.ic_close else R.drawable.ic_chevron_left
-                ),
+                icon = if (isSearchMode) R.drawable.ic_close else R.drawable.ic_chevron_left,
                 contentDescription = if (isSearchMode) "검색 닫기" else "뒤로가기",
                 hazeState = hazeState,
-                backgroundColor = backgroundColor,
                 modifier = Modifier.padding(start = 8.dp)
             )
         },
@@ -177,6 +184,7 @@ fun ChatRoomTopBar(
 @Composable
 private fun ExpandingSearchPill(
     expanded: Boolean,
+    progress: () -> Float,
     query: String,
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
@@ -184,27 +192,18 @@ private fun ExpandingSearchPill(
     onSearchClick: () -> Unit,
     onMoreClick: () -> Unit,
     hazeState: HazeState,
-    backgroundColor: Color,
     focusRequester: FocusRequester?,
     modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-        val width by animateDpAsState(
-            targetValue = if (expanded) maxWidth else PillCollapsedWidth,
-            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-            label = "chat_search_pill_width"
-        )
-        // 더보기는 바로 사라지고 입력칸은 늦게 나타남
-        val moreAlpha by animateFloatAsState(
-            targetValue = if (expanded) 0f else 1f,
-            animationSpec = tween(durationMillis = if (expanded) 100 else 200, delayMillis = if (expanded) 0 else 120),
-            label = "chat_search_more_alpha"
-        )
-        val fieldAlpha by animateFloatAsState(
-            targetValue = if (expanded) 1f else 0f,
-            animationSpec = tween(durationMillis = 200, delayMillis = if (expanded) 140 else 0),
-            label = "chat_search_field_alpha"
-        )
+        // 닫히는 동안에도 힌트 글자 표시
+        val showsField by remember { derivedStateOf { progress() > 0f } }
+        val searchSource = remember { MutableInteractionSource() }
+        val moreSource = remember { MutableInteractionSource() }
+        val press = remember { GlassPress() }
+        press.Follow(searchSource)
+        press.Follow(moreSource, atEnd = true)
+        val isDark = LocalIsDarkTheme.current
 
         LaunchedEffect(expanded) {
             if (expanded) focusRequester?.requestFocus()
@@ -212,9 +211,9 @@ private fun ExpandingSearchPill(
 
         Box(
             modifier = Modifier
-                .width(width)
+                .width(lerp(PillCollapsedWidth, maxWidth, progress()))
                 .height(40.dp)
-                .haloGlass(hazeState, backgroundColor.copy(alpha = 0.4f), RoundedCornerShape(20.dp))
+                .pressGlass(hazeState, press, whiteness = FIELD_WHITENESS)
         ) {
             Box(
                 modifier = Modifier
@@ -223,59 +222,58 @@ private fun ExpandingSearchPill(
                     .fillMaxHeight()
                     .clickable(
                         enabled = !expanded,
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = ripple(bounded = true)
+                        interactionSource = searchSource,
+                        indication = null
                     ) { onSearchClick() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_search),
                     contentDescription = "검색",
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier
+                        .size(22.dp)
+                        .then(if (!press.isAtEnd) Modifier.meltInGlow(press, isDark) else Modifier),
                     tint = MaterialTheme.colorScheme.onSurface
                 )
             }
 
-            if (moreAlpha > 0f) {
-                Row(
+            Row(
+                modifier = Modifier.align(Alignment.CenterEnd),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
                     modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .graphicsLayer { alpha = moreAlpha },
-                    verticalAlignment = Alignment.CenterVertically
+                        .width(0.5.dp)
+                        .height(20.dp)
+                        .graphicsLayer { alpha = (1f - progress() * 2.6f).coerceAtLeast(0f) }
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f))
+                )
+                Box(
+                    modifier = Modifier
+                        .width(PillIconSlot)
+                        .height(40.dp)
+                        .clickable(enabled = !expanded, interactionSource = moreSource, indication = null) { onMoreClick() }
+                        .blurFade(maxBlur = 8.dp) { 1f - progress() * 2.6f },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
+                    Icon(
+                        painter = painterResource(R.drawable.ic_ellipsis_horizontal_circle),
+                        contentDescription = "더보기",
                         modifier = Modifier
-                            .width(0.5.dp)
-                            .height(20.dp)
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f))
+                            .size(22.dp)
+                            .then(if (press.isAtEnd) Modifier.meltInGlow(press, isDark) else Modifier),
+                        tint = MaterialTheme.colorScheme.onSurface
                     )
-                    Box(
-                        modifier = Modifier
-                            .width(PillIconSlot)
-                            .height(40.dp)
-                            .clickable(
-                                enabled = !expanded,
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = true)
-                            ) { onMoreClick() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_ellipsis_horizontal_circle),
-                            contentDescription = "더보기",
-                            modifier = Modifier.size(22.dp),
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
                 }
             }
 
-            if (expanded) {
+            if (expanded || showsField) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(start = PillIconSlot - 4.dp, end = 12.dp)
-                        .graphicsLayer { alpha = fieldAlpha },
+                        // 버튼이 어느 정도 늘어난 뒤 나타남
+                        .blurFade(maxBlur = 6.dp) { (progress() - 0.35f) * 1.7f },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -286,7 +284,7 @@ private fun ExpandingSearchPill(
                             Text(
                                 text = "메시지 검색",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                                 maxLines = 1
                             )
                         }
@@ -296,6 +294,7 @@ private fun ExpandingSearchPill(
                             textStyle = MaterialTheme.typography.bodyMedium.copy(
                                 color = MaterialTheme.colorScheme.onSurface
                             ),
+                            enabled = expanded,
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { onSearch() }),
@@ -315,7 +314,7 @@ private fun ExpandingSearchPill(
                                 .size(20.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
-                                .clickable { onClear() },
+                                .clickable(onClick = onClear),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -330,6 +329,14 @@ private fun ExpandingSearchPill(
             }
         }
     }
+}
+
+/** [visibility] 0이면 흐려져 숨고 1이면 또렷함 */
+private fun Modifier.blurFade(maxBlur: Dp, visibility: () -> Float): Modifier = graphicsLayer {
+    val shown = visibility().coerceIn(0f, 1f)
+    alpha = shown
+    val blur = maxBlur.toPx() * (1f - shown)
+    renderEffect = if (blur > 0f) BlurEffect(blur, blur, TileMode.Decal) else null
 }
 
 @HaloLightDarkPreview

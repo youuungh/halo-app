@@ -69,7 +69,7 @@ internal fun previewPostDetailFollowingState(): PostDetailState {
     return PostDetailState(
         post = previewPost(
             id = 3,
-            content = "팔로우 중인 유저의 포스트입니다.",
+            content = "팔로우 중인 사용자의 포스트입니다.",
             author = previewAuthor(3, "friend", "친구"),
             likeCount = 56,
             commentCount = 23,
@@ -207,7 +207,8 @@ private fun PostDetailScreenPreview() {
         PostDetailScreenContent(
             state = previewPostDetailState(),
             onNavigateBack = {},
-            onIntent = {}
+            onIntent = {},
+            onNavigateToReply = { _, _ -> }
         )
     }
 }
@@ -219,7 +220,8 @@ private fun PostDetailScreenWithImagePreview() {
         PostDetailScreenContent(
             state = previewPostDetailWithImageState(),
             onNavigateBack = {},
-            onIntent = {}
+            onIntent = {},
+            onNavigateToReply = { _, _ -> }
         )
     }
 }
@@ -231,7 +233,8 @@ private fun PostDetailScreenWithVideoPreview() {
         PostDetailScreenContent(
             state = previewPostDetailWithVideoState(),
             onNavigateBack = {},
-            onIntent = {}
+            onIntent = {},
+            onNavigateToReply = { _, _ -> }
         )
     }
 }
@@ -243,7 +246,8 @@ private fun PostDetailScreenFollowingPreview() {
         PostDetailScreenContent(
             state = previewPostDetailFollowingState(),
             onNavigateBack = {},
-            onIntent = {}
+            onIntent = {},
+            onNavigateToReply = { _, _ -> }
         )
     }
 }
@@ -255,7 +259,8 @@ private fun PostDetailScreenLongContentPreview() {
         PostDetailScreenContent(
             state = previewPostDetailLongContentState(),
             onNavigateBack = {},
-            onIntent = {}
+            onIntent = {},
+            onNavigateToReply = { _, _ -> }
         )
     }
 }
@@ -267,7 +272,8 @@ private fun PostDetailScreenMultipleImagesPreview() {
         PostDetailScreenContent(
             state = previewPostDetailMultipleImagesState(),
             onNavigateBack = {},
-            onIntent = {}
+            onIntent = {},
+            onNavigateToReply = { _, _ -> }
         )
     }
 }
@@ -279,7 +285,8 @@ private fun PostDetailScreenLoadingPreview() {
         PostDetailScreenContent(
             state = previewPostDetailLoadingState(),
             onNavigateBack = {},
-            onIntent = {}
+            onIntent = {},
+            onNavigateToReply = { _, _ -> }
         )
     }
 }
@@ -291,7 +298,8 @@ private fun PostDetailScreenCommentsLoadingPreview() {
         PostDetailScreenContent(
             state = previewPostDetailCommentsLoadingState(),
             onNavigateBack = {},
-            onIntent = {}
+            onIntent = {},
+            onNavigateToReply = { _, _ -> }
         )
     }
 }
@@ -303,7 +311,8 @@ private fun PostDetailScreenWithCommentsPreview() {
         PostDetailScreenContent(
             state = previewPostDetailWithCommentsState(),
             onNavigateBack = {},
-            onIntent = {}
+            onIntent = {},
+            onNavigateToReply = { _, _ -> }
         )
     }
 }
@@ -315,7 +324,8 @@ private fun PostDetailScreenNoCommentsPreview() {
         PostDetailScreenContent(
             state = previewPostDetailNoCommentsState(),
             onNavigateBack = {},
-            onIntent = {}
+            onIntent = {},
+            onNavigateToReply = { _, _ -> }
         )
     }
 }

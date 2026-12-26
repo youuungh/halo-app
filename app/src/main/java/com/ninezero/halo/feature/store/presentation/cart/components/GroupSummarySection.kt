@@ -15,11 +15,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.previewUserSummary
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.core.ui.theme.MembershipColors
+import com.ninezero.halo.core.util.toFormattedNumber
+import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.store.domain.model.CartItem
 import com.ninezero.halo.feature.store.domain.model.Product
 import com.ninezero.halo.feature.store.domain.model.ProductStatus
@@ -28,12 +29,10 @@ import com.ninezero.halo.feature.store.domain.model.calcStorePricing
 import com.ninezero.halo.feature.store.domain.model.toOrderLine
 import com.ninezero.halo.feature.store.presentation.components.CardInfoRow
 import com.ninezero.halo.feature.subscription.domain.model.SubscriptionPlanTier
-import java.text.NumberFormat
 
 @Composable
 fun GroupSummarySection(
     selectedItems: List<CartItem>,
-    numberFormat: NumberFormat,
     earnRatePercent: Int,
     modifier: Modifier = Modifier,
     isCreatorSubscribed: Boolean = false
@@ -57,10 +56,10 @@ fun GroupSummarySection(
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        CardInfoRow(label = "선택상품금액", value = "${numberFormat.format(pricing.subtotal)}원")
+        CardInfoRow(label = "선택상품금액", value = pricing.subtotal.toFormattedPrice())
         CardInfoRow(
             label = "배송비",
-            value = if (shippingFee == 0L) "무료배송" else "${numberFormat.format(shippingFee)}원",
+            value = if (shippingFee == 0L) "무료배송" else shippingFee.toFormattedPrice(),
             valueColor = when {
                 isCreatorSubscribed -> MembershipColors.label
                 shippingFee == 0L -> MaterialTheme.colorScheme.primary
@@ -70,7 +69,7 @@ fun GroupSummarySection(
         )
         CardInfoRow(
             label = "적립 예정",
-            value = "${numberFormat.format(earnPoints)}P (${earnRatePercent}%)",
+            value = "${earnPoints.toFormattedNumber()}P (${earnRatePercent}%)",
             valueColor = if (isCreatorSubscribed) {
                 MembershipColors.label
             } else {
@@ -90,7 +89,7 @@ fun GroupSummarySection(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "${numberFormat.format(pricing.totalBeforePoints)}원",
+                text = pricing.totalBeforePoints.toFormattedPrice(),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -132,13 +131,11 @@ private fun GroupSummarySectionPreview() {
             Column(modifier = Modifier.padding(vertical = 16.dp)) {
                 GroupSummarySection(
                     selectedItems = listOf(previewCartItem(1, 14000L, 1)),
-                    numberFormat = rememberKoreanNumberFormat(),
                     earnRatePercent = 1
                 )
                 Spacer(modifier = Modifier.height(24.dp))
                 GroupSummarySection(
                     selectedItems = listOf(previewCartItem(1, 15000L, 3)),
-                    numberFormat = rememberKoreanNumberFormat(),
                     earnRatePercent = 5,
                     isCreatorSubscribed = true
                 )

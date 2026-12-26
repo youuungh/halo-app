@@ -80,7 +80,7 @@ internal fun ReviewSummaryCard(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 for (star in 5 downTo 1) {
-                    // key로 saveable 슬롯 분리
+                    // 별점마다 저장 상태를 구분
                     key(star) {
                         val count = summary.ratingDistribution[star] ?: 0
                         val targetRatio = if (summary.totalReviews > 0) {

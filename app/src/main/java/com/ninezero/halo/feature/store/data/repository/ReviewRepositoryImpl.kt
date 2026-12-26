@@ -22,7 +22,7 @@ import javax.inject.Singleton
 
 @Singleton
 class ReviewRepositoryImpl @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val api: ReviewApi,
     private val tokenProvider: TokenProvider,
     private val storeEventBus: StoreEventBus
@@ -90,7 +90,7 @@ class ReviewRepositoryImpl @Inject constructor(
                 reviewId = reviewId,
                 rating = rating?.toString()?.toTextBody(),
                 content = content?.toTextBody(),
-                // null이면 파트 자체를 빼서 서버가 기존 목록을 유지하게 함
+                // null이면 보내지 않아 기존 이미지 유지
                 keepImages = keepImages?.let { Json.encodeToString(it).toTextBody() },
                 images = newParts
             )

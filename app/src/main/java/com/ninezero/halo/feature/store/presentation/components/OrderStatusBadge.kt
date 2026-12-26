@@ -22,6 +22,7 @@ import com.ninezero.halo.core.ui.theme.Warning
 import com.ninezero.halo.feature.store.domain.model.OrderStatus
 import com.ninezero.halo.feature.store.domain.model.PaymentStatus
 import com.ninezero.halo.feature.store.domain.model.ShippingStatus
+import com.ninezero.halo.feature.store.domain.model.isMoving
 
 private object StatusColors {
     val todo: Color = Warning
@@ -37,16 +38,14 @@ fun OrderStatusBadge(
     paymentStatus: PaymentStatus?,
     modifier: Modifier = Modifier
 ) {
-    val (text, color) = when {
+    val [text, color] = when {
         paymentStatus == PaymentStatus.REFUNDED -> "환불됨" to StatusColors.cancel
-        paymentStatus == PaymentStatus.PENDING -> "결제 확인 중" to StatusColors.todo  // 결제 결과 불명, 서버가 확정 전
+        paymentStatus == PaymentStatus.PENDING -> "결제 확인 중" to StatusColors.todo  // 결제 여부를 서버가 확인하는 중
         status == OrderStatus.PENDING -> "주문 대기" to StatusColors.todo
         status == OrderStatus.CANCELLED -> "취소됨" to StatusColors.cancel
         shippingStatus == ShippingStatus.DELIVERED || status == OrderStatus.DELIVERED -> "배송 완료" to StatusColors.done
-        shippingStatus == ShippingStatus.SHIPPED ||
-                shippingStatus == ShippingStatus.IN_TRANSIT ||
-                shippingStatus == ShippingStatus.OUT_FOR_DELIVERY -> "배송중" to StatusColors.progress
-        else -> "주문 확인" to StatusColors.progress  // 남은 건 CONFIRMED
+        shippingStatus.isMoving -> "배송 중" to StatusColors.progress
+        else -> "주문 확인" to StatusColors.progress  // CONFIRMED
     }
     StatusChip(
         text = text,
@@ -64,11 +63,11 @@ fun GroupShippingBadge(
     shippingStatus: ShippingStatus?,
     modifier: Modifier = Modifier
 ) {
-    val (text, color) = when {
+    val [text, color] = when {
         status == OrderStatus.CANCELLED -> "취소됨" to StatusColors.cancel
-        shippingStatus == ShippingStatus.PREPARING -> "배송 준비중" to StatusColors.progress
+        shippingStatus == ShippingStatus.PREPARING -> "배송 준비 중" to StatusColors.progress
         shippingStatus == ShippingStatus.SHIPPED -> "발송됨" to StatusColors.progress
-        shippingStatus == ShippingStatus.IN_TRANSIT -> "배송중" to StatusColors.progress
+        shippingStatus == ShippingStatus.IN_TRANSIT -> "배송 중" to StatusColors.progress
         shippingStatus == ShippingStatus.OUT_FOR_DELIVERY -> "배송 출발" to StatusColors.progress
         shippingStatus == ShippingStatus.DELIVERED -> "배송 완료" to StatusColors.done
         else -> (shippingStatus?.name ?: status?.name).orEmpty() to StatusColors.done

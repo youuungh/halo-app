@@ -1,5 +1,6 @@
 package com.ninezero.halo.core.database
 
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import com.ninezero.halo.core.database.dao.CachedChatRoomDao
@@ -24,9 +25,9 @@ import com.ninezero.halo.core.database.entity.PostDraftEntity
         CachedMessageEntity::class,
         CachedChatRoomEntity::class
     ],
-    // 엔티티 바꾸면 version 올리고 autoMigrations 추가
-    version = 1,
-    exportSchema = true
+    version = 2,
+    exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)]
 )
 abstract class HaloDatabase : RoomDatabase() {
     abstract fun pendingCommentDao(): PendingCommentDao

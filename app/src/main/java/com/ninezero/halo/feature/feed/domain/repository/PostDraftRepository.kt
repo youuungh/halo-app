@@ -6,10 +6,10 @@ import kotlinx.coroutines.flow.Flow
 
 interface PostDraftRepository {
 
-    /** 임시저장 목록 관찰 */
+    /** 임시 저장 목록 관찰 */
     fun getAllDrafts(): Flow<List<PostDraft>>
 
-    /** 임시저장 저장 */
+    /** 임시 저장 */
     suspend fun saveDraft(
         content: String,
         mediaUris: List<Uri>,
@@ -19,10 +19,9 @@ interface PostDraftRepository {
         authorAvatarUrl: String?
     ): Long
 
-
-    /** 임시저장 삭제 */
+    /** 임시 저장 삭제 */
     suspend fun deleteDraft(id: Long)
 
-    /** 임시저장 레코드만 삭제 */
+    /** 임시 저장 기록만 삭제 */
     suspend fun deleteDraftRecordOnly(id: Long)  // 사본 파일은 유지
 }

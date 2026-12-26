@@ -1,5 +1,6 @@
 package com.ninezero.halo.feature.chat.presentation.chat_room.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,8 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.model.UserSummary
-import com.ninezero.halo.core.ui.components.loading.LoadingIndicator
-import com.ninezero.halo.core.ui.components.loading.LoadingIndicatorSize
+import com.ninezero.halo.core.ui.components.viewer.ViewerMediaItem
+import com.ninezero.halo.core.ui.components.viewer.ViewerMediaType
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.core.ui.theme.SearchMatchYellow
@@ -57,8 +59,8 @@ fun MessageBubble(
     isDownloading: Boolean = false,
     downloadProgress: Float = 0f,
     onLongClick: () -> Unit = {},
-    onImageClick: (List<String>, Int) -> Unit = { _, _ -> },
-    onVideoClick: (String, String?) -> Unit = { _, _ -> },
+    onImageClick: (List<ViewerMediaItem>, Int) -> Unit = { _, _ -> },
+    onVideoClick: (ViewerMediaItem) -> Unit = {},
     onFileClick: (String, String) -> Unit = { _, _ -> },
     onPostClick: (Int, Boolean) -> Unit = { _, _ -> },
     onProductClick: (Int, Boolean) -> Unit = { _, _ -> },
@@ -71,18 +73,9 @@ fun MessageBubble(
 
     val needsBubble = message.isDeleted ||
             message.chatMessageType == ChatMessageType.TEXT ||
-            // 사진 없는 사진 메시지는 글 말풍선으로
-            (message.chatMessageType == ChatMessageType.IMAGE && message.mediaAttachments.isNullOrEmpty()) ||
-            message.chatMessageType !in listOf(
-        ChatMessageType.TEXT,
-        ChatMessageType.IMAGE,
-        ChatMessageType.VIDEO,
-        ChatMessageType.FILE,
-        ChatMessageType.POST_LINK,
-        ChatMessageType.PRODUCT_LINK
-    )
+            // 사진 정보가 없는 사진 메시지는 글로 표시
+            (message.chatMessageType == ChatMessageType.IMAGE && message.mediaAttachments.isNullOrEmpty())
 
-    // 미디어 + 캡션이면 시각·안읽음을 캡션 옆에
     val caption = message.content
     val showCaption = !needsBubble && !caption.isNullOrBlank() &&
             message.chatMessageType in listOf(
@@ -98,13 +91,16 @@ fun MessageBubble(
         horizontalArrangement = if (isFromMe) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.Bottom
     ) {
-        // 내가 보낸 SENDING 텍스트만 좌측에 로딩 인디케이터
+        // 전송 중이면 시간 대신 로딩 표시
         if (isFromMe && message.status == MessageStatus.SENDING &&
             message.chatMessageType == ChatMessageType.TEXT
         ) {
-            LoadingIndicator(
-                size = LoadingIndicatorSize.Small,
-                modifier = Modifier.align(Alignment.CenterVertically)
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .padding(bottom = 3.dp)
+                    .size(11.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                strokeWidth = 1.5.dp
             )
             Spacer(modifier = Modifier.width(6.dp))
         }
@@ -125,10 +121,10 @@ fun MessageBubble(
             Spacer(modifier = Modifier.width(6.dp))
         }
 
-        // SENT에만 우측 unread + 시간
+        // 시간과 안 읽음 표시
         if (isFromMe && showTime && message.status == MessageStatus.SENT && !showCaption) {
             Column(horizontalAlignment = Alignment.End) {
-                if (!message.isRead && !message.isDeleted) UnreadIndicator()  // 삭제 메시지는 읽음 처리 대상에서 제외
+                if (!message.isRead && !message.isDeleted) UnreadIndicator()
                 MessageTime(timestamp = message.createdAt)
             }
             Spacer(modifier = Modifier.width(4.dp))
@@ -167,7 +163,6 @@ fun MessageBubble(
                 }
             }
         } else {
-            // 미디어 + 텍스트면 아래에 캡션 말풍선
             Column(
                 horizontalAlignment = if (isFromMe) Alignment.End else Alignment.Start,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -184,17 +179,21 @@ fun MessageBubble(
                     when (message.chatMessageType) {
                         ChatMessageType.IMAGE -> {
                             Box {
+                                // 말풍선은 썸네일, 뷰어는 원본
                                 val originals = message.mediaAttachments ?: emptyList()
+                                val displayUrls = originals.mapIndexed { i, url ->
+                                    message.mediaThumbnails?.getOrNull(i) ?: url
+                                }
                                 ImageMessageContent(
-                                    // 말풍선은 썸네일, 풀스크린은 원본
-                                    displayUrls = originals.mapIndexed { i, url ->
-                                        message.mediaThumbnails?.getOrNull(
-                                            i
-                                        ) ?: url
-                                    },
+                                    displayUrls = displayUrls,
                                     mediaWidth = message.mediaWidth,
                                     mediaHeight = message.mediaHeight,
-                                    onClick = { index -> onImageClick(originals, index) },
+                                    onClick = { index ->
+                                        onImageClick(
+                                            originals.zip(displayUrls) { url, thumbnailUrl -> message.toViewerItem(url, thumbnailUrl) },
+                                            index
+                                        )
+                                    },
                                     onLongClick = { if (isFromMe && !message.isDeleted) onLongClick() }
                                 )
                                 MediaUploadOverlay(message = message)
@@ -208,13 +207,10 @@ fun MessageBubble(
                                     duration = message.duration ?: 0L,
                                     width = message.mediaWidth,
                                     height = message.mediaHeight,
-                                    // 업로드 완료 전엔 재생 배지 숨김
                                     showPlayButton = message.status == MessageStatus.SENT,
                                     onClick = {
-                                        onVideoClick(
-                                            message.mediaAttachments?.firstOrNull() ?: "",
-                                            message.thumbnailUrl
-                                        )
+                                        val url = message.mediaAttachments?.firstOrNull() ?: ""
+                                        onVideoClick(message.toViewerItem(url, message.thumbnailUrl, ViewerMediaType.VIDEO))
                                     },
                                     onLongClick = { if (isFromMe && !message.isDeleted) onLongClick() }
                                 )
@@ -231,7 +227,7 @@ fun MessageBubble(
                                     fileSize = message.fileSize ?: 0L,
                                     isDownloading = isDownloading,
                                     downloadProgress = downloadProgress,
-                                    // 업로드 전 파일은 아직 서버에 없음
+                                    // 업로드가 끝나야 받을 수 있음
                                     enabled = message.status == MessageStatus.SENT,
                                     onDownload = { onFileClick(fileUrl, fileName) },
                                     onCancel = onFileDownloadCancel,
@@ -280,7 +276,6 @@ fun MessageBubble(
                         bottomStart = if (isFromMe) 16.dp else 4.dp,
                         bottomEnd = if (isFromMe) 4.dp else 16.dp
                     )
-                    // 시각·안읽음 캡션
                     Row(verticalAlignment = Alignment.Bottom) {
                         if (isFromMe && showTime && message.status == MessageStatus.SENT) {
                             Column(horizontalAlignment = Alignment.End) {
@@ -340,17 +335,15 @@ private fun TextMessageContent(
 ) {
     val textColor = if (isFromMe) MaterialTheme.colorScheme.onPrimary
     else MaterialTheme.colorScheme.onSurface
-    // 일치는 모두 노랑, 지금 보고 있는 결과만 주황
+    // 검색어는 노랑, 현재 결과는 주황
     val highlightColor = if (isCurrentSearchMatch) Warning else SearchMatchYellow
 
     if (searchQuery.isNotBlank() && content.contains(searchQuery, ignoreCase = true)) {
         val annotatedString = buildAnnotatedString {
             var currentIndex = 0
-            val lowerContent = content.lowercase()
-            val lowerQuery = searchQuery.lowercase()
 
             while (currentIndex < content.length) {
-                val matchIndex = lowerContent.indexOf(lowerQuery, currentIndex)
+                val matchIndex = content.indexOf(searchQuery, currentIndex, ignoreCase = true)
                 if (matchIndex == -1) {
                     append(content.substring(currentIndex))
                     break
@@ -408,7 +401,7 @@ private fun UnreadIndicator(modifier: Modifier = Modifier) {
 
 @Composable
 private fun FailedActionButton(
-    @androidx.annotation.DrawableRes iconRes: Int,
+    @DrawableRes iconRes: Int,
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -417,7 +410,7 @@ private fun FailedActionButton(
         modifier = modifier
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable { onClick() }
+            .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -465,6 +458,18 @@ private fun DeletedMessageContent(
         modifier = modifier.padding(horizontal = 12.dp, vertical = 8.dp)
     )
 }
+
+private fun Message.toViewerItem(
+    url: String,
+    thumbnailUrl: String?,
+    type: ViewerMediaType = ViewerMediaType.IMAGE
+): ViewerMediaItem = ViewerMediaItem(
+    url = url,
+    thumbnailUrl = thumbnailUrl,
+    type = type,
+    authorName = sender.name,
+    createdAt = createdAt
+)
 
 @HaloLightDarkPreview
 @Composable
@@ -865,7 +870,7 @@ private fun MessageBubbleDeletedPreview() {
 private fun MessageBubbleImageStatusPreview() {
     HaloTheme {
         Column {
-            // SENDING - 진행률 30%
+            // SENDING, 진행률 30%
             MessageBubble(
                 onFileDownloadCancel = {},
                 message = Message(
@@ -888,7 +893,7 @@ private fun MessageBubbleImageStatusPreview() {
                     uploadProgress = 0.3f
                 )
             )
-            // SENDING 진행률 0%
+            // SENDING, 진행률 0%
             MessageBubble(
                 onFileDownloadCancel = {},
                 message = Message(

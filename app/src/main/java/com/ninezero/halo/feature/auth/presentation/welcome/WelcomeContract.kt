@@ -10,7 +10,7 @@ data class WelcomeState(
 }
 
 sealed interface WelcomeIntent {
-    data class SocialCredentialReceived(val provider: String, val token: String) : WelcomeIntent  // 토큰 수신
+    data class SocialCredentialReceived(val provider: String, val token: String) : WelcomeIntent
     data class SocialSignInFailed(val message: String) : WelcomeIntent
     data object SnackbarDismissed : WelcomeIntent
 }

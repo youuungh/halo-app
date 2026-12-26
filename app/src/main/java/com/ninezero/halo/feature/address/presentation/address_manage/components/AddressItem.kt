@@ -2,7 +2,6 @@ package com.ninezero.halo.feature.address.presentation.address_manage.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,7 +54,7 @@ fun AddressItem(
             .cardBorder(CardShape)
             .clip(CardShape)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = null,
                 indication = null,
                 onClick = onEdit
             )
@@ -87,7 +86,7 @@ fun AddressItem(
                     .size(32.dp)
                     .clip(CircleShape)
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = null,
                         indication = null
                     ) { showMenu = true }
                     .bounceClick(),

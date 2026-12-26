@@ -1,6 +1,7 @@
 package com.ninezero.halo.feature.profile.domain.model
 
 import com.ninezero.halo.feature.feed.domain.model.MediaItem
+import com.ninezero.halo.feature.feed.domain.model.Mention
 import com.ninezero.halo.feature.feed.domain.model.Post
 import com.ninezero.halo.feature.subscription.domain.model.SubscriptionPlanTier
 
@@ -12,8 +13,14 @@ data class ThreadUser(
     val avatarThumbUrl: String? = null,
     val role: String = "USER",
     val isFollowing: Boolean = false,
-    val isDeleted: Boolean = false  // 탈퇴한 사용자, 남은 글·댓글의 작성자
-)
+    val isDeleted: Boolean = false  // 탈퇴한 사용자
+) {
+    /** 표시 이름, 없으면 아이디 */
+    val name: String get() = displayName ?: username
+
+    /** 목록용 작은 프로필 사진 */
+    val smallAvatarUrl: String? get() = avatarThumbUrl ?: avatarUrl
+}
 
 data class ThreadPost(
     val id: Int,
@@ -26,7 +33,7 @@ data class ThreadPost(
     val isLiked: Boolean = false,
     val isBookmarked: Boolean = false,
     val isDeleted: Boolean = false,
-    val isHidden: Boolean = false,  // 크리에이터 해제로 숨김, isDeleted와 구분
+    val isHidden: Boolean = false,  // 크리에이터 해제로 숨겨진 글
     val requiredTier: SubscriptionPlanTier = SubscriptionPlanTier.FREE,
     val isSecret: Boolean = false,
     val canAccess: Boolean = true
@@ -35,6 +42,7 @@ data class ThreadPost(
 data class ThreadComment(
     val id: Int,
     val content: String,
+    val mentions: List<Mention> = emptyList(),
     val mediaAttachments: List<MediaItem> = emptyList(),
     val author: ThreadUser,
     val replyTo: ThreadUser?,
@@ -63,13 +71,13 @@ fun List<CommentThread>.updateComment(
     else thread.copy(comments = thread.comments.map { if (it.id == commentId) transform(it) else it })
 }
 
-/** 스레드 원글 갱신, 같은 글의 스레드 전부 */
+/** 같은 글의 스레드를 모두 갱신 */
 fun List<CommentThread>.updatePost(
     postId: Int,
     transform: (ThreadPost) -> ThreadPost
 ): List<CommentThread> = map { if (it.post.id == postId) it.copy(post = transform(it.post)) else it }
 
-/** 팔로우 이벤트 반영 */
+/** 팔로우 상태 반영 */
 fun ThreadUser.applyFollow(authorId: Int, isFollowing: Boolean): ThreadUser =
     if (id == authorId && this.isFollowing != isFollowing) copy(isFollowing = isFollowing) else this
 
@@ -88,7 +96,7 @@ fun CommentThread.applyFollow(authorId: Int, isFollowing: Boolean): CommentThrea
         comments = comments.map { it.applyFollow(authorId, isFollowing) }
     )
 
-/** 팔로우 이벤트 반영 */
+/** 팔로우 상태 반영 */
 fun Post.applyFollow(authorId: Int, isFollowing: Boolean): Post =
     if (author.id == authorId && author.isFollowing != isFollowing)
         copy(author = author.copy(isFollowing = isFollowing))

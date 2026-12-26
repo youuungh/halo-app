@@ -26,6 +26,12 @@ data class StorePricingSummary(
         get() = subtotal + shipping.finalShippingFee - couponDiscount
 }
 
+data class CancelRefund(
+    val pointsUsed: Long,
+    val couponDiscount: Long,
+    val amount: Long
+)
+
 fun calcStorePricing(
     items: List<OrderLine>,
     subscribedCreatorIds: Set<Int> = emptySet(),
@@ -58,7 +64,7 @@ fun calcCouponDiscount(
 ): Long {
     var totalDiscount = 0L
 
-    for ((creatorId, coupon) in selectedCoupons) {
+    for ([creatorId, coupon] in selectedCoupons) {
         val creatorItems = items.filter { it.product.creator.id == creatorId }
         if (creatorItems.isEmpty()) continue
 
@@ -75,7 +81,7 @@ fun isFreeShippingReached(creatorSubtotal: Long): Boolean =
 fun isCouponUsable(coupon: Coupon, creatorAmount: Long): Boolean =
     creatorAmount >= (coupon.minOrderAmount ?: 0L)
 
-fun calcSingleCouponDiscount(coupon: Coupon, creatorAmount: Long): Long {  // 크리에이터 소계 초과 불가
+fun calcSingleCouponDiscount(coupon: Coupon, creatorAmount: Long): Long {  // 상품 금액을 넘지 않음
     if (!isCouponUsable(coupon, creatorAmount)) return 0L
 
     val discount = when (coupon.type) {
@@ -94,7 +100,7 @@ fun calcSingleCouponDiscount(coupon: Coupon, creatorAmount: Long): Long {  // �
     return discount.coerceAtMost(creatorAmount)
 }
 
-/** 쿠폰이 줄이는 금액, 무료배송은 기본 배송비 */
+/** 쿠폰 할인액, 무료배송 쿠폰은 기본 배송비 */
 fun calcCouponBenefit(coupon: Coupon, creatorAmount: Long): Long =
     if (coupon.type == CouponType.FREE_SHIPPING) {
         if (isCouponUsable(coupon, creatorAmount)) Constants.Commerce.DEFAULT_SHIPPING_FEE else 0L
@@ -102,7 +108,7 @@ fun calcCouponBenefit(coupon: Coupon, creatorAmount: Long): Long =
         calcSingleCouponDiscount(coupon, creatorAmount)
     }
 
-/** 이 주문에 쓸 수 있는 쿠폰인지, 서버 조건과 같음 */
+/** 쿠폰 사용 가능 여부, 서버와 같은 조건 */
 fun isCouponApplicable(
     coupon: Coupon,
     orderItems: List<OrderLine>,
@@ -112,7 +118,7 @@ fun isCouponApplicable(
     if (creatorItems.isEmpty()) return false
     val creatorAmount = creatorItems.sumOf { it.subtotal }
     if (!isCouponUsable(coupon, creatorAmount)) return false
-    // 이미 무료배송이면 무료배송 쿠폰은 거절됨
+    // 이미 무료배송이면 무료배송 쿠폰 사용 불가
     val isAlreadyFreeShipping = coupon.creatorId in subscribedCreatorIds || isFreeShippingReached(creatorAmount)
     return !(coupon.type == CouponType.FREE_SHIPPING && isAlreadyFreeShipping)
 }
@@ -125,17 +131,17 @@ fun pickBestCoupons(
 ): Map<Int, Coupon> {
     val amountByCreator = orderItems
         .groupBy { it.product.creator.id }
-        .mapValues { (_, items) -> items.sumOf { it.subtotal } }
+        .mapValues { [_, items] -> items.sumOf { it.subtotal } }
     return coupons
         .filter { isCouponApplicable(it, orderItems, subscribedCreatorIds) }
         .groupBy { it.creatorId }
-        .mapValues { (creatorId, creatorCoupons) ->
+        .mapValues { [creatorId, creatorCoupons] ->
             val amount = amountByCreator[creatorId] ?: 0L
             creatorCoupons.maxWith(
                 compareBy<Coupon> { calcCouponBenefit(it, amount) }.thenByDescending { it.expiresAt }
             )
         }
-        .filter { (creatorId, coupon) -> calcCouponBenefit(coupon, amountByCreator[creatorId] ?: 0L) > 0L }
+        .filter { [creatorId, coupon] -> calcCouponBenefit(coupon, amountByCreator[creatorId] ?: 0L) > 0L }
 }
 
 fun calcShippingCostSummary(
@@ -149,11 +155,11 @@ fun calcShippingCostSummary(
     val membershipFreeShipIds = mutableSetOf<Int>()
     val freeShipByAmountIds = mutableSetOf<Int>()
     val preCouponFeeByCreator = mutableMapOf<Int, Long>()
-    val subtotalByCreator = itemsByCreator.mapValues { (_, creatorItems) ->
+    val subtotalByCreator = itemsByCreator.mapValues { [_, creatorItems] ->
         creatorItems.sumOf { it.subtotal }
     }
 
-    for ((creatorId, _) in itemsByCreator) {
+    for ([creatorId, _] in itemsByCreator) {
         val creatorSubtotal = subtotalByCreator[creatorId] ?: 0L
         val preCouponFee = when {
             creatorId in subscribedCreatorIds -> {
@@ -169,16 +175,16 @@ fun calcShippingCostSummary(
         preCouponFeeByCreator[creatorId] = preCouponFee
     }
 
-    // 최소 주문 금액 미달 무료배송 쿠폰은 제외
+    // 최소 주문 금액을 채운 무료배송 쿠폰만
     val freeShipCouponIds = selectedCoupons
-        .filter { (creatorId, coupon) ->
+        .filter { [creatorId, coupon] ->
             coupon.type == CouponType.FREE_SHIPPING &&
                 (preCouponFeeByCreator[creatorId] ?: 0L) > 0L &&
                 isCouponUsable(coupon, subtotalByCreator[creatorId] ?: 0L)
         }
         .keys
 
-    val finalShippingFeeByCreator = preCouponFeeByCreator.mapValues { (creatorId, fee) ->
+    val finalShippingFeeByCreator = preCouponFeeByCreator.mapValues { [creatorId, fee] ->
         if (creatorId in freeShipCouponIds) 0L else fee
     }
 
@@ -189,8 +195,8 @@ fun calcShippingCostSummary(
     )
 }
 
-/** 포인트 정책 상한 */
-fun calcMaxUsablePoints(subtotal: Long): Int {  // 소계의 50%
+/** 포인트 사용 한도, 상품 금액의 50% */
+fun calcMaxUsablePoints(subtotal: Long): Int {
     if (subtotal <= 0L) return 0
 
     return BigDecimal.valueOf(subtotal)
@@ -199,11 +205,30 @@ fun calcMaxUsablePoints(subtotal: Long): Int {  // 소계의 50%
         .toInt()
 }
 
-/** 실제 사용 가능 포인트 상한 */
-fun calcUsablePointsLimit(subtotal: Long, totalBeforePoints: Long): Int =  // 정책 상한과 결제 예정 금액 중 작은 값
+/** 실제로 쓸 수 있는 포인트 */
+fun calcUsablePointsLimit(subtotal: Long, totalBeforePoints: Long): Int =  // 한도와 결제 금액 중 작은 값
     minOf(calcMaxUsablePoints(subtotal).toLong(), totalBeforePoints.coerceAtLeast(0L)).toInt()
 
-/** 등급별 적립률 %, 서버 Constants.Point와 같음 */
+/** 취소 시 환불 금액, 일부만 취소하면 해당 크리에이터 금액만 */
+fun calcCancelRefund(order: Order, group: OrderCreatorGroup?): CancelRefund {
+    val groups = order.creatorGroupsOrFallback()
+    if (groups.size <= 1) return CancelRefund(order.pointsUsed, order.couponDiscount, order.totalPrice)
+
+    val groupNet = group?.netAmount() ?: 0L
+    val activeNet = groups.filter { it.status != OrderStatus.CANCELLED }.sumOf { it.netAmount() }
+    // 포인트는 금액 비율로 나눔, 서버와 같은 반올림
+    val pointsUsed = if (activeNet > 0L) (order.pointsUsed * groupNet + activeNet / 2) / activeNet else 0L
+    return CancelRefund(
+        pointsUsed = pointsUsed,
+        couponDiscount = group?.couponDiscount ?: 0L,
+        amount = (groupNet - pointsUsed).coerceAtLeast(0L)
+    )
+}
+
+private fun OrderCreatorGroup.netAmount(): Long =
+    (subtotal + shippingFee - couponDiscount).coerceAtLeast(0L)
+
+/** 멤버십 등급별 적립률(%), 서버와 같은 값 */
 fun earnRatePercent(tier: SubscriptionPlanTier?): Int = when (tier) {
     SubscriptionPlanTier.TIER1 -> 5
     SubscriptionPlanTier.TIER2 -> 10

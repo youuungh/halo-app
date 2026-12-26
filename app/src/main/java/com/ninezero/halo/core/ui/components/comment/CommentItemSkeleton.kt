@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.components.modifiers.shimmer
@@ -30,16 +29,12 @@ import com.ninezero.halo.core.ui.theme.HaloTheme
 fun CommentItemSkeleton(
     modifier: Modifier = Modifier,
     showLine: Boolean = false,
-    horizontalPadding: Dp = 8.dp,
-    avatarSize: Dp = 32.dp,
-    avatarSpacing: Dp = 12.dp,
-    lineWidth: Dp = 1.5.dp,
-    lineColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    avatarSize: Dp = 32.dp
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = horizontalPadding)
+            .padding(horizontal = 8.dp)
             .height(IntrinsicSize.Min)
     ) {
         // 왼쪽: 프로필 + 연결선
@@ -58,17 +53,17 @@ fun CommentItemSkeleton(
                 Spacer(modifier = Modifier.height(8.dp))
                 Box(
                     modifier = Modifier
-                        .width(lineWidth)
+                        .width(1.5.dp)
                         .weight(1f)
-                        .background(lineColor)
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 )
                 Spacer(modifier = Modifier.height(8.dp))
             }
         }
 
-        Spacer(modifier = Modifier.width(avatarSpacing))
+        Spacer(modifier = Modifier.width(12.dp))
 
-        // 오른쪽: 컨텐츠
+        // 오른쪽: 콘텐츠
         Column(
             modifier = Modifier
                 .weight(1f)

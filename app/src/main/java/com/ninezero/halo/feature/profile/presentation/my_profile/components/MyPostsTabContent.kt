@@ -13,16 +13,14 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.components.media.PrefetchUpcomingPostImages
-import com.ninezero.halo.core.ui.components.media.VideoPreloader
+import com.ninezero.halo.core.ui.components.media.PreloadNextVideos
 import com.ninezero.halo.core.ui.components.media.rememberSettledVideoPostId
 import com.ninezero.halo.core.ui.components.navigation.LocalBottomBarPadding
 import com.ninezero.halo.core.ui.components.post.PostCard
@@ -30,7 +28,7 @@ import com.ninezero.halo.core.ui.components.post.PostCardSkeleton
 import com.ninezero.halo.core.ui.components.viewer.ViewerMediaItem
 import com.ninezero.halo.core.ui.components.viewer.toViewerItems
 import com.ninezero.halo.feature.feed.domain.model.MediaType
-import com.ninezero.halo.feature.feed.domain.model.nextVideoUrlsAfter
+import com.ninezero.halo.feature.feed.domain.model.videoUrlsById
 import com.ninezero.halo.feature.profile.presentation.components.ProfileFilterChipsRow
 import com.ninezero.halo.feature.profile.presentation.components.ProfileTabRowHeight
 import com.ninezero.halo.feature.profile.presentation.my_profile.MyProfileIntent
@@ -50,15 +48,11 @@ fun MyPostsTabContent(
             .filter { post -> post.mediaAttachments.any { it.type == MediaType.VIDEO } }
             .mapTo(HashSet()) { it.id }
     }
-    // 중앙 최근접 영상 1개만 스크롤 정착 후 확정, pending 키는 id 변환 실패라 재생 제외
+    // 가운데 동영상 하나만, 업로드 중인 글은 제외
     val visiblePostId by rememberSettledVideoPostId(listState, videoPostIds) {
         (it as? String)?.removePrefix("post_")?.toIntOrNull()
     }
-    // 다음 영상 포스트 앞부분 미리 캐시
-    val context = LocalContext.current
-    LaunchedEffect(visiblePostId, state.myPosts) {
-        VideoPreloader.prefetch(context, state.myPosts.nextVideoUrlsAfter(visiblePostId, count = 2))
-    }
+    PreloadNextVideos(visiblePostId, remember(state.myPosts) { state.myPosts.videoUrlsById() })
     PrefetchUpcomingPostImages(listState = listState, posts = state.myPosts) {
         (it as? String)?.takeIf { k -> k.startsWith("post_") }?.removePrefix("post_")?.toIntOrNull()
     }
@@ -68,7 +62,7 @@ fun MyPostsTabContent(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = topPadding + ProfileTabRowHeight, bottom = LocalBottomBarPadding.current)
     ) {
-        // chip은 항상 상단 고정
+        // 필터 칩
         item(key = "posts_filter_chips") {
             ProfileFilterChipsRow(
                 selectedContextType = state.postsContextType,

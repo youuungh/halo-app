@@ -4,7 +4,6 @@ import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -20,24 +19,28 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
-import coil3.size.Precision
-import coil3.size.Size
+import com.ninezero.halo.core.ui.components.media.rememberImageColorsRequest
 import com.ninezero.halo.core.ui.theme.LocalIsDarkTheme
 
 val isAvatarGlowSupported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-// 아래로 갈수록 배경에 녹아듦
+// 아래로 갈수록 투명해짐
 private val GlowFade = Brush.verticalGradient(
     0f to Color.Black,
-    0.25f to Color.Black,
+    0.3f to Color.Black,
     1f to Color.Transparent
 )
-private val GlowSaturation = ColorMatrix().apply { setToSaturation(1.5f) }
+
+// 색이 탁해지지 않게 채도를 크게 올림
+private const val GLOW_SATURATION = 2.6f
+private const val GLOW_BRIGHTNESS_LIGHT = 1.12f
+private val GlowColorDark = ColorMatrix().apply { setToSaturation(GLOW_SATURATION) }
+private val GlowColorLight = ColorMatrix().apply {
+    setToSaturation(GLOW_SATURATION)
+    timesAssign(ColorMatrix().apply { setToScale(GLOW_BRIGHTNESS_LIGHT, GLOW_BRIGHTNESS_LIGHT, GLOW_BRIGHTNESS_LIGHT, 1f) })
+}
 
 @Composable
 fun ProfileAvatarGlow(
@@ -45,17 +48,6 @@ fun ProfileAvatarGlow(
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkTheme.current
-    val context = LocalContext.current
-    // 4×4로 줄여 색만 남김, 디스크 캐시는 공유
-    val request = remember(imageUrl, context) {
-        ImageRequest.Builder(context)
-            .data(imageUrl)
-            .memoryCacheKey("$imageUrl#4x4")
-            .size(Size(4, 4))
-            .precision(Precision.EXACT)
-            .crossfade(false)
-            .build()
-    }
 
     Box(
         modifier = modifier
@@ -66,16 +58,16 @@ fun ProfileAvatarGlow(
             }
     ) {
         AsyncImage(
-            model = request,
+            model = rememberImageColorsRequest(imageUrl),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alignment = BiasAlignment(0f, -0.4f),
-            colorFilter = ColorFilter.colorMatrix(GlowSaturation),
+            colorFilter = ColorFilter.colorMatrix(if (isDark) GlowColorDark else GlowColorLight),
             modifier = Modifier
                 .fillMaxSize()
                 .scale(1.25f)
                 .blur(60.dp, BlurredEdgeTreatment.Unbounded)
-                .alpha(if (isDark) 0.45f else 0.55f)
+                .alpha(if (isDark) 0.55f else 0.7f)
         )
     }
 }

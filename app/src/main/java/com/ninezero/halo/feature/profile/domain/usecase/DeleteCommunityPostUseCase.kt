@@ -9,7 +9,7 @@ class DeleteCommunityPostUseCase @Inject constructor(
     private val postRepository: PostRepository
 ) {
     suspend operator fun invoke(postId: Int): Result<Unit> {
-        // 캐시에서도 빼서 모든 목록에서 제거
+        // 캐시에서 지우면 모든 목록에서 사라짐
         return repository.deleteCommunityPost(postId)
             .onSuccess { postRepository.removeCachedPost(postId) }
     }

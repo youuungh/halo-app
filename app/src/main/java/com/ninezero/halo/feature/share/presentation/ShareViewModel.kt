@@ -2,6 +2,7 @@ package com.ninezero.halo.feature.share.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ninezero.halo.core.util.isValidSearchQuery
 import com.ninezero.halo.feature.profile.domain.repository.FollowRepository
 import com.ninezero.halo.feature.share.domain.repository.ShareRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -42,16 +43,6 @@ class ShareViewModel @Inject constructor(
             .filter { it.isValidSearchQuery() }
             .onEach { query -> performSearch(query) }
             .launchIn(viewModelScope)
-    }
-
-    private fun String.isValidSearchQuery(): Boolean {
-        val trimmed = trim()
-        if (trimmed.isBlank()) return false
-        return !trimmed.matches(KOREAN_JAMO_ONLY)
-    }
-
-    companion object {
-        private val KOREAN_JAMO_ONLY = Regex("^[ㄱ-ㅎㅏ-ㅣ]+$")
     }
 
     fun onIntent(intent: ShareIntent) {
@@ -100,10 +91,10 @@ class ShareViewModel @Inject constructor(
 
     private fun performSearch(query: String) = intent {
         reduce { state.copy(isLoading = true) }
-        // 서버는 팔로잉에게만 보내므로 검색도 팔로잉 안에서
+        // 공유는 팔로잉에게만 가능
         followRepository.getMyFollowingWithSearch(cursor = null, limit = 30, search = query)
             .onSuccess { result ->
-                // 검색어가 바뀌었으면 버림, 지웠으면 팔로잉 유지
+                // 그사이 검색어가 바뀌었으면 무시
                 if (state.searchQuery != query) {
                     reduce { state.copy(isLoading = false) }
                     return@intent
@@ -132,10 +123,9 @@ class ShareViewModel @Inject constructor(
 
     private fun sharePost(postId: Int) = intent {
         if (state.selectedUserIds.isEmpty()) return@intent
-        if (state.isSending) return@intent  // 연타 가드
+        if (state.isSending) return@intent  // 연타 방지
 
-        // 카드 id는 대상별, 한 마디 id는 한 마디별로 유지
-        // 한 마디는 서버처럼 앞뒤 공백을 뺀 값으로 비교
+        // 다시 보낼 때 대상과 메시지가 같으면 같은 id 사용, 중복 공유 방지
         val target = "post:$postId"
         val sameTarget = state.shareTempTarget == target
         val tempId = state.shareTempId?.takeIf { sameTarget } ?: UUID.randomUUID().toString()
@@ -161,18 +151,17 @@ class ShareViewModel @Inject constructor(
         ).onSuccess { result ->
             reduce { state.copy(isSending = false) }
             postSideEffect(ShareSideEffect.ShareSuccess(result))
-        }.onFailure { e ->
+        }.onFailure { error ->
             reduce { state.copy(isSending = false) }
-            postSideEffect(ShareSideEffect.ShareError(e.message ?: "공유에 실패했습니다"))
+            postSideEffect(ShareSideEffect.ShareError(error.message ?: "공유에 실패했습니다"))
         }
     }
 
     private fun shareProduct(productId: Int) = intent {
         if (state.selectedUserIds.isEmpty()) return@intent
-        if (state.isSending) return@intent  // 연타 가드
+        if (state.isSending) return@intent  // 연타 방지
 
-        // 카드 id는 대상별, 한 마디 id는 한 마디별로 유지
-        // 한 마디는 서버처럼 앞뒤 공백을 뺀 값으로 비교
+        // 다시 보낼 때 대상과 메시지가 같으면 같은 id 사용, 중복 공유 방지
         val target = "product:$productId"
         val sameTarget = state.shareTempTarget == target
         val tempId = state.shareTempId?.takeIf { sameTarget } ?: UUID.randomUUID().toString()
@@ -198,9 +187,9 @@ class ShareViewModel @Inject constructor(
         ).onSuccess { result ->
             reduce { state.copy(isSending = false) }
             postSideEffect(ShareSideEffect.ShareSuccess(result))
-        }.onFailure { e ->
+        }.onFailure { error ->
             reduce { state.copy(isSending = false) }
-            postSideEffect(ShareSideEffect.ShareError(e.message ?: "공유에 실패했습니다"))
+            postSideEffect(ShareSideEffect.ShareError(error.message ?: "공유에 실패했습니다"))
         }
     }
 }

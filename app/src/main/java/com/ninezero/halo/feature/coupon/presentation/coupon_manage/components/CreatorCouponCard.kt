@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,6 +44,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.deeplink.copyCodeToClipboard
+import com.ninezero.halo.core.ui.components.button.CopyIcon
+import com.ninezero.halo.core.ui.components.button.rememberCopiedState
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.core.util.Constants
@@ -67,6 +67,7 @@ fun CreatorCouponCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    var isCopied by rememberCopiedState()
     val isEnded = coupon.isExpired || coupon.status == CouponStatus.EXPIRED
     val isLive = coupon.isActive && !isEnded
     val targetProgress = if (coupon.totalQuantity > 0) {
@@ -91,7 +92,6 @@ fun CreatorCouponCard(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 남는 폭은 이름 칸이 가져가 옵션 버튼이 오른쪽 끝에 붙음
             Row(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically
@@ -124,7 +124,7 @@ fun CreatorCouponCard(
                     .size(32.dp)
                     .clip(CircleShape)
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = null,
                         indication = null
                     ) { onMoreOptions() }
                     .bounceClick(),
@@ -157,7 +157,6 @@ fun CreatorCouponCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                // 최대 할인은 할인 줄에
                 coupon.maxDiscountAmount?.let { maxAmount ->
                     Text(
                         text = " · 최대 ${maxAmount.toFormattedPrice()}",
@@ -184,7 +183,10 @@ fun CreatorCouponCard(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable { context.copyCodeToClipboard(coupon.code) }
+                        .clickable {
+                            context.copyCodeToClipboard(coupon.code)
+                            isCopied = true
+                        }
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -196,11 +198,10 @@ fun CreatorCouponCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Icon(
-                        painter = painterResource(R.drawable.ic_copy),
+                    CopyIcon(
+                        isCopied = isCopied,
                         contentDescription = "코드 복사",
-                        modifier = Modifier.size(11.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        modifier = Modifier.size(11.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(6.dp))
@@ -248,7 +249,7 @@ fun CreatorCouponCard(
     }
 }
 
-/** 7일 안에 끝나면 남은 날을 빨강으로 덧붙임 */
+/** 종료 7일 전부터 남은 날을 빨간색으로 표시 */
 @Composable
 private fun buildPeriodText(endDate: Long, isEnded: Boolean): AnnotatedString {
     val dateText = endDate.toFormattedDate("yyyy.MM.dd")

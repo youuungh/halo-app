@@ -8,6 +8,10 @@ import com.ninezero.halo.core.ui.preview.HaloScreenPreview
 @Composable
 private fun OrderCompleteScreenPreview() {
     HaloScreenPreview {
-        OrderCompleteScreenContent(orderNumber = "2026071112345678")
+        OrderCompleteScreenContent(
+            orderNumber = "2026071112345678",
+            onNavigateToOrderDetail = {},
+            onNavigateToHome = {}
+        )
     }
 }

@@ -1,9 +1,7 @@
 package com.ninezero.halo.feature.store.presentation.product_detail.components
 
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -46,9 +46,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.ninezero.halo.R
-import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
-import com.ninezero.halo.core.ui.components.modifiers.haloBlur
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.DarkExpandText
 import com.ninezero.halo.core.ui.theme.HaloTheme
@@ -60,14 +58,12 @@ import com.ninezero.halo.feature.store.presentation.components.richTextAlign
 import com.ninezero.halo.feature.store.presentation.components.richTextColorOrNull
 import com.ninezero.halo.feature.store.presentation.components.richTextDecoration
 import com.ninezero.halo.feature.store.presentation.components.richTextStyle
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
 
-private val DetailFadeHeight = 140.dp
-private const val DETAIL_FADE_SOLID_FRACTION = 0.55f  // 버튼 윗선에서 바탕색이 됨
+private val DetailFadeHeight = 130.dp
+private const val DETAIL_FADE_SOLID_FRACTION = 0.92f  // 배경색이 다 채워지는 위치
+private const val DETAIL_FADE_STEPS = 10
 private val DetailExpandButtonShape = RoundedCornerShape(24.dp)
 
-/** 상품 상세 섹션 제목 */
 @Composable
 internal fun ProductDetailSectionTitle(
     text: String,
@@ -81,13 +77,15 @@ internal fun ProductDetailSectionTitle(
         Text(
             text = text,
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.alignByBaseline()
         )
         if (count != null) {
             Text(
                 text = "$count",
                 style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.alignByBaseline()
             )
         }
     }
@@ -126,7 +124,7 @@ fun ProductDescriptionSection(
                 }
             )
 
-            // 접힘이면 마지막 줄 흐림
+            // 접힌 글의 마지막 줄 흐림
             if (hasTextOverflow && !isExpanded) {
                 Box(
                     modifier = Modifier
@@ -145,7 +143,7 @@ fun ProductDescriptionSection(
                     .fillMaxWidth()
                     .height(32.dp)
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = null,
                         indication = null,
                         onClick = onToggleExpanded
                     ),
@@ -182,7 +180,15 @@ fun DetailContentSection(
 ) {
     val collapsedMaxHeight = 600.dp
     val backgroundColor = MaterialTheme.colorScheme.background
-    val hazeState = remember { HazeState() }
+    // 시작 부분이 선으로 보이지 않게 천천히 진해짐
+    val fadeBrush = remember(backgroundColor) {
+        Brush.verticalGradient(
+            *Array(DETAIL_FADE_STEPS + 1) { step ->
+                val t = step / DETAIL_FADE_STEPS.toFloat()
+                t * DETAIL_FADE_SOLID_FRACTION to backgroundColor.copy(alpha = t * t * (3f - 2f * t))
+            }
+        )
+    }
 
     Column(
         modifier = modifier
@@ -202,9 +208,7 @@ fun DetailContentSection(
                 )
         ) {
             Box(
-                modifier = Modifier
-                    .then(if (isExpanded) Modifier.fillMaxWidth() else Modifier.matchParentSize())
-                    .hazeSource(hazeState)
+                modifier = if (isExpanded) Modifier.fillMaxWidth() else Modifier.matchParentSize()
             ) {
                 Column(
                     modifier = Modifier
@@ -224,13 +228,7 @@ fun DetailContentSection(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .height(DetailFadeHeight)
-                        .haloBlur(hazeState, HaloBlurs.fadeUp(backgroundColor, end = 1f, easing = LinearEasing))
-                        .background(
-                            Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                DETAIL_FADE_SOLID_FRACTION to backgroundColor
-                            )
-                        )
+                        .background(fadeBrush)
                 )
                 DetailExpandToggleButton(
                     isExpanded = false,
@@ -303,7 +301,7 @@ private fun DetailContentBlocks(blocks: List<DetailContentBlock>) {
     renderBlocks.forEachIndexed { index, renderBlock ->
         when (renderBlock) {
             is DetailRenderBlock.Image -> {
-                // 크기 있으면 aspectRatio 즉시 확정
+                // 크기를 알면 사진을 받기 전에 높이 확보
                 val imageModifier = Modifier
                     .fillMaxWidth()
                     .let { baseModifier ->
@@ -352,25 +350,19 @@ private fun DetailTextBlockItem(
 ) {
     when (block.textStyle) {
         RichTextBlockStyle.QUOTE -> {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top
-            ) {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 4.dp, end = 10.dp)
-                        .width(3.dp)
-                        .height(32.dp)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
-                )
-                Text(
-                    text = block.text,
-                    style = richTextStyle(block.textStyle),
-                    textAlign = richTextAlign(block.textAlignment),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+            val quoteBarColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+            Text(
+                text = block.text,
+                style = richTextStyle(block.textStyle),
+                textAlign = richTextAlign(block.textAlignment),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        drawRect(color = quoteBarColor, size = Size(3.dp.toPx(), size.height))
+                    }
+                    .padding(start = 13.dp)
+            )
         }
 
         RichTextBlockStyle.BULLET,
@@ -409,7 +401,6 @@ private fun DetailTextBlockItem(
 
 private sealed interface DetailRenderBlock {
     data class TextBlock(
-        val blockId: String?,
         val text: AnnotatedString,
         val textStyle: RichTextBlockStyle,
         val textAlignment: RichTextAlignment
@@ -453,7 +444,6 @@ private fun buildDetailRenderBlocks(blocks: List<DetailContentBlock>): List<Deta
 
         result.add(
             DetailRenderBlock.TextBlock(
-                blockId = currentBlockId,
                 text = annotated,
                 textStyle = currentTextStyle,
                 textAlignment = currentTextAlignment
@@ -469,7 +459,6 @@ private fun buildDetailRenderBlocks(blocks: List<DetailContentBlock>): List<Deta
         when (block.type) {
             "image" -> {
                 flushText()
-                // 빈 url은 렌더 안 함
                 block.url?.takeIf { it.isNotBlank() }?.let {
                     result.add(
                         DetailRenderBlock.Image(

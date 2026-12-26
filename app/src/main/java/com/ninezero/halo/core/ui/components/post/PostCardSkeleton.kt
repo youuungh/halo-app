@@ -31,7 +31,7 @@ fun PostCardSkeleton(
             .padding(horizontal = 8.dp, vertical = 8.dp)
     ) {
         Row(verticalAlignment = Alignment.Top) {
-            // 프로필 이미지
+            // 프로필 사진
             Box(
                 modifier = Modifier
                     .size(40.dp)

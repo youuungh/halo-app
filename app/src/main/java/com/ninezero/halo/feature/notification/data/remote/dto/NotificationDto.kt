@@ -45,6 +45,7 @@ fun NotificationDto.toDomain() = Notification(
     senderUsername = senderUsername,
     senderAvatarUrl = senderAvatarUrl,
     type = type,
+    title = title,
     message = message,
     targetType = normalizeTargetType(targetType),
     targetId = targetId,

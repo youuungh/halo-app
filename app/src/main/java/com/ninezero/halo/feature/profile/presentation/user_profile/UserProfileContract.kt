@@ -21,7 +21,7 @@ data class UserProfileState(
     val snackbarState: SnackbarState? = null,
     // 현재 로그인한 사용자 정보
     val myUserId: Int? = null,
-    // 탭, Creator HOME·일반 POSTS
+    // 크리에이터는 홈 탭, 일반 사용자는 포스트 탭부터
     val selectedTab: ProfileTab = ProfileTab.POSTS,
     // 포스트 탭
     val userPosts: List<Post> = emptyList(),
@@ -43,7 +43,6 @@ data class UserProfileState(
     // 댓글 옵션
     val showCommentOptionsSheet: Boolean = false,
     val selectedComment: ThreadComment? = null,
-    val selectedCommentThread: CommentThread? = null,
     // 스레드 포스트 옵션
     val showThreadPostOptionsSheet: Boolean = false,
     val selectedThreadPost: ThreadPost? = null,
@@ -56,19 +55,19 @@ data class UserProfileState(
     val showUnblockConfirmDialog: Boolean = false,
     val showBlockCompletedDialog: Boolean = false,
     val showUnblockCompletedDialog: Boolean = false,
-    // 홈 탭, Creator 전용
+    // 홈 탭, 크리에이터 전용
     val isHomeSectionsLoading: Boolean = false,
     val pinnedPosts: List<Post> = emptyList(),
     val postSections: List<PostTagSection> = emptyList(),
     val productSections: List<ProductTagSection> = emptyList(),
-    // 커뮤니티 탭, Creator 전용
+    // 커뮤니티 탭, 크리에이터 전용
     val communityPosts: List<Post> = emptyList(),
     val pendingCommunityPosts: List<Post> = emptyList(),
     val communityPinnedPosts: List<Post> = emptyList(),
     val isCommunityLoading: Boolean = false,
     val communityNextCursor: String? = null,
     val hasMoreCommunityPosts: Boolean = true,
-    // 스토어 탭, Creator 전용
+    // 스토어 탭, 크리에이터 전용
     val storeProducts: List<Product> = emptyList(),
     val storeProductSections: List<ProductTagSection> = emptyList(),
     val isStoreLoading: Boolean = false,
@@ -84,10 +83,10 @@ data class UserProfileState(
 sealed interface UserProfileIntent {
     data object LoadProfile : UserProfileIntent
     data object RefreshProfile : UserProfileIntent
-    data object RefreshOnResume : UserProfileIntent  // 표시 없이 현재 탭 갱신
+    data object RefreshOnResume : UserProfileIntent  // 로딩 표시 없이 현재 탭 새로고침
     data object NavigateBack : UserProfileIntent
     data object SnackbarDismissed : UserProfileIntent
-    // 팔로우 관련
+    // 팔로우
     data object ToggleFollow : UserProfileIntent
     // 알림 벨
     data object NotifyBellClick : UserProfileIntent
@@ -98,17 +97,17 @@ sealed interface UserProfileIntent {
     // 더보기 메뉴
     data object ShowMoreOptions : UserProfileIntent
     data object DismissProfileOptions : UserProfileIntent
-    // 차단 관련
+    // 차단
     data object ShowBlockConfirmDialog : UserProfileIntent
     data object DismissBlockConfirmDialog : UserProfileIntent
     data object ConfirmBlockUser : UserProfileIntent
     data object DismissBlockCompletedDialog : UserProfileIntent
-    // 차단 해제 관련
+    // 차단 해제
     data object ShowUnblockConfirmDialog : UserProfileIntent
     data object DismissUnblockConfirmDialog : UserProfileIntent
     data object ConfirmUnblockUser : UserProfileIntent
     data object DismissUnblockCompletedDialog : UserProfileIntent
-    // 탭 관련
+    // 탭
     data class SelectTab(val tab: ProfileTab) : UserProfileIntent
     // 포스트 탭
     data object LoadMorePosts : UserProfileIntent
@@ -121,7 +120,7 @@ sealed interface UserProfileIntent {
     data object DismissPostOptions : UserProfileIntent
     data object BookmarkPost : UserProfileIntent
     data object BlockPostAuthor : UserProfileIntent
-    // 내 글, 내 프로필 진입 또는 남의 커뮤니티에 쓴 글
+    // 내 글 메뉴
     data object EditPost : UserProfileIntent
     data object DeletePost : UserProfileIntent
     // 답글 탭
@@ -139,7 +138,7 @@ sealed interface UserProfileIntent {
     data class FollowOtherUser(val userId: Int) : UserProfileIntent
     data class UnfollowOtherUser(val userId: Int) : UserProfileIntent
     // 댓글 옵션
-    data class ShowCommentOptions(val comment: ThreadComment, val thread: CommentThread) : UserProfileIntent
+    data class ShowCommentOptions(val comment: ThreadComment) : UserProfileIntent
     data object DismissCommentOptions : UserProfileIntent
     data object BookmarkComment : UserProfileIntent
     data object BlockCommentAuthor : UserProfileIntent
@@ -148,14 +147,14 @@ sealed interface UserProfileIntent {
     data object DismissThreadPostOptions : UserProfileIntent
     data object BookmarkThreadPost : UserProfileIntent
     data object BlockThreadPostAuthor : UserProfileIntent
-    // 홈 탭, Creator 전용
+    // 홈 탭, 크리에이터 전용
     data class NavigateToSectionDetail(
         val sectionType: SectionType,
         val tagId: Int? = null,
         val title: String
     ) : UserProfileIntent
     data class NavigateToProductDetail(val productId: Int) : UserProfileIntent
-    // 커뮤니티 탭, Creator 전용
+    // 커뮤니티 탭, 크리에이터 전용
     data object LoadCommunityPosts : UserProfileIntent
     data object LoadMoreCommunityPosts : UserProfileIntent
     data class LikeCommunityPost(val postId: Int) : UserProfileIntent
@@ -166,7 +165,7 @@ sealed interface UserProfileIntent {
     data object DismissShareSheet : UserProfileIntent
     data class ShareCompleted(val sharedRoomIds: List<Int>, val recipientCount: Int) : UserProfileIntent
     data class NavigateToChatRoom(val roomId: Int) : UserProfileIntent
-    // 스토어 탭, Creator 전용
+    // 스토어 탭, 크리에이터 전용
     data object LoadStoreProducts : UserProfileIntent
     data object LoadMoreStoreProducts : UserProfileIntent
     data class ChangeStoreSortType(val sortType: ProductSortType) : UserProfileIntent
@@ -180,7 +179,7 @@ sealed interface UserProfileSideEffect {
     data class NavigateToEditPost(val postId: Int) : UserProfileSideEffect
     data class NavigateToUserProfile(val userId: Int) : UserProfileSideEffect
     data class NavigateToMessage(val roomId: Int) : UserProfileSideEffect
-    data class NavigateToNewChat(  // draft 진입, 첫 메시지 때 방 생성
+    data class NavigateToNewChat(  // 첫 메시지를 보낼 때 방 생성
         val targetUserId: Int,
         val username: String = "",
         val displayName: String = "",

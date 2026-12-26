@@ -30,6 +30,7 @@ import com.ninezero.halo.feature.chat.domain.model.Message
 import com.ninezero.halo.feature.chat.domain.model.MessageListResult
 import com.ninezero.halo.feature.chat.domain.model.MessageSearchResult
 import com.ninezero.halo.feature.chat.domain.model.MessageStatus
+import com.ninezero.halo.feature.chat.domain.model.previewText
 import com.ninezero.halo.feature.chat.domain.repository.ChatEventRepository
 import com.ninezero.halo.feature.chat.domain.repository.ChatRepository
 import com.ninezero.halo.feature.notification.fcm.TrayNotifications
@@ -44,8 +45,10 @@ import timber.log.Timber
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
+import javax.inject.Singleton
 import kotlin.random.Random
 
+@Singleton
 class ChatRepositoryImpl @Inject constructor(
     private val api: ChatApi,
     private val cachedMessageDao: CachedMessageDao,
@@ -78,7 +81,6 @@ class ChatRepositoryImpl @Inject constructor(
     override suspend fun getCachedMessages(roomId: Int, limit: Int): List<Message> =
         cachedMessageDao.getMessages(roomId, limit)
             .map { it.toDomain() }
-            // 삭제·미전송 메시지는 알림 대화에 넣지 않음
             .filter { !it.isDeleted && it.status == MessageStatus.SENT }
 
     override suspend fun syncChatRooms(): Result<Unit> {
@@ -88,13 +90,6 @@ class ChatRepositoryImpl @Inject constructor(
             val rooms = response.items.map { it.toDomain() }
             cachedChatRoomDao.upsertAll(rooms.toEntities())
         }
-    }
-
-    private suspend fun syncChatRoom(roomId: Int): Result<Unit> {
-        return safeApiCall { api.getChatRoom(roomId) }
-            .map { dto ->
-                cachedChatRoomDao.upsert(dto.toDomain().toEntity())
-            }
     }
 
     override suspend fun syncRecentMessages(roomId: Int, limit: Int): Result<Unit> {
@@ -108,7 +103,7 @@ class ChatRepositoryImpl @Inject constructor(
         }
     }
 
-    // 탭·방 화면이 없어도 포그라운드 동안 수신
+    // 앱이 화면에 떠 있는 동안 계속 수신
     override suspend fun applyRealtimeEvents() {
         chatEventRepository.events.collect { event ->
             when (event) {
@@ -127,20 +122,28 @@ class ChatRepositoryImpl @Inject constructor(
                 is ChatEvent.RoomRead -> {
                     cachedChatRoomDao.updateUnreadCount(event.roomId, 0)
                     cachedMessageDao.markIncomingMessagesAsRead(event.roomId, System.currentTimeMillis())
-                    trayNotifications.cancelChatRoom(event.roomId)  // 읽은 방 알림도 정리
+                    trayNotifications.cancelChatRoom(event.roomId)
                 }
                 is ChatEvent.RoomArchived -> {
                     cachedChatRoomDao.setArchived(event.roomId, event.archived)
                     if (!event.archived) syncChatRoom(event.roomId)
                 }
+                is ChatEvent.RoomMuted -> cachedChatRoomDao.setMuted(event.roomId, event.muted)
                 is ChatEvent.RoomCleared -> {
-                    cachedMessageDao.deleteByRoomId(event.roomId)  // 열린 방은 연 채로 비움
+                    cachedMessageDao.deleteByRoomId(event.roomId)  // 열려 있는 방은 닫지 않고 비우기만 함
                     cachedChatRoomDao.delete(event.roomId)
                 }
-                is ChatEvent.Connected -> syncChatRooms()  // 끊긴 동안 놓친 방·미리보기·안 읽음 수
+                is ChatEvent.Connected -> syncChatRooms()  // 끊긴 동안 놓친 변경 반영
                 is ChatEvent.Error -> Timber.e("채팅 실시간 오류: ${event.error}")
             }
         }
+    }
+
+    private suspend fun syncChatRoom(roomId: Int): Result<Unit> {
+        return safeApiCall { api.getChatRoom(roomId) }
+            .map { dto ->
+                cachedChatRoomDao.upsert(dto.toDomain().toEntity())
+            }
     }
 
     private suspend fun handleIncomingMessage(message: Message) {
@@ -153,7 +156,7 @@ class ChatRepositoryImpl @Inject constructor(
         if (existing == null) {
             syncChatRoom(message.roomId)
         } else {
-            val preview = generateMessagePreview(message)
+            val preview = message.previewText()
             cachedChatRoomDao.updateLastMessage(
                 roomId = message.roomId,
                 preview = preview,
@@ -169,21 +172,7 @@ class ChatRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun generateMessagePreview(message: Message): String {
-        val content = message.content
-        if (!content.isNullOrBlank()) return content.take(50)
-        val count = message.mediaAttachments?.size ?: 1
-        return when (message.chatMessageType) {
-            ChatMessageType.TEXT -> "[메시지]"
-            ChatMessageType.IMAGE -> if (count > 1) "[이미지 ${count}장]" else "[이미지]"
-            ChatMessageType.VIDEO -> if (count > 1) "[비디오 ${count}개]" else "[비디오]"
-            ChatMessageType.FILE -> if (count > 1) "[파일 ${count}개]" else "[파일]"
-            ChatMessageType.PRODUCT_LINK -> "[상품]"
-            ChatMessageType.POST_LINK -> "[포스트]"
-        }
-    }
-
-    // ===== 채팅방 =====
+    // 채팅방
 
     override suspend fun getChatRooms(
         page: Int,
@@ -201,6 +190,7 @@ class ChatRepositoryImpl @Inject constructor(
         return safeApiCall {
             api.getChatRoom(roomId)
         }.map { it.toDomain() }
+            .onSuccess { chat -> cachedChatRoomDao.setMuted(roomId, chat.isMuted) }
     }
 
     override suspend fun createOrGetChatRoom(otherUserId: Int): Result<Chat> {
@@ -236,14 +226,23 @@ class ChatRepositoryImpl @Inject constructor(
 
     override suspend fun toggleArchive(roomId: Int, archived: Boolean): Result<Unit> {
         cachedChatRoomDao.setArchived(roomId, archived)
-        // data 없는 성공이라 safeApiCallNoData
         return safeApiCallNoData {
             api.toggleArchive(roomId, archived)
         }.onSuccess {
-            // 재로그인 뒤엔 보관 방이 캐시에 없어 해제한 방을 받아 넣음
+            // 보관한 방은 캐시에 없을 수 있어 다시 받음
             if (!archived) syncChatRoom(roomId)
         }.onFailure { cachedChatRoomDao.setArchived(roomId, !archived) }
     }
+
+    override suspend fun setMuted(roomId: Int, muted: Boolean): Result<Unit> {
+        cachedChatRoomDao.setMuted(roomId, muted)
+        return safeApiCallNoData {
+            api.setMuted(roomId, muted)
+        }.onFailure { cachedChatRoomDao.setMuted(roomId, !muted) }
+    }
+
+    override suspend fun isMuted(roomId: Int): Boolean =
+        cachedChatRoomDao.getChatRoom(roomId)?.isMuted == true
 
     override suspend fun clearChatRoom(roomId: Int): Result<Unit> {
         return safeApiCallNoData {
@@ -254,7 +253,7 @@ class ChatRepositoryImpl @Inject constructor(
         }
     }
 
-    // ===== 메시지 =====
+    // 메시지
 
     override suspend fun getMessages(
         roomId: Int,
@@ -318,7 +317,7 @@ class ChatRepositoryImpl @Inject constructor(
             }.map { it.toDomain() }
 
             result.onSuccess { serverMessage ->
-                // 보낸 임시 id로 먼저 띄운 말풍선 교체
+                // 먼저 띄운 임시 말풍선을 교체
                 handleIncomingMessage(serverMessage.copy(clientTempId = tempId))
             }.onFailure {
                 tempMessage?.let {
@@ -393,7 +392,7 @@ class ChatRepositoryImpl @Inject constructor(
             api.deleteMessage(messageId)
         }.onSuccess {
             cachedMessageDao.markAsDeleted(messageId)
-            syncChatRooms()  // 마지막 메시지면 목록 미리보기 갱신
+            syncChatRooms()
         }
     }
 
@@ -420,11 +419,11 @@ class ChatRepositoryImpl @Inject constructor(
         }
     }
 
-    // 옛 구간은 위로 올릴 때 서버에서 다시 받음
+    // 이전 메시지는 위로 스크롤할 때 다시 받음
     override suspend fun cacheLatestMessages(roomId: Int, messages: List<Message>, hasNext: Boolean) {
         cacheMessages(messages)
         cachedMessageDao.deleteSentBefore(roomId, messages.minOfOrNull { it.id } ?: Int.MAX_VALUE)
-        // 옛 구간을 지웠으니 처음까지 닿았는지 다시 기록
+        // 오래된 메시지를 지웠으므로 처음까지 받았는지 다시 기록
         cachedChatRoomDao.setHistoryComplete(roomId, !hasNext)
     }
 
@@ -435,7 +434,7 @@ class ChatRepositoryImpl @Inject constructor(
         cachedChatRoomDao.setHistoryComplete(roomId, true)
     }
 
-    // ===== 낙관적 갱신 =====
+    // 낙관적 갱신
 
     override suspend fun insertImageMessage(
         roomId: Int,
@@ -452,7 +451,7 @@ class ChatRepositoryImpl @Inject constructor(
             sender = UserSummary(id = 0, username = "", displayName = null, avatarUrl = null),
             chatMessageType = ChatMessageType.IMAGE,
             content = content,
-            mediaAttachments = localUris,  // 로컬 URI 그대로 저장해 표시
+            mediaAttachments = localUris,
             mediaWidth = mediaWidth,
             mediaHeight = mediaHeight,
             productInfo = null,
@@ -524,6 +523,26 @@ class ChatRepositoryImpl @Inject constructor(
         cachedMessageDao.updateUploadProgressByClientTempId(clientTempId, 0f)
     }
 
+    override suspend fun prepareUpload(
+        roomId: Int,
+        messageType: ChatMessageType,
+        mimeType: String,
+        size: Long,
+        fileName: String?
+    ): Result<UploadTicket> {
+        return safeApiCall {
+            api.prepareUpload(
+                roomId = roomId,
+                request = ChatUploadPrepareRequest(
+                    messageType = messageType.name,
+                    mimeType = mimeType,
+                    size = size,
+                    fileName = fileName
+                )
+            )
+        }.map { it.toDomain() }
+    }
+
     private suspend fun insertTempMessage(
         roomId: Int,
         content: String,
@@ -549,25 +568,5 @@ class ChatRepositoryImpl @Inject constructor(
         )
         cachedMessageDao.insertMessage(placeholder.toEntity())
         return placeholder
-    }
-
-    override suspend fun prepareUpload(
-        roomId: Int,
-        messageType: ChatMessageType,
-        mimeType: String,
-        size: Long,
-        fileName: String?
-    ): Result<UploadTicket> {
-        return safeApiCall {
-            api.prepareUpload(
-                roomId = roomId,
-                request = ChatUploadPrepareRequest(
-                    messageType = messageType.name,
-                    mimeType = mimeType,
-                    size = size,
-                    fileName = fileName
-                )
-            )
-        }.map { it.toDomain() }
     }
 }

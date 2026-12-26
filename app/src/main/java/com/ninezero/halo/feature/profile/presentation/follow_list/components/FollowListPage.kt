@@ -20,11 +20,12 @@ import com.ninezero.halo.core.ui.components.list.ListErrorState
 import com.ninezero.halo.core.ui.components.loading.ListLoadMoreIndicator
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicator
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicatorSize
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
 import dev.chrisbanes.haze.HazeState
 
 @Composable
 internal fun FollowListPage(
-    hazeState: HazeState?,
+    hazeState: HazeState,
     users: List<UserSummary>,
     isLoading: Boolean,
     error: String?,
@@ -40,7 +41,6 @@ internal fun FollowListPage(
     onMessageClick: (Int) -> Unit,
     onUnfollowClick: (UserSummary) -> Unit
 ) {
-    // 비었을 땐 다른 목록 화면처럼 화면 정가운데
     if (users.isEmpty()) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -68,7 +68,7 @@ internal fun FollowListPage(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = headerHeight, bottom = imeBottom)
+        contentPadding = PaddingValues(top = headerHeight, bottom = maxOf(imeBottom, buttonNavigationHeight()))
     ) {
         items(
             items = users,

@@ -26,7 +26,7 @@ class SubscriptionRepositoryImpl @Inject constructor(
     private val api: SubscriptionApi
 ) : SubscriptionRepository {
 
-    // 구독 플랜, Creator
+    // 내 구독 플랜
     override suspend fun getMyPlans(page: Int, limit: Int): Result<SubscriptionPlanListResult> {
         return safeApiCall {
             api.getMyPlans(page, limit)
@@ -93,7 +93,7 @@ class SubscriptionRepositoryImpl @Inject constructor(
         }
     }
 
-    // 구독 플랜, 공개
+    // 크리에이터 구독 플랜
     override suspend fun getCreatorPlans(creatorId: Int, page: Int, limit: Int): Result<SubscriptionPlanListResult> {
         return safeApiCall {
             api.getCreatorPlans(creatorId, page, limit)

@@ -8,6 +8,7 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
     alias(libs.plugins.google.services)
+    alias(libs.plugins.firebase.crashlytics)
     alias(libs.plugins.aboutlibraries)
     alias(libs.plugins.baselineprofile)
 }
@@ -22,7 +23,6 @@ val hubHost: String = localProps.getProperty("HUB_HOST") ?: "10.0.2.2:8080"
 val tossClientKey: String = localProps.getProperty("TOSS_CLIENT_KEY").orEmpty()
 val kakaoNativeAppKey: String = localProps.getProperty("KAKAO_NATIVE_APP_KEY").orEmpty()
 val naverClientId: String = localProps.getProperty("NAVER_CLIENT_ID").orEmpty()
-val naverClientSecret: String = localProps.getProperty("NAVER_CLIENT_SECRET").orEmpty()
 
 // 릴리즈 자동화가 -P로 넘김, 없으면 1.0.0
 val appVersionName: String = (findProperty("appVersionName") as String?) ?: "1.0.0"
@@ -37,7 +37,7 @@ val releaseStoreFile: String? = localProps.getProperty("RELEASE_STORE_FILE")
 android {
     namespace = "com.ninezero.halo"
     compileSdk {
-        version = release(37)
+        version = release(37) { minorApiLevel = 1 }
     }
 
     defaultConfig {
@@ -49,7 +49,7 @@ android {
 
         buildConfigField("String", "TOSS_CLIENT_KEY", "\"$tossClientKey\"")
 
-        // 웹 클라이언트 ID — 구글 로그인 serverClientId
+        // 구글 로그인 serverClientId, 웹 클라이언트 ID
         buildConfigField(
             "String",
             "GOOGLE_SERVER_CLIENT_ID",
@@ -61,7 +61,6 @@ android {
         manifestPlaceholders["kakaoNativeAppKey"] = kakaoNativeAppKey
 
         buildConfigField("String", "NAVER_CLIENT_ID", "\"$naverClientId\"")
-        buildConfigField("String", "NAVER_CLIENT_SECRET", "\"$naverClientSecret\"")
     }
 
     signingConfigs {
@@ -80,11 +79,13 @@ android {
             buildConfigField("String", "HUB_BASE_URL", "\"http://$hubHost/\"")
             buildConfigField("String", "HUB_WS_BASE_URL", "\"ws://$hubHost/\"")
             manifestPlaceholders["usesCleartextTraffic"] = "true"
+            manifestPlaceholders["crashlyticsEnabled"] = "false"
         }
         release {
             buildConfigField("String", "HUB_BASE_URL", "\"https://api.haloapp.cc/\"")
             buildConfigField("String", "HUB_WS_BASE_URL", "\"wss://api.haloapp.cc/\"")
             manifestPlaceholders["usesCleartextTraffic"] = "false"
+            manifestPlaceholders["crashlyticsEnabled"] = "true"
             signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
@@ -124,7 +125,7 @@ room {
 }
 
 baselineProfile {
-    dexLayoutOptimization = true  // 시작 프로필로 시작 코드를 첫 DEX에 모음
+    dexLayoutOptimization = true  // 앱 시작에 쓰는 코드를 첫 DEX에 모음
 }
 
 dependencies {
@@ -145,6 +146,7 @@ dependencies {
     // Hilt
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+    ksp(libs.kotlin.metadata.jvm)  // Hilt가 새 Kotlin 메타데이터를 읽게 함
     implementation(libs.hilt.lifecycle.viewmodel.compose)
 
     // Orbit MVI
@@ -200,10 +202,6 @@ dependencies {
     // Haze
     implementation(libs.haze)
     implementation(libs.haze.blur)
-    implementation(libs.haze.glass)
-
-    // Kyant AndroidLiquidGlass
-    implementation(libs.kyant.backdrop)
 
     // Reorderable (drag & drop)
     implementation(libs.reorderable)
@@ -220,6 +218,7 @@ dependencies {
     // Firebase
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.firebase.crashlytics)
 
     // Google Sign-In (Credential Manager)
     implementation(libs.androidx.credentials)

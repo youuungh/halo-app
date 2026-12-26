@@ -1,15 +1,16 @@
 package com.ninezero.halo.core.ui.components.viewer
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.animateTo
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,7 +18,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -25,34 +25,31 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
-import com.ninezero.halo.core.ui.components.modifiers.bounceClick
-import com.ninezero.halo.core.ui.components.modifiers.haloBlur
-import com.ninezero.halo.core.ui.theme.ViewerControlBorder
+import com.ninezero.halo.core.ui.components.glass.GlassPress
+import com.ninezero.halo.core.ui.components.glass.pressGlass
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.abs
 
-internal const val SHEET_HALF_TOP = 0.44f  // 절반일 때 시트 위 끝, 화면 높이 비율
+internal const val SHEET_HALF_TOP = 0.44f  // 절반일 때 시트 위쪽 위치, 화면 높이 비율
 internal val SheetMediaCorner = 16.dp
-internal val SheetHandleArea = 20.dp  // 손잡이 띠, 시트 본문 위 여백과 같게
+internal val SheetHandleArea = 20.dp  // 손잡이 영역 높이, 시트 본문 위 여백과 같은 값
 internal val SheetMediaGap = 12.dp
 internal const val SHEET_SETTLE_VELOCITY = 1200f
 
-/** 상세 시트 단계 */
 internal enum class ViewerSheetValue { Hidden, Half, Full }
 
-/** 뷰어 안에서 연 뷰어, 시스템 바는 바깥 뷰어가 맡음 */
+/** 뷰어 안에서 연 뷰어인지 여부 */
 internal val LocalNestedMediaViewer = staticCompositionLocalOf { false }
 
-/** 시트가 열렸을 때 미디어 칸, 화면 가운데 놓인 미디어를 옮겨 넣음 */
+/** 시트가 열렸을 때 미디어 영역 */
 internal class SheetMediaFrame(
     val rect: Rect,
     val containerCenter: Offset,
     val cornerRadius: Float,
-    val fadeHeight: Float  // 칸이 이보다 낮아지면 흐려짐
+    val fadeHeight: Float  // 이보다 낮아지면 흐려짐
 )
 
-/** 시트가 열린 만큼 미디어를 칸에 비율대로 줄여 옮김, 원래보다 키우지 않음 */
+/** 시트가 열린 만큼 미디어를 줄임 */
 internal fun Modifier.sheetFit(frame: () -> SheetMediaFrame?): Modifier = graphicsLayer {
     val target = frame() ?: return@graphicsLayer
     if (size.width <= 0f || size.height <= 0f) return@graphicsLayer
@@ -63,17 +60,17 @@ internal fun Modifier.sheetFit(frame: () -> SheetMediaFrame?): Modifier = graphi
     translationY = target.rect.center.y - target.containerCenter.y
     alpha = (target.rect.height / target.fadeHeight).coerceIn(0f, 1f)
     if (scale > 0f) {
-        // 줄인 뒤 보이는 모서리가 같은 크기
+        // 줄여도 모서리 크기가 같게
         shape = RoundedCornerShape(target.cornerRadius / scale)
         clip = true
     }
 }
 
-/** 목록은 지금 높이 안에서만 스크롤, 펼치기는 손잡이로·목록 맨 위에서 더 당기면 시트를 내림 */
+/** 목록 맨 위에서 더 당기면 시트를 내림 */
 internal class SheetNestedScrollConnection(
     private val state: AnchoredDraggableState<ViewerSheetValue>
 ) : NestedScrollConnection {
-    // 당기다 놓아 단계 사이에 걸린 경우만
+    // 시트가 두 단계 사이에 멈춰 있는지 여부
     private val isBetweenAnchors: Boolean
         get() {
             val offset = state.offset
@@ -86,7 +83,7 @@ internal class SheetNestedScrollConnection(
         if (available.y >= 0 || source != NestedScrollSource.UserInput) return Offset.Zero
         val offset = state.offset
         if (offset.isNaN()) return Offset.Zero
-        // 당겨 내리던 시트를 다시 올리면 원래 단계까지만, 그 위로는 목록 스크롤
+        // 원래 단계까지만 올리고 그다음은 목록 스크롤
         val room = state.anchors.positionOf(state.settledValue) - offset
         if (room >= 0f) return Offset.Zero
         return Offset(0f, state.dispatchRawDelta(maxOf(available.y, room)))
@@ -105,7 +102,7 @@ internal class SheetNestedScrollConnection(
         return available
     }
 
-    // 목록을 맨 위까지 튕겨도 시트는 그대로
+    // 목록을 던져도 시트는 움직이지 않음
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
         if (!isBetweenAnchors) return Velocity.Zero
         state.settleTo(available.y)
@@ -124,11 +121,13 @@ internal suspend fun AnchoredDraggableState<ViewerSheetValue>.settleTo(velocity:
     if (target != null) animateTo(target)
 }
 
+/** 사진 위 어두운 유리, [source]가 있으면 누를 때 빛남 */
 @Composable
-internal fun Modifier.viewerGlass(hazeState: HazeState, shape: Shape): Modifier = this
-    .clip(shape)
-    .haloBlur(hazeState, HaloBlurs.MediaControl)
-    .border(0.5.dp, ViewerControlBorder, shape)
+internal fun Modifier.viewerGlass(hazeState: HazeState, source: InteractionSource? = null, corner: Dp? = null): Modifier {
+    val press = remember { GlassPress() }
+    if (source != null) press.Follow(source)
+    return pressGlass(hazeState, press, backdrop = Color.Black, isDarkGlass = true, corner = corner)
+}
 
 @Composable
 internal fun ViewerRoundButton(
@@ -136,14 +135,15 @@ internal fun ViewerRoundButton(
     icon: Int,
     contentDescription: String,
     iconSize: Dp,
+    size: Dp,
     onClick: () -> Unit
 ) {
+    val source = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
-            .bounceClick()
-            .size(32.dp)
-            .viewerGlass(hazeState, CircleShape)
-            .clickable(onClick = onClick),
+            .size(size)
+            .viewerGlass(hazeState, source)
+            .clickable(interactionSource = source, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(

@@ -24,6 +24,7 @@ import com.ninezero.halo.core.network.safeApiCall
 import com.ninezero.halo.core.network.upload.DirectUploader
 import com.ninezero.halo.core.network.upload.ProgressRequestBody
 import com.ninezero.halo.core.network.upload.UriRequestBody
+import com.ninezero.halo.core.util.toJsonListOrNull
 import com.ninezero.halo.feature.chat.data.remote.api.ChatApi
 import com.ninezero.halo.feature.chat.domain.model.ChatImageUpload
 import com.ninezero.halo.feature.chat.domain.model.ChatMessageType
@@ -36,7 +37,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -46,7 +46,7 @@ import java.io.IOException
 
 data class MediaUploadData(
     val mediaAttachments: List<String>? = null,
-    // 직접 업로드한 영상·파일
+    // 직접 업로드한 동영상·파일
     val uploadId: Int? = null,
     val mediaThumbnails: List<String>? = null,
     val thumbnailUrl: String? = null,
@@ -69,6 +69,40 @@ class ChatMediaUploadWorker @AssistedInject constructor(
     private val mediaCopyStore: MediaCopyStore,
     private val directUploader: DirectUploader
 ) : CoroutineWorker(context, workerParams) {
+
+    companion object {
+        const val KEY_PENDING_MESSAGE_ID = "pending_message_id"
+        const val KEY_CLIENT_TEMP_ID = "client_temp_id"
+        private const val VIDEO_THUMBNAIL_SIZE = 1080
+        private const val LOCAL_FILE_MESSAGE = "첨부 파일을 읽지 못했습니다"
+
+        fun createWorkRequest(pendingMessageId: Long, clientTempId: String) =
+            OneTimeWorkRequestBuilder<ChatMediaUploadWorker>()
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build()
+                )
+                .setInputData(
+                    Data.Builder()
+                        .putLong(KEY_PENDING_MESSAGE_ID, pendingMessageId)
+                        .putString(KEY_CLIENT_TEMP_ID, clientTempId)
+                        .build()
+                )
+                .addTag("chat_upload_$pendingMessageId")
+                .build()
+
+        fun enqueue(context: Context, pendingMessageId: Long, clientTempId: String): String {
+            val workRequest = createWorkRequest(pendingMessageId, clientTempId)
+            // 같은 전송이 두 번 실행되지 않게
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                "chat_upload_$pendingMessageId",
+                ExistingWorkPolicy.KEEP,
+                workRequest
+            )
+            return workRequest.id.toString()
+        }
+    }
 
     private var foregroundActive = false
     private var lastNotifyAt = 0L
@@ -113,14 +147,7 @@ class ChatMediaUploadWorker @AssistedInject constructor(
         pendingChatMessageDao.updateStatus(pendingMessageId, UploadStatus.UPLOADING)
 
         return try {
-            val mediaUris: List<String> = pendingMessage.mediaUris?.let {
-                try {
-                    Json.decodeFromString<List<String>>(it)
-                } catch (e: Exception) {
-                    Timber.e(e, "mediaUris JSON 파싱 실패")
-                    emptyList()
-                }
-            } ?: emptyList()
+            val mediaUris: List<String> = pendingMessage.mediaUris.toJsonListOrNull() ?: emptyList()
 
             if (mediaUris.isEmpty()) {
                 handleFailure(pendingMessageId, pendingMessage.roomId, LOCAL_FILE_MESSAGE)
@@ -186,7 +213,6 @@ class ChatMediaUploadWorker @AssistedInject constructor(
         }
     }
 
-    /** 진행률을 placeholder에 기록 */
     private suspend fun publishProgress(fraction: Float) {
         val clampedFraction = fraction.coerceIn(0f, 1f)
         chatRepository.updateUploadProgress(clientTempId, clampedFraction)
@@ -201,7 +227,7 @@ class ChatMediaUploadWorker @AssistedInject constructor(
         }
     }
 
-    private suspend fun <T> uploadWithProgress(  // fromFraction~1.0 구간에 매핑
+    private suspend fun <T> uploadWithProgress(
         sentBytes: MutableStateFlow<Long>,
         totalBytes: Long,
         fromFraction: Float,
@@ -213,7 +239,7 @@ class ChatMediaUploadWorker @AssistedInject constructor(
                 publishProgress(
                     fromFraction + (1f - fromFraction) * (sent.toFloat() / totalBytes)
                 )
-                // 긴 대화방 버벅임 방지 간격
+                // 메시지가 많을 때 버벅임 방지
                 delay(300)
             }
         }
@@ -270,7 +296,7 @@ class ChatMediaUploadWorker @AssistedInject constructor(
             ) { uploadImageParts(roomId, parts) }
 
             var result = upload()
-            // 본문 1회 요청이라 401 뒤 직접 한 번 더
+            // 자동 재시도가 안 되는 요청이라 401이면 직접 한 번 더
             if ((result.exceptionOrNull() as? ApiException)?.code == 401) {
                 sentBytes.value = 0L
                 result = upload()
@@ -280,8 +306,7 @@ class ChatMediaUploadWorker @AssistedInject constructor(
                 publishProgress(1f)
             }
 
-            // 단일 이미지면 원본 크기 추출
-            val (imageWidth, imageHeight) = if (mediaUris.size == 1) {
+            val [imageWidth, imageHeight] = if (mediaUris.size == 1) {
                 MediaUtils.getImageDimensions(context, mediaUris.first().toUri())
             } else null to null
 
@@ -309,17 +334,16 @@ class ChatMediaUploadWorker @AssistedInject constructor(
             val uri = uriString.toUri()
             val fileInfo = MediaUtils.getFileInfo(context, uri)
             val fileSize = fileInfo?.fileSize ?: 0L
-            // 원본 이름은 placeholder에서
             val fileName = cachedMessageDao.getByClientTempId(clientTempId)?.fileName
                 ?: fileInfo?.fileName
 
             val duration = MediaUtils.getVideoDuration(context, uri)
-            val (videoWidth, videoHeight) = MediaUtils.getVideoDimensions(context, uri)
+            val [videoWidth, videoHeight] = MediaUtils.getVideoDimensions(context, uri)
 
             publishProgress(0.05f)
 
             var thumbnailUrl: String? = null
-            val thumbnail = MediaUtils.extractVideoThumbnail(context, uri)
+            val thumbnail = MediaUtils.extractVideoThumbnail(context, uri, VIDEO_THUMBNAIL_SIZE)
             if (thumbnail != null) {
                 val outputStream = ByteArrayOutputStream()
                 thumbnail.compress(Bitmap.CompressFormat.JPEG, 80, outputStream)
@@ -341,7 +365,7 @@ class ChatMediaUploadWorker @AssistedInject constructor(
                 }
             }
 
-            // 비디오는 서버 허가를 받아 스토리지에 직접
+            // 동영상은 스토리지에 직접 업로드
             val mimeType = MediaUtils.resolveMimeType(context, uri)
             val ticket = chatRepository.prepareUpload(roomId, ChatMessageType.VIDEO, mimeType, fileSize, fileName)
                 .getOrElse { return kotlin.Result.failure(it) }
@@ -386,11 +410,10 @@ class ChatMediaUploadWorker @AssistedInject constructor(
             val uri = uriString.toUri()
             val fileInfo = MediaUtils.getFileInfo(context, uri)
             val fileSize = fileInfo?.fileSize ?: 0L
-            // 원본 이름은 placeholder에서
             val fileName = cachedMessageDao.getByClientTempId(clientTempId)?.fileName
                 ?: fileInfo?.fileName
 
-            // 샌드박스 사본은 확장자가 bin이라 원래 파일명으로 형식 판정
+            // 사본은 확장자가 bin이라 원래 파일명으로 판별
             val mimeType = fileName?.substringAfterLast('.', "")?.lowercase()
                 ?.let { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
                 ?: "application/octet-stream"
@@ -447,7 +470,6 @@ class ChatMediaUploadWorker @AssistedInject constructor(
         }
     }
 
-    // 토스트 문구, 통신·서버 오류는 ApiException으로 옴
     private fun Throwable.toFailureMessage(): String = when (this) {
         is ApiException -> message
         is IOException -> LOCAL_FILE_MESSAGE
@@ -464,39 +486,6 @@ class ChatMediaUploadWorker @AssistedInject constructor(
                 errorMessage = errorMessage
             )
         )
-    }
-
-    companion object {
-        const val KEY_PENDING_MESSAGE_ID = "pending_message_id"
-        const val KEY_CLIENT_TEMP_ID = "client_temp_id"
-        private const val LOCAL_FILE_MESSAGE = "첨부 파일을 읽지 못했습니다"
-
-        fun createWorkRequest(pendingMessageId: Long, clientTempId: String) =
-            OneTimeWorkRequestBuilder<ChatMediaUploadWorker>()
-                .setConstraints(
-                    Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build()
-                )
-                .setInputData(
-                    Data.Builder()
-                        .putLong(KEY_PENDING_MESSAGE_ID, pendingMessageId)
-                        .putString(KEY_CLIENT_TEMP_ID, clientTempId)
-                        .build()
-                )
-                .addTag("chat_upload_$pendingMessageId")
-                .build()
-
-        fun enqueue(context: Context, pendingMessageId: Long, clientTempId: String): String {
-            val workRequest = createWorkRequest(pendingMessageId, clientTempId)
-            // 같은 pending에 워커 둘 방지
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                "chat_upload_$pendingMessageId",
-                ExistingWorkPolicy.KEEP,
-                workRequest
-            )
-            return workRequest.id.toString()
-        }
     }
 
     private suspend fun uploadImageParts(roomId: Int, images: List<MultipartBody.Part>): kotlin.Result<ChatImageUpload> =

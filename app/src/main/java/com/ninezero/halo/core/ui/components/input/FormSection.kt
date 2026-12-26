@@ -12,7 +12,6 @@ import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 
-/** 폼 섹션 */
 @Composable
 fun FormSection(
     title: String,

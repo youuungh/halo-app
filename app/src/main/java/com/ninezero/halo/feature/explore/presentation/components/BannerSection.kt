@@ -29,6 +29,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +56,10 @@ import coil3.toBitmap
 import com.ninezero.halo.core.ui.components.media.LocalAutoplayEnabled
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.feature.explore.domain.model.Banner
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.absoluteValue
 
 @Composable
@@ -75,22 +79,20 @@ fun BannerSection(
         }
 
         else -> {
-            // 2개 이상일 때 무한 루프
             val isInfinite = banners.size > 1
             val pagerState = rememberPagerState(
                 initialPage = if (isInfinite) banners.size * 1000 else 0,
                 pageCount = { if (isInfinite) Int.MAX_VALUE else banners.size }
             )
 
-            // 자동 슬라이드, 터치 중 정지·뗀 뒤 4초
+            // 4초마다 자동 넘김, 누르는 동안은 정지
             var isPressed by remember { mutableStateOf(false) }
             val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
-            // 숨겨진 상태에선 루프 정지 - 복귀 시 자동 재시작
             val autoplayEnabled = LocalAutoplayEnabled.current
             LaunchedEffect(isDragged, isPressed, autoplayEnabled) {
                 if (!isInfinite || isDragged || isPressed || !autoplayEnabled) return@LaunchedEffect
 
-                // 애니메이션이 끊긴 채 남은 상태면 현재 페이지로 정착
+                // 넘기다 멈춘 상태면 현재 페이지로 맞춤
                 if (!pagerState.isScrollInProgress && pagerState.currentPageOffsetFraction != 0f) {
                     pagerState.animateScrollToPage(pagerState.currentPage)
                 }
@@ -107,7 +109,6 @@ fun BannerSection(
                 modifier = modifier
                     .fillMaxWidth()
                     .padding(vertical = 8.dp)
-                    // 배너 영역 press 감시 - 자동 슬라이드 정지
                     .pointerInput(Unit) {
                         awaitPointerEventScope {
                             while (true) {
@@ -183,6 +184,7 @@ private fun BannerItem(
 ) {
     val context = LocalContext.current
     var dominantColor by remember { mutableStateOf(Color.Black) }
+    val scope = rememberCoroutineScope()
 
     Box(
         modifier = modifier
@@ -202,15 +204,9 @@ private fun BannerItem(
             onState = { state ->
                 if (state is AsyncImagePainter.State.Success) {
                     val bitmap = state.result.image.toBitmap()
-                    bitmap.let {
-                        Palette.from(it).generate { palette ->
-                            palette?.let { p ->
-                                val color = p.getDarkMutedColor(
-                                    p.getDominantColor(android.graphics.Color.BLACK)
-                                )
-                                dominantColor = Color(color)
-                            }
-                        }
+                    scope.launch {
+                        val p = withContext(Dispatchers.Default) { Palette.from(bitmap).generate() }
+                        dominantColor = Color(p.getDarkMutedColor(p.getDominantColor(android.graphics.Color.BLACK)))
                     }
                 }
             }

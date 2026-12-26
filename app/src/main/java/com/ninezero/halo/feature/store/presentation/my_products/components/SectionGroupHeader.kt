@@ -3,7 +3,6 @@ package com.ninezero.halo.feature.store.presentation.my_products.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -29,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
@@ -37,7 +37,7 @@ import dev.chrisbanes.haze.HazeState
 
 @Composable
 fun SectionGroupHeader(
-    hazeState: HazeState?,
+    hazeState: HazeState,
     tagName: String,
     itemCount: Int,
     isCollapsed: Boolean,
@@ -60,7 +60,7 @@ fun SectionGroupHeader(
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = null,
                 indication = null
             ) { onToggleCollapse() },
         verticalAlignment = Alignment.CenterVertically
@@ -81,40 +81,46 @@ fun SectionGroupHeader(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = tagName,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = tagName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
 
-            Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(6.dp))
 
-            Text(
-                text = "$itemCount",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-                    .background(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(50)
-                    )
-                    .padding(horizontal = 10.dp, vertical = 3.dp)
-            )
+                Text(
+                    text = "$itemCount",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .background(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(50)
+                        )
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                )
 
-            Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(6.dp))
 
-            Icon(
-                painter = painterResource(R.drawable.ic_chevron_down),
-                contentDescription = if (isCollapsed) "펼치기" else "접기",
-                modifier = Modifier
-                    .size(16.dp)
-                    .graphicsLayer { rotationZ = rotationAngle },
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.weight(1f))
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_down),
+                    contentDescription = if (isCollapsed) "펼치기" else "접기",
+                    modifier = Modifier
+                        .size(16.dp)
+                        .graphicsLayer { rotationZ = rotationAngle },
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             Box {
                 Icon(
@@ -123,7 +129,7 @@ fun SectionGroupHeader(
                     modifier = Modifier
                         .size(20.dp)
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = null,
                             indication = null
                         ) { onColorPickerClick() },
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -149,7 +155,7 @@ private fun SectionGroupHeaderPreview() {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column {
                 SectionGroupHeader(
-                    hazeState = null,
+                    hazeState = remember { HazeState() },
                     tagName = "이어폰",
                     itemCount = 12,
                     isCollapsed = false,
@@ -161,7 +167,7 @@ private fun SectionGroupHeaderPreview() {
                     onDismissColorPicker = {}
                 )
                 SectionGroupHeader(
-                    hazeState = null,
+                    hazeState = remember { HazeState() },
                     tagName = "색상 미지정 그룹",
                     itemCount = 3,
                     isCollapsed = true,

@@ -26,7 +26,6 @@ enum class LoadingIndicatorSize(val size: Dp, val strokeWidth: Dp) {
     ExtraLarge(40.dp, 2.dp)
 }
 
-/** 로딩 인디케이터 */
 @Composable
 fun LoadingIndicator(
     modifier: Modifier = Modifier,
@@ -40,35 +39,28 @@ fun LoadingIndicator(
     )
 }
 
-/** 가운데 로딩 인디케이터 */
 @Composable
 fun CenteredLoadingIndicator(
     modifier: Modifier = Modifier,
-    size: LoadingIndicatorSize = LoadingIndicatorSize.Medium,
-    color: Color = MaterialTheme.colorScheme.onSurfaceVariant
+    size: LoadingIndicatorSize = LoadingIndicatorSize.Medium
 ) {
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center
     ) {
-        LoadingIndicator(size = size, color = color)
+        LoadingIndicator(size = size)
     }
 }
 
-/** 목록 추가 로딩 인디케이터 */
 @Composable
-fun ListLoadMoreIndicator(
-    modifier: Modifier = Modifier,
-    size: LoadingIndicatorSize = LoadingIndicatorSize.Large,
-    color: Color = MaterialTheme.colorScheme.onSurfaceVariant
-) {
+fun ListLoadMoreIndicator(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(16.dp),
         contentAlignment = Alignment.Center
     ) {
-        LoadingIndicator(size = size, color = color)
+        LoadingIndicator(size = LoadingIndicatorSize.Large)
     }
 }
 

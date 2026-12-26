@@ -1,9 +1,11 @@
 package com.ninezero.halo.feature.auth.presentation.verify_email
 
+import android.os.SystemClock
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import com.ninezero.halo.core.fcm.FcmIdStore
 import com.ninezero.halo.core.util.Constants
+import com.ninezero.halo.core.util.secondsUntil
 import com.ninezero.halo.feature.auth.domain.usecase.ResendVerificationUseCase
 import com.ninezero.halo.feature.auth.domain.usecase.VerifyEmailCodeUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -32,7 +34,7 @@ class VerifyEmailViewModel @Inject constructor(
     private var resendWaitJob: Job? = null
 
     init {
-        // 가입 폼 제출로 코드가 막 발송된 상태로 진입
+        // 이전 화면에서 코드를 이미 보냄
         startExpireTimer()
         startResendWait()
     }
@@ -109,20 +111,22 @@ class VerifyEmailViewModel @Inject constructor(
 
     private fun startExpireTimer() {
         expireTimerJob?.cancel()
+        val endAt = SystemClock.elapsedRealtime() + VerifyEmailState.CODE_EXPIRE_SECONDS * 1_000L
         expireTimerJob = intent {
             while (state.remainingSeconds > 0) {
                 delay(1_000)
-                reduce { state.copy(remainingSeconds = state.remainingSeconds - 1) }
+                reduce { state.copy(remainingSeconds = secondsUntil(endAt)) }
             }
         }
     }
 
     private fun startResendWait() {
         resendWaitJob?.cancel()
+        val endAt = SystemClock.elapsedRealtime() + VerifyEmailState.RESEND_WAIT_SECONDS * 1_000L
         resendWaitJob = intent {
             while (state.resendWaitSeconds > 0) {
                 delay(1_000)
-                reduce { state.copy(resendWaitSeconds = state.resendWaitSeconds - 1) }
+                reduce { state.copy(resendWaitSeconds = secondsUntil(endAt)) }
             }
         }
     }

@@ -5,7 +5,6 @@ import com.ninezero.halo.feature.store.domain.repository.CartRepository
 import com.ninezero.halo.feature.store.domain.repository.ProductRepository
 import javax.inject.Inject
 
-/** 주문했던 상품 다시 담기 */
 class AddOrderItemToCartUseCase @Inject constructor(
     private val productRepository: ProductRepository,
     private val cartRepository: CartRepository
@@ -18,7 +17,7 @@ class AddOrderItemToCartUseCase @Inject constructor(
 
         return cartRepository.addToCart(productId = productId, quantity = 1).fold(
             onSuccess = { Result.success(Unit) },
-            onFailure = { error -> Result.failure(IllegalStateException(error.message ?: "장바구니 담기 실패")) }
+            onFailure = { error -> Result.failure(IllegalStateException(error.message ?: "장바구니 담기에 실패했습니다")) }
         )
     }
 }

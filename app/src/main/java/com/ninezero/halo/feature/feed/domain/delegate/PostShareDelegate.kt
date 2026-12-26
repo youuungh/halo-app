@@ -1,5 +1,6 @@
 package com.ninezero.halo.feature.feed.domain.delegate
 
+import com.ninezero.halo.core.util.Constants
 import com.ninezero.halo.feature.feed.domain.usecase.IncrementPostShareCountUseCase
 import javax.inject.Inject
 
@@ -20,7 +21,7 @@ class PostShareDelegate @Inject constructor(
         return if (recipientCount == 1) {
             ShareResult(
                 message = "메시지를 보냈습니다",
-                actionLabel = "채팅 열기",
+                actionLabel = Constants.SnackbarAction.OPEN_CHAT,
                 navigateRoomId = sharedRoomIds.first()
             )
         } else {

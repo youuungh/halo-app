@@ -9,7 +9,9 @@ import com.ninezero.halo.feature.share.data.remote.dto.toDomain
 import com.ninezero.halo.feature.share.domain.model.ShareResult
 import com.ninezero.halo.feature.share.domain.repository.ShareRepository
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class ShareRepositoryImpl @Inject constructor(
     private val api: ShareApi,
     private val chatRepository: ChatRepository
@@ -24,9 +26,9 @@ class ShareRepositoryImpl @Inject constructor(
     ): Result<ShareResult> {
         return safeApiCall {
             api.sharePost(SharePostRequest(postId, recipientUserIds, message, clientTempId, messageTempId))
-        }.map { it.toDomain() }.also { result ->
-            // 방 목록 직접 동기화
-            if (result.isSuccess) chatRepository.syncChatRooms()
+        }.map { it.toDomain() }.onSuccess {
+            // 채팅방 목록 새로 받기
+            chatRepository.syncChatRooms()
         }
     }
 
@@ -39,8 +41,8 @@ class ShareRepositoryImpl @Inject constructor(
     ): Result<ShareResult> {
         return safeApiCall {
             api.shareProduct(ShareProductRequest(productId, recipientUserIds, message, clientTempId, messageTempId))
-        }.map { it.toDomain() }.also { result ->
-            if (result.isSuccess) chatRepository.syncChatRooms()
+        }.map { it.toDomain() }.onSuccess {
+            chatRepository.syncChatRooms()
         }
     }
 }

@@ -9,7 +9,8 @@ import com.ninezero.halo.core.ui.preview.HaloScreenPreview
 private fun MyReviewsScreenPreview() {
     HaloScreenPreview {
         MyReviewsScreenContent(
-            state = MyReviewsState(isLoading = false)
+            state = MyReviewsState(isLoading = false),
+            onIntent = {}
         )
     }
 }
@@ -19,7 +20,8 @@ private fun MyReviewsScreenPreview() {
 private fun MyReviewsScreenLoadingPreview() {
     HaloScreenPreview {
         MyReviewsScreenContent(
-            state = MyReviewsState(isLoading = true)
+            state = MyReviewsState(isLoading = true),
+            onIntent = {}
         )
     }
 }

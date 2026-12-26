@@ -3,7 +3,6 @@ package com.ninezero.halo.feature.feed.presentation.post_detail.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,14 +20,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.ninezero.halo.R
@@ -55,7 +53,8 @@ fun PostCommentThreadItem(
     onLikeClick: (Int) -> Unit,
     onReplyClick: (Int) -> Unit,
     onMoreClick: (Int) -> Unit,
-    onProfileClick: (Int, IntOffset) -> Unit,
+    onProfileClick: (Int, IntRect) -> Unit,
+    onMentionClick: (Int) -> Unit,
     onCommentClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
     isUploading: Boolean = false,
@@ -71,25 +70,20 @@ fun PostCommentThreadItem(
     val lineWidth = 1.5.dp
     val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
 
-    // 부모 댓글 세로선 x
     val parentLineX = horizontalPadding + avatarSize / 2
-    // 대댓글 프사 좌측 = 부모 내용 시작점
+    // 답글 프로필 사진 위치 = 부모 댓글 본문 시작점
     val replyStartX = horizontalPadding + avatarSize + avatarSpacing
-    // 곡선 도착 x
     val replyCurveEndX = parentLineX + 18.dp
-    // 대댓글 CommentItem 들여쓰기
     val replyIndent = replyStartX - horizontalPadding
-    // 곡선 상단 여백
     val curveTopLead = 12.dp
 
     val hasReplies = comment.replyCount > 0
     val isExpanded = expandedReplies != null
 
-    // 첫 답글이 작성자면 인라인 표시
+    // 첫 답글이 작성자 답글이면 바로 표시
     val firstReply = comment.firstReply
     val showAuthorReplyInline = !isExpanded && !comment.isBlocked &&
         firstReply != null && postAuthorId != null && firstReply.author.id == postAuthorId
-    // 접혀 있고 남은 답글이 있으면 답글 보기
     val showViewReplies = !isExpanded && !comment.isBlocked && hasReplies &&
         !(showAuthorReplyInline && comment.replyCount <= 1)
 
@@ -100,10 +94,11 @@ fun PostCommentThreadItem(
     ) {
         // 메인 댓글
         CommentItem(
-            authorName = comment.author.displayName ?: comment.author.username,
+            authorName = comment.author.name,
             authorRole = comment.author.role,
-            authorAvatarUrl = comment.author.avatarThumbUrl ?: comment.author.avatarUrl,
+            authorAvatarUrl = comment.author.smallAvatarUrl,
             content = comment.content,
+            mentions = comment.mentions,
             createdAt = comment.createdAt,
             likeCount = comment.likeCount,
             isLiked = comment.isLiked,
@@ -118,13 +113,14 @@ fun PostCommentThreadItem(
             avatarSpacing = avatarSpacing,
             lineWidth = lineWidth,
             lineColor = lineColor,
-            // 곡선 커넥터가 바로 이어지도록 부모 선 하단 여백 제거
+            // 곡선이 바로 이어지게 여백 없음
             lineBottomSpacing = 0.dp,
             isUploading = isUploading,
             onLikeClick = { onLikeClick(comment.id) },
             onReplyClick = { onReplyClick(comment.id) },
             onMoreClick = { onMoreClick(comment.id) },
-            onProfileClick = { offset -> if (!comment.author.isDeleted) onProfileClick(comment.author.id, offset) },  // 탈퇴자는 프로필로 이동 안 함
+            onProfileClick = { offset -> if (!comment.author.isDeleted) onProfileClick(comment.author.id, offset) },
+            onMentionClick = onMentionClick,
             onCommentClick = if (isUploading) null else {
                 { onCommentClick(comment.id) }
             },
@@ -134,7 +130,7 @@ fun PostCommentThreadItem(
             isVideoPlaying = isVideoPlaying
         )
 
-        // 작성자 답글은 인라인 표시
+        // 작성자의 첫 답글
         if (showAuthorReplyInline) {
             ReplyCurveContainer(
                 parentLineX = parentLineX,
@@ -148,6 +144,7 @@ fun PostCommentThreadItem(
                     postAuthorId = postAuthorId,
                     comment = firstReply,
                     onProfileClick = onProfileClick,
+                    onMentionClick = onMentionClick,
                     onLikeClick = onLikeClick,
                     onReplyClick = onReplyClick,
                     onMoreClick = onMoreClick,
@@ -167,8 +164,7 @@ fun PostCommentThreadItem(
             val borderWidth = 2.dp
             val overlapOffset = 10.dp
             val backgroundColor = MaterialTheme.colorScheme.background
-            // replyPreviewUsers는 첫 답글 제외
-            // 첫 답글 미표시면 작성자를 앞에 끼움
+            // 미리보기 목록에 첫 답글 작성자가 없어 직접 추가
             val previewUsers = if (showAuthorReplyInline) {
                 comment.replyPreviewUsers.take(2)
             } else {
@@ -177,9 +173,7 @@ fun PostCommentThreadItem(
                 }
                 (listOfNotNull(firstAuthorPreview) + comment.replyPreviewUsers).take(2)
             }
-            // 겹친 프사 + 아이콘 너비
-            val stackItemCount = previewUsers.size + 1
-            val stackWidth = ((stackItemCount - 1) * overlapOffset.value + previewAvatarSize.value).dp
+            val stackWidth = overlapOffset * previewUsers.size + previewAvatarSize
 
             // 답글 보기 행
             val viewRepliesContent: @Composable () -> Unit = {
@@ -187,7 +181,7 @@ fun PostCommentThreadItem(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = null,
                             indication = null,
                             onClick = onExpandReplies
                         )
@@ -195,19 +189,18 @@ fun PostCommentThreadItem(
                         .padding(bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // 왼쪽: 스택형 프로필
+                    // 왼쪽: 겹친 프로필 사진
                     Box(
                         modifier = Modifier
                             .width(stackWidth)
                             .height(previewAvatarSize)
                     ) {
-                        // 프로필 사진들 + 아이콘
                         previewUsers.forEachIndexed { index, user ->
                             AsyncImage(
-                                model = user.avatarThumbUrl ?: user.avatarUrl,
+                                model = user.smallAvatarUrl,
                                 contentDescription = "답글 작성자",
                                 modifier = Modifier
-                                    .offset(x = (index * overlapOffset.value).dp)
+                                    .offset(x = overlapOffset * index)
                                     .size(previewAvatarSize)
                                     .border(borderWidth, backgroundColor, CircleShape)
                                     .clip(CircleShape)
@@ -219,7 +212,7 @@ fun PostCommentThreadItem(
                             )
                         }
 
-                        val iconOffsetX = (previewUsers.size * overlapOffset.value).dp
+                        val iconOffsetX = overlapOffset * previewUsers.size
                         if (isLoadingReplies) {
                             Box(
                                 modifier = Modifier
@@ -261,7 +254,7 @@ fun PostCommentThreadItem(
                 }
             }
 
-            // 인라인 답글이 곡선을 쓰면 답글 보기는 정렬만
+            // 곡선은 한 번만 사용
             if (showAuthorReplyInline) {
                 viewRepliesContent()
             } else {
@@ -277,23 +270,24 @@ fun PostCommentThreadItem(
             }
         }
 
-        // 확장된 답글 + 펜딩 답글
+        // 펼친 답글 + 업로드 중인 답글
         if ((isExpanded && expandedReplies.isNotEmpty()) || pendingReplies.isNotEmpty()) {
-            // 위에 답글이 하나라도 있으면 곡선은 이미 씀
+            // 위에 답글이 있으면 곡선은 이미 사용됨
             val firstReplyConsumed = !expandedReplies.isNullOrEmpty() ||
                 showAuthorReplyInline || showViewReplies
 
             Column {
                 expandedReplies?.forEachIndexed { index, reply ->
-                    val isLast = index == (expandedReplies.size - 1) &&
+                    val isLast = index == expandedReplies.lastIndex &&
                         !hasMoreReplies && pendingReplies.isEmpty()
                     val replyContent: @Composable () -> Unit = {
                         CommentItem(
                             isPostAuthorReply = reply.parentCommentId != null && reply.author.id == postAuthorId,
-                            authorName = reply.author.displayName ?: reply.author.username,
+                            authorName = reply.author.name,
                             authorRole = reply.author.role,
-                            authorAvatarUrl = reply.author.avatarThumbUrl ?: reply.author.avatarUrl,
+                            authorAvatarUrl = reply.author.smallAvatarUrl,
                             content = reply.content,
+                            mentions = reply.mentions,
                             createdAt = reply.createdAt,
                             likeCount = reply.likeCount,
                             isLiked = reply.isLiked,
@@ -313,6 +307,7 @@ fun PostCommentThreadItem(
                             onReplyClick = { onReplyClick(reply.id) },
                             onMoreClick = { onMoreClick(reply.id) },
                             onProfileClick = { offset -> if (!reply.author.isDeleted) onProfileClick(reply.author.id, offset) },
+                            onMentionClick = onMentionClick,
                             onCommentClick = { onCommentClick(reply.id) },
                             onMediaClick = { mediaIndex ->
                                 onMediaClick(reply.toViewerItems(), mediaIndex)
@@ -320,7 +315,7 @@ fun PostCommentThreadItem(
                             isVideoPlaying = isVideoPlaying
                         )
                     }
-                    // 첫 대댓글만 곡선
+                    // 첫 답글에만 곡선
                     if (index == 0) {
                         ReplyCurveContainer(
                             parentLineX = parentLineX,
@@ -346,7 +341,7 @@ fun PostCommentThreadItem(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = null,
                                 indication = null,
                                 onClick = onLoadMoreReplies
                             )
@@ -399,17 +394,18 @@ fun PostCommentThreadItem(
                     }
                 }
 
-                // 업로드 중 펜딩 답글
+                // 업로드 중인 답글
                 pendingReplies.forEachIndexed { index, reply ->
                     val pendingContent: @Composable () -> Unit = {
                         CommentItem(
                             postAuthorId = postAuthorId,
                             comment = reply,
                             onProfileClick = { _, _ -> },
+                            onMentionClick = {},
                             onLikeClick = {},
                             onReplyClick = {},
                             onMoreClick = {},
-                            showLine = index < pendingReplies.size - 1,
+                            showLine = index < pendingReplies.lastIndex,
                             indentStart = replyIndent,
                             avatarSize = replyAvatarSize,
                             isUploading = true,
@@ -417,7 +413,6 @@ fun PostCommentThreadItem(
                             isVideoPlaying = isVideoPlaying
                         )
                     }
-                    // 위에 답글이 없는 첫 대기 답글만 곡선
                     if (index == 0 && !firstReplyConsumed) {
                         ReplyCurveContainer(
                             parentLineX = parentLineX,
@@ -474,6 +469,7 @@ private fun PostCommentThreadItemPreview() {
                 onReplyClick = {},
                 onMoreClick = {},
                 onProfileClick = { _, _ -> },
+                onMentionClick = {},
                 onCommentClick = {}
             )
         }
@@ -547,6 +543,7 @@ private fun PostCommentThreadItemExpandedPreview() {
                 onReplyClick = {},
                 onMoreClick = {},
                 onProfileClick = { _, _ -> },
+                onMentionClick = {},
                 onCommentClick = {}
             )
         }
@@ -588,6 +585,7 @@ private fun PostCommentThreadItemLoadingPreview() {
                 onReplyClick = {},
                 onMoreClick = {},
                 onProfileClick = { _, _ -> },
+                onMentionClick = {},
                 onCommentClick = {}
             )
         }
@@ -635,6 +633,7 @@ private fun PostCommentThreadItemWithImagesPreview() {
                 onReplyClick = {},
                 onMoreClick = {},
                 onProfileClick = { _, _ -> },
+                onMentionClick = {},
                 onCommentClick = {}
             )
         }
@@ -656,7 +655,7 @@ private fun PostCommentThreadItemWithVideoPreview() {
                         displayName = "사용자1",
                         avatarUrl = null
                     ),
-                    content = "비디오가 포함된 댓글입니다.",
+                    content = "동영상이 포함된 댓글입니다.",
                     mediaAttachments = listOf(
                         MediaItem(id = 1, type = MediaType.VIDEO, url = "https://example.com/video.mp4", thumbnailUrl = null)
                     ),
@@ -676,6 +675,7 @@ private fun PostCommentThreadItemWithVideoPreview() {
                 onReplyClick = {},
                 onMoreClick = {},
                 onProfileClick = { _, _ -> },
+                onMentionClick = {},
                 onCommentClick = {}
             )
         }
@@ -714,6 +714,7 @@ private fun PostCommentThreadItemBlockedPreview() {
                 onReplyClick = {},
                 onMoreClick = {},
                 onProfileClick = { _, _ -> },
+                onMentionClick = {},
                 onCommentClick = {}
             )
         }
@@ -752,6 +753,7 @@ private fun PostCommentThreadItemNoRepliesPreview() {
                 onReplyClick = {},
                 onMoreClick = {},
                 onProfileClick = { _, _ -> },
+                onMentionClick = {},
                 onCommentClick = {}
             )
         }

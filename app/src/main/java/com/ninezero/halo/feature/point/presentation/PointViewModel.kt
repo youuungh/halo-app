@@ -67,9 +67,9 @@ class PointViewModel @Inject constructor(
 
         val month = state.selectedMonth
         val type = state.selectedType
-        val (startDate, endDate) = dateRangeOf(month)
+        val [startDate, endDate] = dateRangeOf(month)
 
-        val (balanceResult, historyResult) = coroutineScope {
+        val [balanceResult, historyResult] = coroutineScope {
             val balanceDeferred = async { pointRepository.getBalance() }
             val historyDeferred = async {
                 pointRepository.getHistory(
@@ -88,9 +88,9 @@ class PointViewModel @Inject constructor(
                 reduce { state.copy(balance = balance) }
             }
             .onFailure { error ->
-                // 내역까지 실패하면 에러 화면만 보여줌
+                // 둘 다 실패하면 오류 화면만 표시
                 if (historyResult.isSuccess) {
-                    reduce { state.copy(snackbarState = SnackbarState(error.message ?: "포인트 정보를 불러올 수 없습니다")) }
+                    reduce { state.copy(snackbarState = SnackbarState(error.message ?: "포인트 정보를 불러올 수 없습니다", isSystem = true)) }
                 }
             }
 
@@ -122,9 +122,9 @@ class PointViewModel @Inject constructor(
 
         val month = state.selectedMonth
         val type = state.selectedType
-        val (startDate, endDate) = dateRangeOf(month)
+        val [startDate, endDate] = dateRangeOf(month)
 
-        val (balanceResult, historyResult) = coroutineScope {
+        val [balanceResult, historyResult] = coroutineScope {
             val balanceDeferred = async { pointRepository.getBalance() }
             val historyDeferred = async {
                 pointRepository.getHistory(
@@ -142,7 +142,7 @@ class PointViewModel @Inject constructor(
             reduce { state.copy(balance = balance) }
         }
 
-        if (state.selectedMonth != month || state.selectedType != type) {  // 그사이 달·유형이 바뀌면 스피너만 해제
+        if (state.selectedMonth != month || state.selectedType != type) {  // 그사이 달이나 유형을 바꿨으면 응답 무시
             reduce { state.copy(isRefreshing = false) }
             return@intent
         }
@@ -159,7 +159,7 @@ class PointViewModel @Inject constructor(
                 }
             }
             .onFailure { error ->
-                reduce { state.copy(isRefreshing = false, snackbarState = SnackbarState(error.message ?: "새로고침 실패")) }
+                reduce { state.copy(isRefreshing = false, snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)) }
             }
     }
 
@@ -171,7 +171,7 @@ class PointViewModel @Inject constructor(
         val nextPage = state.page + 1
         val month = state.selectedMonth
         val type = state.selectedType
-        val (startDate, endDate) = dateRangeOf(month)
+        val [startDate, endDate] = dateRangeOf(month)
 
         pointRepository.getHistory(
             type = type,
@@ -190,7 +190,8 @@ class PointViewModel @Inject constructor(
                 )
             }
         }.onFailure { error ->
-            reduce { state.copy(isLoading = false, snackbarState = SnackbarState(error.message ?: "더 불러오기 실패")) }
+            if (state.selectedMonth != month || state.selectedType != type) return@intent
+            reduce { state.copy(isLoading = false, snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")) }
         }
     }
 
@@ -203,13 +204,19 @@ class PointViewModel @Inject constructor(
                 isLoading = true,
                 histories = emptyList(),
                 page = 1,
-                hasMore = true,
-                error = null
+                hasMore = true
             )
         }
+        loadHistory()
+    }
+
+    // 잔액은 첫 로드와 새로고침 때만 받음
+    private fun loadHistory() = intent {
+        reduce { state.copy(isLoading = true, error = null) }
 
         val month = state.selectedMonth
-        val (startDate, endDate) = dateRangeOf(month)
+        val type = state.selectedType
+        val [startDate, endDate] = dateRangeOf(month)
 
         pointRepository.getHistory(
             type = type,
@@ -218,7 +225,7 @@ class PointViewModel @Inject constructor(
             startDate = startDate,
             endDate = endDate
         ).onSuccess { result ->
-            if (state.selectedType != type || state.selectedMonth != month) return@intent
+            if (state.selectedMonth != month || state.selectedType != type) return@intent
             reduce {
                 state.copy(
                     isLoading = false,
@@ -228,7 +235,7 @@ class PointViewModel @Inject constructor(
                 )
             }
         }.onFailure { error ->
-            if (state.selectedType != type || state.selectedMonth != month) return@intent
+            if (state.selectedMonth != month || state.selectedType != type) return@intent
             reduce { state.copy(isLoading = false, error = error.message ?: "포인트 내역을 불러올 수 없습니다") }
         }
     }
@@ -258,37 +265,10 @@ class PointViewModel @Inject constructor(
                 isLoading = true,
                 histories = emptyList(),
                 page = 1,
-                hasMore = true,
-                error = null
+                hasMore = true
             )
         }
-
-        val (startDate, endDate) = dateRangeOf(month)
-
-        // 잔액은 월과 무관해 첫 로드·새로고침에서만 받음
-        val type = state.selectedType
-        val historyResult = pointRepository.getHistory(
-            type = type,
-            page = 1,
-            limit = 20,
-            startDate = startDate,
-            endDate = endDate
-        )
-        if (state.selectedMonth != month || state.selectedType != type) return@intent
-
-        historyResult
-            .onSuccess { result ->
-                reduce {
-                    state.copy(
-                        isLoading = false,
-                        histories = result.histories,
-                        page = result.page,
-                        hasMore = result.hasMore)
-                }
-            }
-            .onFailure { error ->
-                reduce { state.copy(isLoading = false, error = error.message ?: "포인트 내역을 불러올 수 없습니다") }
-            }
+        loadHistory()
     }
 
     private fun showMonthPicker() = intent {

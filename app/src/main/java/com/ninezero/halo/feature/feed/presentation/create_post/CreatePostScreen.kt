@@ -9,8 +9,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,7 +53,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -70,13 +66,16 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.ninezero.halo.R
+import com.ninezero.halo.core.ui.components.bottomsheet.rememberHaloSheetState
 import com.ninezero.halo.core.ui.components.button.GlassActionButton
 import com.ninezero.halo.core.ui.components.button.GlassIconButton
+import com.ninezero.halo.core.ui.components.button.PillButtonTone
 import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
 import com.ninezero.halo.core.ui.components.media.Avatar
@@ -84,16 +83,18 @@ import com.ninezero.halo.core.ui.components.media.MediaPreviewSizes
 import com.ninezero.halo.core.ui.components.media.SelectedMediaRow
 import com.ninezero.halo.core.ui.components.modifiers.BringIntoViewGap
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
+import com.ninezero.halo.core.ui.components.modifiers.blockTouches
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
+import com.ninezero.halo.core.ui.components.post.PostLayout
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.core.util.createCameraImageUri
 import com.ninezero.halo.core.util.showToast
 import com.ninezero.halo.feature.feed.presentation.components.AttachButtonRow
-import com.ninezero.halo.feature.feed.presentation.components.CreatePostBottomBar
-import com.ninezero.halo.feature.feed.presentation.components.PostDraftBottomSheet
-import com.ninezero.halo.feature.feed.presentation.components.PostSettingsBottomSheet
-import com.ninezero.halo.feature.feed.presentation.components.hasSettingsOptions
+import com.ninezero.halo.feature.feed.presentation.create_post.components.CreatePostBottomBar
+import com.ninezero.halo.feature.feed.presentation.create_post.components.PostDraftBottomSheet
+import com.ninezero.halo.feature.feed.presentation.create_post.components.PostSettingsBottomSheet
+import com.ninezero.halo.feature.feed.presentation.create_post.components.hasSettingsOptions
 import com.ninezero.halo.feature.tag.presentation.TagBottomSheet
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -167,20 +168,19 @@ internal fun CreatePostScreenContent(
     var showDraftSaveDialog by remember { mutableStateOf(false) }
     var showExitConfirmDialog by remember { mutableStateOf(false) }
     val hasContent = state.content.isNotBlank()
-    val hasAnyContent = state.content.isNotBlank() || state.selectedMediaUris.isNotEmpty()
-    // 수정 모드는 바뀐 게 있을 때만 확인
+    val hasAnyContent = hasContent || state.selectedMediaUris.isNotEmpty()
     val hasEditChanges = state.content != state.originalContent ||
         state.selectedMediaUris.map { it.toString() } != state.originalMediaItems.map { it.url } ||
         state.tags.isNotEmpty()
     val confirmExit = if (state.isEditMode) hasEditChanges else hasAnyContent
-    val draftSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val tagSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val settingsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val draftSheetState = rememberHaloSheetState()
+    val tagSheetState = rememberHaloSheetState()
+    val settingsSheetState = rememberHaloSheetState()
     val contentFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
 
-    // 신규 작성만 본문 자동 focus + 키보드
+    // 새 글만 본문에 포커스와 키보드
     LaunchedEffect(Unit) {
         if (!state.isEditMode) {
             contentFocusRequester.requestFocus()
@@ -188,7 +188,7 @@ internal fun CreatePostScreenContent(
         }
     }
 
-    // 임시 저장 시트가 닫히면 키보드를 내렸었더라도 본문으로 돌아감
+    // 임시 저장 시트를 닫으면 본문에 다시 포커스
     val windowInfo = LocalWindowInfo.current
     var draftSheetWasOpen by remember { mutableStateOf(false) }
     LaunchedEffect(state.showDraftBottomSheet) {
@@ -196,13 +196,12 @@ internal fun CreatePostScreenContent(
             draftSheetWasOpen = true
         } else if (draftSheetWasOpen) {
             draftSheetWasOpen = false
-            snapshotFlow { windowInfo.isWindowFocused }.first { it }  // 시트 창이 사라진 뒤
+            snapshotFlow { windowInfo.isWindowFocused }.first { it }  // 시트가 완전히 닫힌 뒤
             contentFocusRequester.requestFocus()
             keyboardController?.show()
         }
     }
 
-    // 시스템 back도 X 버튼과 같은 확인
     BackHandler {
         if (confirmExit) {
             showExitConfirmDialog = true
@@ -211,11 +210,7 @@ internal fun CreatePostScreenContent(
         }
     }
 
-    val horizontalPadding = 8.dp
-    val avatarSize = 40.dp
-    val avatarSpacing = 12.dp
-    val contentStartPadding = horizontalPadding + avatarSize + avatarSpacing  // 8 + 40 + 12 = 60dp
-    val bottomBarHeight = 56.dp  // CreatePostBottomBar 콘텐츠 높이
+    val bottomBarHeight = 56.dp
     val placeholderColor = MaterialTheme.colorScheme.surfaceVariant
 
     // 카메라 촬영용 임시 URI
@@ -252,7 +247,7 @@ internal fun CreatePostScreenContent(
             .fillMaxSize()
             .background(backgroundColor)
     ) {
-        // 스크롤 컨텐츠
+        // 스크롤 콘텐츠
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -260,24 +255,22 @@ internal fun CreatePostScreenContent(
                 .imePadding()
                 .verticalScroll(scrollState)
         ) {
-            // 헤더 높이만큼 spacer
             Spacer(modifier = Modifier.height(headerHeight + 16.dp))
 
             // 프로필 + 텍스트 입력 영역
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = horizontalPadding)
+                    .padding(horizontal = PostLayout.SidePadding)
                     .padding(top = 12.dp)
             ) {
-                // 내 프로필 사진
                 Avatar(
-                    model = state.myProfile?.avatarThumbUrl ?: state.myProfile?.avatarUrl,
-                    size = avatarSize,
+                    model = state.myProfile?.smallAvatarUrl,
+                    size = PostLayout.AvatarSize,
                     contentDescription = "내 프로필"
                 )
 
-                Spacer(modifier = Modifier.width(avatarSpacing))
+                Spacer(modifier = Modifier.width(PostLayout.AvatarSpacing))
 
                 // 입력 영역
                 Column(modifier = Modifier.weight(1f)) {
@@ -290,6 +283,8 @@ internal fun CreatePostScreenContent(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
 
@@ -301,7 +296,7 @@ internal fun CreatePostScreenContent(
                                     .padding(end = 8.dp)
                                     .size(18.dp)
                                     .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
+                                        interactionSource = null,
                                         indication = null
                                     ) { showClearDialog = true },
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -311,7 +306,7 @@ internal fun CreatePostScreenContent(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    // hint·text 수직 정렬 일치
+                    // 힌트와 입력 글자의 높이를 맞춤
                     val contentTextStyle = MaterialTheme.typography.bodyMedium.copy(
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                         lineHeightStyle = LineHeightStyle(
@@ -328,20 +323,19 @@ internal fun CreatePostScreenContent(
                         )
                     }
 
-                    // 커서 따라 스크롤, 하단 바 높이만큼 여유
+                    // 커서가 하단 바에 가리지 않게 스크롤
                     val bringIntoViewRequester = remember { BringIntoViewRequester() }
                     var contentLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
                     var isContentFocused by remember { mutableStateOf(false) }
                     val imeBottom = WindowInsets.ime.getBottom(density)
                     LaunchedEffect(isContentFocused, contentFieldValue.text, contentFieldValue.selection.start, imeBottom) {
                         if (!isContentFocused || imeBottom <= 0) return@LaunchedEffect
-                        // 텍스트 변경 직후엔 한 프레임 뒤 커서 사용
+                        // 글자가 바뀐 직후라 한 프레임 뒤에 계산
                         withFrameNanos {}
                         val cursorRect = contentLayoutResult?.let { layout ->
                             val offset = contentFieldValue.selection.start.coerceIn(0, layout.layoutInput.text.length)
                             runCatching { layout.getCursorRect(offset) }.getOrNull()
                         } ?: return@LaunchedEffect
-                        // 예약 공간
                         val hasContentBelowField = state.tags.isNotEmpty() ||
                             state.selectedSectionTagId != null ||
                             state.selectedMediaUris.isNotEmpty()
@@ -389,7 +383,7 @@ internal fun CreatePostScreenContent(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Row(
-                    modifier = Modifier.padding(horizontal = contentStartPadding),
+                    modifier = Modifier.padding(horizontal = PostLayout.ContentStart),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     state.sectionTags.find { it.id == state.selectedSectionTagId }?.let { sectionTag ->
@@ -411,12 +405,12 @@ internal fun CreatePostScreenContent(
                 }
             }
 
-            // 선택된 미디어 미리보기
+            // 선택한 미디어 미리보기
             if (state.selectedMediaUris.isNotEmpty()) {
                 SelectedMediaRow(
                     uris = state.selectedMediaUris,
-                    startPadding = contentStartPadding,
-                    endPadding = horizontalPadding,
+                    startPadding = PostLayout.ContentStart,
+                    endPadding = PostLayout.SidePadding,
                     placeholderColor = placeholderColor,
                     sizes = MediaPreviewSizes.Post,
                     onRemove = { onIntent(CreatePostIntent.RemoveMedia(it)) }
@@ -425,12 +419,11 @@ internal fun CreatePostScreenContent(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 이미지/동영상/카메라 첨부 버튼
             AttachButtonRow(
-                startPadding = contentStartPadding,
+                startPadding = PostLayout.ContentStart,
                 showVideoButton = !state.isCommunityMode,
                 onImageClick = {
-                    // 커뮤니티는 이미지만 허용 → 피커도 이미지 전용
+                    // 커뮤니티는 이미지만 허용
                     imagePickerLauncher.launch(
                         PickVisualMediaRequest(
                             if (state.isCommunityMode) {
@@ -457,11 +450,9 @@ internal fun CreatePostScreenContent(
                 }
             )
 
-            // 하단 바 높이만큼 여백
             Spacer(modifier = Modifier.height(bottomBarHeight + 8.dp))
         }
 
-        // 헤더
         CreatePostHeader(
             state = state,
             hazeState = hazeState,
@@ -485,11 +476,10 @@ internal fun CreatePostScreenContent(
             onSubmitClick = { onIntent(CreatePostIntent.SubmitPost) }
         )
 
-        // 하단 바
         CreatePostBottomBar(
             hazeState = hazeState,
             backgroundColor = backgroundColor,
-            // 수정 API가 티어·섹션을 안 받아 숨김
+            // 수정할 때는 멤버십 등급과 섹션을 바꿀 수 없음
             showSettingsButton = !state.isEditMode && hasSettingsOptions(
                 isCreator = state.myProfile?.isCreator == true,
                 isCommunityMode = state.isCommunityMode
@@ -507,6 +497,7 @@ internal fun CreatePostScreenContent(
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .imePadding()
@@ -534,7 +525,7 @@ internal fun CreatePostScreenContent(
     )
 }
 
-/** 상단 바: 닫기·제목·임시 저장·게시 */
+/** 톱바: 닫기·제목·임시 저장·게시 */
 @Composable
 private fun CreatePostHeader(
     state: CreatePostState,
@@ -550,9 +541,7 @@ private fun CreatePostHeader(
         modifier = Modifier
             .fillMaxWidth()
             .haloBlur(hazeState, HaloBlurs.fadeDown(backgroundColor))
-            .pointerInput(Unit) {
-                detectTapGestures { /* 터치 이벤트 소비 */ }
-            }
+            .blockTouches()
             .onGloballyPositioned { coordinates ->
                 onHeightMeasured(with(density) { coordinates.size.height.toDp() })
             }
@@ -564,13 +553,11 @@ private fun CreatePostHeader(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // X 버튼
             GlassIconButton(
                 onClick = onCloseClick,
-                icon = painterResource(R.drawable.ic_close),
+                icon = R.drawable.ic_close,
                 contentDescription = "닫기",
-                hazeState = hazeState,
-                backgroundColor = backgroundColor
+                hazeState = hazeState
             )
 
             Spacer(modifier = Modifier.width(12.dp))
@@ -590,14 +577,13 @@ private fun CreatePostHeader(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // 임시 저장 버튼, 수정 모드 숨김
+            // 임시 저장 버튼
             if (!state.isEditMode) {
                 GlassIconButton(
                     onClick = onDraftClick,
-                    icon = painterResource(R.drawable.ic_save_draft),
+                    icon = R.drawable.ic_save_draft,
                     contentDescription = "임시 저장",
-                    hazeState = hazeState,
-                    backgroundColor = backgroundColor
+                    hazeState = hazeState
                 )
 
                 Spacer(modifier = Modifier.width(12.dp))
@@ -643,10 +629,10 @@ private fun CreatePostDialogs(
     val focusManager = LocalFocusManager.current
     if (showClearDialog) {
         ConfirmDialog(
-            title = "포스트를 삭제하시겠어요?",
+            title = "작성한 내용을 삭제하시겠어요?",
             confirmText = "삭제",
             dismissText = "취소",
-            confirmColor = MaterialTheme.colorScheme.error,
+            confirmTone = PillButtonTone.Destructive,
             onConfirm = {
                 onIntent(CreatePostIntent.UpdateContent(""))
                 onIntent(CreatePostIntent.ClearAllMedia)
@@ -662,7 +648,7 @@ private fun CreatePostDialogs(
             confirmText = "저장",
             dismissText = "저장 안 함",
             neutralText = "계속 수정",
-            dismissColor = MaterialTheme.colorScheme.error,
+            dismissTone = PillButtonTone.Destructive,
             onConfirm = {
                 onDismissDraftSave()
                 onIntent(CreatePostIntent.SaveDraft(openDraftsAfterSave = true))
@@ -678,13 +664,12 @@ private fun CreatePostDialogs(
     }
 
     if (showExitConfirmDialog && isEditMode) {
-        // 수정은 임시저장 대상 아님
         ConfirmDialog(
             title = "수정을 취소할까요?",
             message = "변경한 내용은 저장되지 않습니다",
             confirmText = "나가기",
             dismissText = "계속 수정",
-            confirmColor = MaterialTheme.colorScheme.error,
+            confirmTone = PillButtonTone.Destructive,
             onConfirm = {
                 focusManager.clearFocus(force = true)
                 onDismissExit()
@@ -700,11 +685,11 @@ private fun CreatePostDialogs(
             confirmText = "저장",
             dismissText = "저장 안 함",
             neutralText = "계속 수정",
-            dismissColor = MaterialTheme.colorScheme.error,
+            dismissTone = PillButtonTone.Destructive,
             onConfirm = {
                 focusManager.clearFocus(force = true)
                 onDismissExit()
-                // 저장이 끝난 뒤 나감, 먼저 나가면 글 유실
+                // 저장 전에 나가면 글이 사라지므로 저장 후 나가기
                 onIntent(CreatePostIntent.SaveDraft(exitAfterSave = true))
             },
             onDismiss = {
@@ -731,7 +716,6 @@ private fun CreatePostSheets(
     if (state.showDraftBottomSheet) {
         PostDraftBottomSheet(
             drafts = state.drafts,
-            isLoading = state.isDraftLoading,
             showDeletedSnackbar = state.showDraftDeletedSnackbar,
             sheetState = draftSheetState,
             onDraftClick = { draft -> onIntent(CreatePostIntent.LoadDraft(draft)) },
@@ -776,4 +760,3 @@ private fun CreatePostSheets(
         )
     }
 }
-

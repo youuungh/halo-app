@@ -36,11 +36,12 @@ import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
 import com.ninezero.halo.core.ui.components.list.ListErrorState
 import com.ninezero.halo.core.ui.components.loading.CenteredLoadingIndicator
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicatorSize
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationPadding
+import com.ninezero.halo.core.ui.components.section.SettingsDivider
+import com.ninezero.halo.core.ui.components.section.SettingsGroup
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.feature.notification.presentation.notification_settings.components.NotificationSettingsToggleItem
-import com.ninezero.halo.feature.notification.presentation.notification_settings.components.SettingsDivider
-import com.ninezero.halo.feature.notification.presentation.notification_settings.components.SettingsGroup
 import com.ninezero.halo.feature.notification.presentation.notification_settings.components.SettingsGroupLabel
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -50,10 +51,10 @@ import org.orbitmvi.orbit.compose.collectSideEffect
 @Composable
 fun NotificationSettingsScreen(
     onNavigateBack: () -> Unit,
-    onNavigateToCreatorNotifications: () -> Unit = {},
+    onNavigateToCreatorNotifications: () -> Unit,
     viewModel: NotificationSettingsViewModel = hiltViewModel()
 ) {
-    val state = viewModel.collectAsState().value
+    val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     viewModel.collectSideEffect { sideEffect ->
@@ -71,16 +72,16 @@ fun NotificationSettingsScreen(
 
     NotificationSettingsScreenContent(
         state = state,
-        snackbarHostState = snackbarHostState,
-        onIntent = viewModel::onIntent
+        onIntent = viewModel::onIntent,
+        snackbarHostState = snackbarHostState
     )
 }
 
 @Composable
 internal fun NotificationSettingsScreenContent(
     state: NotificationSettingsState,
-    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    onIntent: (NotificationSettingsIntent) -> Unit = {}
+    onIntent: (NotificationSettingsIntent) -> Unit = {},
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     val hazeState = remember { HazeState() }
     val backgroundColor = MaterialTheme.colorScheme.background
@@ -126,6 +127,7 @@ internal fun NotificationSettingsScreenContent(
                         .fillMaxSize()
                         .hazeSource(hazeState)
                         .verticalScroll(rememberScrollState())
+                        .buttonNavigationPadding()
                         .padding(top = headerHeight + 8.dp)
                         .padding(horizontal = 16.dp)
                 ) {
@@ -142,7 +144,7 @@ internal fun NotificationSettingsScreenContent(
                     SettingsGroup {
                         NotificationSettingsToggleItem(
                             title = "소셜",
-                            description = "팔로우, 좋아요, 댓글, 답글, 멘션",
+                            description = "팔로우, 좋아요, 댓글, 답글, 언급",
                             checked = state.socialEnabled,
                             enabled = categoryControlsEnabled,
                             onCheckedChange = { onIntent(NotificationSettingsIntent.ToggleSocial(it)) }
@@ -189,7 +191,7 @@ internal fun NotificationSettingsScreenContent(
                         )
                     }
 
-                    // 크리에이터별 알림은 마스터와 따로
+                    // 크리에이터별 알림 설정
                     Spacer(modifier = Modifier.height(16.dp))
                     SettingsGroup {
                         CreatorNotificationsRow(
@@ -211,6 +213,7 @@ internal fun NotificationSettingsScreenContent(
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
@@ -228,7 +231,7 @@ private fun CreatorNotificationsRow(onClick: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurface
                 )
             ) { onClick() }
-            .heightIn(min = 56.dp)  // 한 줄 목록 높이
+            .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

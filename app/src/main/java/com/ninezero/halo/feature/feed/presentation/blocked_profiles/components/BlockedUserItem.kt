@@ -35,7 +35,7 @@ fun BlockedUserItem(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Avatar(
-            model = user.avatarThumbUrl ?: user.avatarUrl,
+            model = user.smallAvatarUrl,
             size = 36.dp
         )
 
@@ -43,7 +43,7 @@ fun BlockedUserItem(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = user.displayName ?: user.username,
+                text = user.name,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onBackground,
@@ -73,7 +73,7 @@ private fun BlockedUserItemPreview() {
             user = UserSummary(
                 id = 1,
                 username = "blocked_user1",
-                displayName = "차단된 유저 1",
+                displayName = "차단된 사용자 1",
                 avatarUrl = null
             ),
             onClick = {},

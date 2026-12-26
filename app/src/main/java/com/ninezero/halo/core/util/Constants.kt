@@ -32,6 +32,13 @@ object Constants {
         const val COUPON_EXPIRING_SOON_DAYS = 7
     }
 
+    // 스낵바 버튼 문구, 눌린 버튼 구분에도 사용
+    object SnackbarAction {
+        const val OPEN_CHAT = "채팅 열기"
+        const val OPEN_CART = "보러가기"
+        const val RETRY = "재시도"
+    }
+
     // 비밀번호·사용자명 규칙
     object Auth {
         const val MIN_PASSWORD_LENGTH = 8

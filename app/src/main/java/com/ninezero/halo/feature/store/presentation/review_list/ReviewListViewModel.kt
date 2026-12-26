@@ -38,7 +38,6 @@ class ReviewListViewModel @Inject constructor(
     private val highlightReviewId: Int? = savedStateHandle.get<Int>("highlightReviewId")
     private var highlightEnsured = false
 
-    // init에서 즉시 로드하므로 초기 상태를 로딩으로 둠
     override val container: OrbitContainer<ReviewListState, ReviewListState, ReviewListSideEffect> =
         orbitContainer(ReviewListState(isLoading = true, highlightReviewId = highlightReviewId))
 
@@ -50,7 +49,6 @@ class ReviewListViewModel @Inject constructor(
         observeStoreEvents()
     }
 
-    // 하위 화면에서 바뀐 항목만 반영
     private fun observeStoreEvents() {
         storeEventBus.events
             .onEach { event ->
@@ -69,7 +67,7 @@ class ReviewListViewModel @Inject constructor(
             .launchIn(viewModelScope)
     }
 
-    private fun loadCurrentUserId() = intent {  // 내 리뷰 더보기 표시 판단
+    private fun loadCurrentUserId() = intent {  // 내 리뷰에 더보기 버튼을 표시하기 위함
         val userId = getCurrentUserIdUseCase()
         reduce { state.copy(currentUserId = userId) }
     }
@@ -96,7 +94,7 @@ class ReviewListViewModel @Inject constructor(
         reduce { state.copy(isLoading = true, error = null, nextCursor = null) }
 
         val sortBy = state.sortBy
-        val (summaryResult, reviewsResult) = coroutineScope {
+        val [summaryResult, reviewsResult] = coroutineScope {
             val summary = async { getReviewSummaryUseCase(productId) }
             val reviews = async { getProductReviewsUseCase(productId, sortBy = sortBy.apiValue) }
             summary.await() to reviews.await()
@@ -114,8 +112,7 @@ class ReviewListViewModel @Inject constructor(
                     reviewSummary = summary,
                     isLoading = false,
                     hasMore = reviews.nextCursor != null,
-                    nextCursor = reviews.nextCursor,
-                    totalReviews = summary.totalReviews
+                    nextCursor = reviews.nextCursor
                 )
             }
             ensureHighlightReviewLoaded()
@@ -126,13 +123,13 @@ class ReviewListViewModel @Inject constructor(
                 state.copy(
                     isLoading = false,
                     error = errorMessage,
-                    snackbarState = SnackbarState(errorMessage)
+                    snackbarState = SnackbarState(errorMessage, isSystem = true)
                 )
             }
         }
     }
 
-    /** 하이라이트 리뷰까지 페이지 로드 */
+    /** 강조할 리뷰가 나올 때까지 페이지 로드 */
     private fun ensureHighlightReviewLoaded() = intent {
         val targetId = state.highlightReviewId ?: return@intent
         if (highlightEnsured) return@intent
@@ -148,7 +145,7 @@ class ReviewListViewModel @Inject constructor(
                 sortBy = sortBy.apiValue
             ).getOrNull() ?: break
             attempts++
-            // 그사이 새로 받았으면 새 목록에서 다시 찾음
+            // 그사이 목록이 바뀌었으면 처음부터 다시 찾음
             if (listGeneration.current() != generation || state.sortBy != sortBy) continue
             reduce {
                 state.copy(
@@ -164,7 +161,7 @@ class ReviewListViewModel @Inject constructor(
         }
     }
 
-    private fun loadMore(): Job = intent {  // 자기를 다시 불러 타입 명시
+    private fun loadMore(): Job = intent {
         if (state.isLoadingMore || state.isLoading || !state.hasMore) return@intent
 
         reduce { state.copy(isLoadingMore = true) }
@@ -179,7 +176,7 @@ class ReviewListViewModel @Inject constructor(
             .onSuccess { result ->
                 if (state.sortBy != sortBy || listGeneration.current() != generation) {
                     reduce { state.copy(isLoadingMore = false) }
-                    // 목록 수가 그대로라 트리거 대신 다시 요청
+                    // 목록 수가 같으면 자동으로 더 불러오지 않아 직접 요청
                     if (state.sortBy == sortBy && state.hasMore) loadMore()
                     return@intent
                 }
@@ -196,7 +193,7 @@ class ReviewListViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         isLoadingMore = false,
-                        snackbarState = SnackbarState(error.message ?: "더 불러오기 실패")
+                        snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")
                     )
                 }
             }
@@ -207,12 +204,11 @@ class ReviewListViewModel @Inject constructor(
         if (state.isLoading || state.isRefreshing) return@intent
         val sortBy = state.sortBy
         val summary = getReviewSummaryUseCase(productId).getOrNull()
-        // 별점순은 새 리뷰가 앞에 오지 않아 요약만 갱신
+        // 최신순일 때만 목록 갱신, 별점순은 요약만
         if (sortBy != ReviewSortType.RECENT) {
             reduce {
                 state.copy(
-                    reviewSummary = summary ?: state.reviewSummary,
-                    totalReviews = summary?.totalReviews ?: state.totalReviews
+                    reviewSummary = summary ?: state.reviewSummary
                 )
             }
             return@intent
@@ -222,14 +218,13 @@ class ReviewListViewModel @Inject constructor(
             listGeneration.next()
             reduce {
                 val merged = state.reviews.mergeFreshHead(result.items) { it.id }
-                // 뒷부분을 이어 붙였으면 다음 커서도 그대로
+                // 기존 목록을 이어 붙였으면 커서도 그대로 사용
                 val keepsTail = merged.size > result.items.size
                 state.copy(
                     reviews = merged,
                     hasMore = if (keepsTail) state.hasMore else result.nextCursor != null,
                     nextCursor = if (keepsTail) state.nextCursor else result.nextCursor,
                     reviewSummary = summary ?: state.reviewSummary,
-                    totalReviews = summary?.totalReviews ?: state.totalReviews,
                     error = null
                 )
             }
@@ -240,7 +235,7 @@ class ReviewListViewModel @Inject constructor(
         reduce { state.copy(isRefreshing = true, error = null) }
 
         val sortBy = state.sortBy
-        val (summaryResult, reviewsResult) = coroutineScope {
+        val [summaryResult, reviewsResult] = coroutineScope {
             val summary = async { getReviewSummaryUseCase(productId) }
             val reviews = async { getProductReviewsUseCase(productId, sortBy = sortBy.apiValue) }
             summary.await() to reviews.await()
@@ -261,8 +256,7 @@ class ReviewListViewModel @Inject constructor(
                     reviewSummary = summary,
                     isRefreshing = false,
                     hasMore = reviews.nextCursor != null,
-                    nextCursor = reviews.nextCursor,
-                    totalReviews = summary.totalReviews
+                    nextCursor = reviews.nextCursor
                 )
             }
         } else {
@@ -271,7 +265,8 @@ class ReviewListViewModel @Inject constructor(
                     isRefreshing = false,
                     snackbarState = SnackbarState(
                         (reviewsResult.exceptionOrNull() ?: summaryResult.exceptionOrNull())?.message
-                            ?: "리뷰를 불러올 수 없습니다"
+                            ?: "새로고침에 실패했습니다",
+                        isSystem = true
                     )
                 )
             }
@@ -280,7 +275,7 @@ class ReviewListViewModel @Inject constructor(
 
     private fun changeSortBy(sortBy: ReviewSortType) = intent {
         if (state.sortBy == sortBy) return@intent
-        listGeneration.next()  // 옛 정렬로 진행 중이던 더보기 버림
+        listGeneration.next()  // 이전 정렬의 더보기 응답 무시
         reduce { state.copy(sortBy = sortBy) }
         loadReviews()
     }
@@ -342,8 +337,7 @@ class ReviewListViewModel @Inject constructor(
                     .onSuccess { summary ->
                         reduce {
                             state.copy(
-                                reviewSummary = summary,
-                                totalReviews = summary.totalReviews
+                                reviewSummary = summary
                             )
                         }
                     }
@@ -352,7 +346,7 @@ class ReviewListViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         selectedReview = null,
-                        snackbarState = SnackbarState(error.message ?: "삭제 실패")
+                        snackbarState = SnackbarState(error.message ?: "삭제에 실패했습니다")
                     )
                 }
             }

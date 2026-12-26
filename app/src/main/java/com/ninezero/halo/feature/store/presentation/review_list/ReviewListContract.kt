@@ -22,8 +22,6 @@ data class ReviewListState(
     val sortBy: ReviewSortType = ReviewSortType.RECENT,
     val nextCursor: String? = null,
     val hasMore: Boolean = false,
-    val totalReviews: Int = 0,
-    // 내 리뷰 관리
     val currentUserId: Int? = null,
     val selectedReview: Review? = null,
     val showOptionSheet: Boolean = false,
@@ -45,7 +43,7 @@ sealed interface ReviewListIntent {
     data object ConfirmDelete : ReviewListIntent
     data object NavigateBack : ReviewListIntent
     data class EditReview(val review: Review) : ReviewListIntent
-    // Snackbar
+    // 스낵바
     data object SnackbarDismissed : ReviewListIntent
 }
 

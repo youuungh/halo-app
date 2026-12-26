@@ -20,18 +20,18 @@ class AppUpdateViewModel @Inject constructor(
     override val container: OrbitContainer<AppUpdateState, AppUpdateState, AppUpdateSideEffect> =
         orbitContainer(AppUpdateState(currentVersion = appUpdateRepository.currentVersion))
 
-    private var launchChecked = false  // 메인 화면이 다시 보여도 한 번만
+    private var launchChecked = false  // 앱을 켰을 때 한 번만 확인
     private var downloadJob: Job? = null
 
     fun onIntent(intent: AppUpdateIntent) {
         when (intent) {
-            AppUpdateIntent.CheckOnLaunch -> checkOnLaunch()
-            AppUpdateIntent.Check -> check()
-            AppUpdateIntent.OpenSheet -> openSheet()
+            is AppUpdateIntent.CheckOnLaunch -> checkOnLaunch()
+            is AppUpdateIntent.Check -> check()
+            is AppUpdateIntent.OpenSheet -> openSheet()
             is AppUpdateIntent.StartUpdate -> startUpdate(intent.canInstall)
-            AppUpdateIntent.OpenInstallSettings -> openInstallSettings()
-            AppUpdateIntent.Later -> later()
-            AppUpdateIntent.CloseSheet -> closeSheet()
+            is AppUpdateIntent.OpenInstallSettings -> openInstallSettings()
+            is AppUpdateIntent.Later -> later()
+            is AppUpdateIntent.CloseSheet -> closeSheet()
         }
     }
 

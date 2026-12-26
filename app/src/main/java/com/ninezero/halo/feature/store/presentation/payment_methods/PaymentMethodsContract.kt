@@ -7,13 +7,13 @@ data class PaymentMethodsState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val billingCard: BillingCard? = null,
-    val hasAutoRenew: Boolean = false,  // 자동결제 켜진 멤버십 구독 있음
+    val hasAutoRenew: Boolean = false,  // 자동 갱신 중인 구독이 있는지 여부
     val error: String? = null,
     val showDeleteDialog: Boolean = false,
     // 카드 등록 WebView
     val showRegisterWebView: Boolean = false,
     val registerWebViewUrl: String? = null,
-    val isRegistering: Boolean = false,  // 웹뷰 뒤 카드 발급 대기
+    val isRegistering: Boolean = false,  // 카드 등록 결과를 기다리는 중
     val snackbarState: SnackbarState? = null
 )
 

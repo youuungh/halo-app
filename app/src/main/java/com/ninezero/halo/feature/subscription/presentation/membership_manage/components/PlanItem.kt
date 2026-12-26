@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -27,7 +25,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,11 +39,12 @@ import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
 import com.ninezero.halo.core.ui.components.modifiers.cardBorder
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.CardShape
 import com.ninezero.halo.core.ui.theme.HaloTheme
 import com.ninezero.halo.core.util.toFormattedCount
+import com.ninezero.halo.core.util.toFormattedPrice
 import com.ninezero.halo.feature.subscription.domain.model.SubscriptionPlan
 import com.ninezero.halo.feature.subscription.domain.model.SubscriptionPlanTier
 
@@ -56,7 +54,6 @@ internal fun PlanItem(
     onMoreOptions: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val numberFormat = rememberKoreanNumberFormat()
     var isBenefitsExpanded by rememberSaveable(plan.id) { mutableStateOf(false) }
     val chevronRotation by animateFloatAsState(
         targetValue = if (isBenefitsExpanded) 180f else 0f,
@@ -91,7 +88,7 @@ internal fun PlanItem(
                     .size(32.dp)
                     .clip(CircleShape)
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = null,
                         indication = null
                     ) { onMoreOptions() }
                     .bounceClick(),
@@ -110,7 +107,7 @@ internal fun PlanItem(
             // 가격
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    text = "${numberFormat.format(plan.price)}원",
+                    text = plan.price.toFormattedPrice(),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -142,7 +139,7 @@ internal fun PlanItem(
                     modifier = Modifier
                         .padding(top = 6.dp)
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = null,
                             indication = null
                         ) { isBenefitsExpanded = !isBenefitsExpanded }
                         .padding(vertical = 2.dp),
@@ -177,11 +174,7 @@ internal fun PlanItem(
                 }
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
+            HaloDivider(modifier = Modifier.padding(top = 12.dp, bottom = 10.dp))
 
             // 구독자 수
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -202,7 +195,6 @@ internal fun PlanItem(
     }
 }
 
-/** 혜택을 두 열 체크 목록으로 */
 @Composable
 private fun BenefitGrid(
     benefits: List<String>,

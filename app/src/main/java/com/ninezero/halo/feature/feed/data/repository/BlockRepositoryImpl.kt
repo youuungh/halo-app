@@ -10,7 +10,9 @@ import com.ninezero.halo.feature.feed.domain.event.BlockEventBus
 import com.ninezero.halo.feature.feed.domain.model.BlockRelation
 import com.ninezero.halo.feature.feed.domain.repository.BlockRepository
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class BlockRepositoryImpl @Inject constructor(
     private val api: BlockApi,
     private val blockEventBus: BlockEventBus,
@@ -23,7 +25,7 @@ class BlockRepositoryImpl @Inject constructor(
         }.map { response ->
             response.isBlocked
         }.onSuccess { isBlocked ->
-            // 채팅방 진입 시 차단 안내를 바로 그리도록 캐시 먼저
+            // 채팅방에서 바로 보이도록 캐시부터 변경
             cachedChatRoomDao.setBlockedByMe(userId, isBlocked)
             if (isBlocked) {
                 blockEventBus.emitBlocked(userId)

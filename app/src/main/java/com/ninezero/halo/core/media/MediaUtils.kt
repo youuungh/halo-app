@@ -31,7 +31,7 @@ object MediaUtils {
     // 이미지 압축 설정
     private const val MAX_IMAGE_DIMENSION = 1920
     private const val IMAGE_QUALITY = 80
-    // 이보다 긴 사진은 글자 보존으로 원본
+    // 이보다 긴 사진은 글자가 깨져 압축 안 함
     private const val MAX_COMPRESS_ASPECT_RATIO = 3
 
     // 원본 업로드 때 지우는 촬영 위치 태그
@@ -47,18 +47,18 @@ object MediaUtils {
     // 파일 크기 제한
     const val MAX_CHAT_IMAGE_SIZE = 10 * 1024 * 1024L  // 10MB
     const val MAX_CHAT_VIDEO_SIZE = 50 * 1024 * 1024L  // 50MB
-    const val MAX_CHAT_FILE_SIZE = 20 * 1024 * 1024L   // 20MB
+    const val MAX_CHAT_FILE_SIZE = 20 * 1024 * 1024L  // 20MB
     const val MAX_IMAGES_PER_MESSAGE = 10
 
     // 허용된 MIME 타입
     val ALLOWED_IMAGE_TYPES = setOf(
-        "image/jpeg", "image/png", "image/gif", "image/webp"
+        "image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif"
     )
     val ALLOWED_VIDEO_TYPES = setOf(
         "video/mp4", "video/quicktime", "video/x-msvideo"
     )
 
-    fun resolveMimeType(context: Context, uri: Uri): String {  // file은 확장자로 보강
+    fun resolveMimeType(context: Context, uri: Uri): String {  // file URI는 확장자로 판별
         context.contentResolver.getType(uri)?.let { return it }
         val extension = uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
         if (!extension.isNullOrEmpty()) {
@@ -67,7 +67,7 @@ object MediaUtils {
         return "application/octet-stream"
     }
 
-    fun fileExtension(fileName: String): String =  // 중복 접미사 무시
+    fun fileExtension(fileName: String): String =  // 뒤에 붙은 ' (1)' 등은 제외
         fileName.substringAfterLast('.', "").takeWhile { it.isLetterOrDigit() }.uppercase()
 
     data class FileInfo(
@@ -79,8 +79,7 @@ object MediaUtils {
 
     fun getFileInfo(context: Context, uri: Uri): FileInfo? {
         return try {
-            // file:// file URI는 File에서 직접 추출
-            // 한글 파일명 대비 File.extension
+            // file URI는 한글 파일명 때문에 File에서 직접 읽음
             if (uri.scheme == "file") {
                 val file = File(uri.path ?: return null)
                 val mimeType = MimeTypeMap.getSingleton()
@@ -116,49 +115,6 @@ object MediaUtils {
         }
     }
 
-    private fun getMimeTypeFromUri(uri: Uri): String? {
-        val extension = MimeTypeMap.getFileExtensionFromUrl(uri.toString())
-        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
-    }
-
-    /** 서브샘플링 디코드 */
-    private suspend fun decodeScaledBitmap(  // 실패 시 null
-        context: Context,
-        uri: Uri,
-        maxSize: Int,
-        scale: Scale
-    ): Bitmap? {
-        val request = ImageRequest.Builder(context)
-            .data(uri)
-            .size(maxSize)
-            .scale(scale)
-            .precision(Precision.INEXACT)  // 축소만, 업스케일 없음
-            .allowHardware(false)  // 소프트웨어 비트맵 필요
-            // 업로드용 대형 비트맵이 UI 이미지 캐시를 밀어내지 않도록
-            .memoryCachePolicy(CachePolicy.DISABLED)
-            .diskCachePolicy(CachePolicy.DISABLED)
-            .build()
-
-        return (context.imageLoader.execute(request) as? SuccessResult)?.image?.toBitmap()
-    }
-
-    private suspend fun compressImage(context: Context, uri: Uri): ByteArray? = withContext(Dispatchers.IO) {  // 최대 1920px JPEG 80%
-        try {
-            val bitmap = decodeScaledBitmap(context, uri, MAX_IMAGE_DIMENSION, Scale.FIT)
-                ?: return@withContext null
-
-            ByteArrayOutputStream().use { outputStream ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, IMAGE_QUALITY, outputStream)
-                outputStream.toByteArray()
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.e(e, "이미지 압축 실패: $uri")
-            null
-        }
-    }
-
     /** 업로드용 multipart 파트 */
     suspend fun createUploadPart(context: Context, uri: Uri, fieldName: String, baseName: String): MultipartBody.Part? {
         val payload = readForUpload(context, uri) ?: return null
@@ -190,41 +146,15 @@ object MediaUtils {
         }
     }
 
-    /** 촬영 위치 태그를 지운 원본 JPEG */
-    private fun removeLocationTags(context: Context, bytes: ByteArray): ByteArray {
-        val temp = File.createTempFile("upload_", ".jpg", context.cacheDir)
-        return try {
-            temp.writeBytes(bytes)
-            val exif = ExifInterface(temp)
-            if (exif.getAttribute(ExifInterface.TAG_GPS_LATITUDE) == null) return bytes
-            LOCATION_TAGS.forEach { exif.setAttribute(it, null) }
-            exif.saveAttributes()  // 다시 압축하지 않아 화질 그대로
-            temp.readBytes()
-        } catch (e: Exception) {
-            Timber.w(e, "위치 태그 제거 실패")
-            bytes
-        } finally {
-            temp.delete()
-        }
-    }
-
-    private suspend fun shouldCompressForUpload(context: Context, uri: Uri, mimeType: String): Boolean =  // PNG·WebP·GIF와 아주 긴 사진은 원본
-        when (mimeType) {
-            "image/heic", "image/heif" -> true  // 서버가 받지 않는 형식이라 항상 JPEG로
-            "image/jpeg" -> {
-                val (width, height) = getImageDimensions(context, uri)
-                width == null || height == null ||
-                    maxOf(width, height) <= minOf(width, height) * MAX_COMPRESS_ASPECT_RATIO
-            }
-            else -> false
-        }
-
-    /** 비디오 첫 프레임 썸네일 */
-    suspend fun extractVideoThumbnail(context: Context, uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
+    /** 동영상 첫 프레임 썸네일 */
+    suspend fun extractVideoThumbnail(context: Context, uri: Uri, maxSize: Int = 300): Bitmap? = withContext(Dispatchers.IO) {
         try {
             MediaMetadataRetriever().use { retriever ->
                 retriever.setDataSource(context, uri)
-                retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: maxSize
+                val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: maxSize
+                val size = minOf(maxOf(width, height), maxSize)  // 작은 동영상은 늘리지 않음
+                retriever.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, size, size)
             }
         } catch (e: Exception) {
             Timber.e(e, "비디오 썸네일 추출 실패: $uri")
@@ -232,7 +162,7 @@ object MediaUtils {
         }
     }
 
-    /** 비디오 재생 시간 ms */
+    /** 동영상 재생 시간 ms */
     suspend fun getVideoDuration(context: Context, uri: Uri): Long = withContext(Dispatchers.IO) {
         try {
             MediaMetadataRetriever().use { retriever ->
@@ -246,7 +176,7 @@ object MediaUtils {
     }
 
     /** 이미지 원본 크기 */
-    suspend fun getImageDimensions(context: Context, uri: Uri): Pair<Int?, Int?> = withContext(Dispatchers.IO) {  // 실패 시 null
+    suspend fun getImageDimensions(context: Context, uri: Uri): Pair<Int?, Int?> = withContext(Dispatchers.IO) {
         try {
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(uri)?.use {
@@ -259,8 +189,8 @@ object MediaUtils {
         }
     }
 
-    /** 비디오 원본 크기 */
-    suspend fun getVideoDimensions(context: Context, uri: Uri): Pair<Int?, Int?> = withContext(Dispatchers.IO) {  // 실패 시 null
+    /** 동영상 원본 크기 */
+    suspend fun getVideoDimensions(context: Context, uri: Uri): Pair<Int?, Int?> = withContext(Dispatchers.IO) {
         try {
             MediaMetadataRetriever().use { retriever ->
                 retriever.setDataSource(context, uri)
@@ -304,10 +234,10 @@ object MediaUtils {
 
     fun validateVideo(fileInfo: FileInfo): ValidationResult {
         if (!ALLOWED_VIDEO_TYPES.contains(fileInfo.mimeType)) {
-            return ValidationResult(false, "지원하지 않는 비디오 형식입니다")
+            return ValidationResult(false, "지원하지 않는 동영상 형식입니다")
         }
         if (fileInfo.fileSize > MAX_CHAT_VIDEO_SIZE) {
-            return ValidationResult(false, "비디오는 최대 50MB까지 업로드 가능합니다")
+            return ValidationResult(false, "동영상은 최대 50MB까지 업로드 가능합니다")
         }
         return ValidationResult(true)
     }
@@ -318,4 +248,76 @@ object MediaUtils {
         }
         return ValidationResult(true)
     }
+
+    private fun getMimeTypeFromUri(uri: Uri): String? {
+        val extension = MimeTypeMap.getFileExtensionFromUrl(uri.toString())
+        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+    }
+
+    /** 서브샘플링 디코드 */
+    private suspend fun decodeScaledBitmap(
+        context: Context,
+        uri: Uri,
+        maxSize: Int,
+        scale: Scale
+    ): Bitmap? {
+        val request = ImageRequest.Builder(context)
+            .data(uri)
+            .size(maxSize)
+            .scale(scale)
+            .precision(Precision.INEXACT)  // 축소만
+            .allowHardware(false)  // 소프트웨어 비트맵 필요
+            // 화면 이미지 캐시를 밀어내지 않게
+            .memoryCachePolicy(CachePolicy.DISABLED)
+            .diskCachePolicy(CachePolicy.DISABLED)
+            .build()
+
+        return (context.imageLoader.execute(request) as? SuccessResult)?.image?.toBitmap()
+    }
+
+    private suspend fun compressImage(context: Context, uri: Uri): ByteArray? = withContext(Dispatchers.IO) {  // 최대 1920px JPEG 80%
+        try {
+            val bitmap = decodeScaledBitmap(context, uri, MAX_IMAGE_DIMENSION, Scale.FIT)
+                ?: return@withContext null
+
+            ByteArrayOutputStream().use { outputStream ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, IMAGE_QUALITY, outputStream)
+                outputStream.toByteArray()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.e(e, "이미지 압축 실패: $uri")
+            null
+        }
+    }
+
+    /** 촬영 위치 태그를 지운 원본 JPEG */
+    private fun removeLocationTags(context: Context, bytes: ByteArray): ByteArray {
+        val temp = File.createTempFile("upload_", ".jpg", context.cacheDir)
+        return try {
+            temp.writeBytes(bytes)
+            val exif = ExifInterface(temp)
+            if (exif.getAttribute(ExifInterface.TAG_GPS_LATITUDE) == null) return bytes
+            LOCATION_TAGS.forEach { exif.setAttribute(it, null) }
+            exif.saveAttributes()
+            temp.readBytes()
+        } catch (e: Exception) {
+            Timber.w(e, "위치 태그 제거 실패")
+            bytes
+        } finally {
+            temp.delete()
+        }
+    }
+
+    private suspend fun shouldCompressForUpload(context: Context, uri: Uri, mimeType: String): Boolean =  // PNG·WebP·GIF와 아주 긴 사진은 원본
+        when (mimeType) {
+            "image/heic", "image/heif" -> true  // 서버가 받지 않는 형식이라 항상 JPEG로
+            "image/jpeg" -> {
+                val [width, height] = getImageDimensions(context, uri)
+                width == null || height == null ||
+                    maxOf(width, height) <= minOf(width, height) * MAX_COMPRESS_ASPECT_RATIO
+            }
+            else -> false
+        }
 }

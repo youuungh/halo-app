@@ -62,7 +62,7 @@ class PostDetailViewModel @Inject constructor(
     private val postId: Int = savedStateHandle.get<Int>("postId") ?: 0
     private val highlightCommentId: Int? = savedStateHandle.get<Int>("highlightCommentId")
     private var highlightCommentEnsured = false
-    private var isBlockingPostAuthor = false  // 차단 완료 다이얼로그를 닫을 때 나감
+    private var isBlockingPostAuthor = false  // 차단 완료 창을 닫으면 화면 나가기
     private val myProfile = getCachedMyProfileUseCase()
     private val myUserId: Int? = myProfile?.userId
     private val isCurrentUserCreator: Boolean = myProfile?.isCreator == true
@@ -95,7 +95,6 @@ class PostDetailViewModel @Inject constructor(
                     }
                 }
             }
-            // API 최신 데이터 로드
             loadPost()
             observePendingComments()
             observeUploadResults()
@@ -106,7 +105,7 @@ class PostDetailViewModel @Inject constructor(
         observePostUseCase(postId)
             .onEach { post ->
                 intent {
-                    // 작성자 차단 중엔 글 유지
+                    // 작성자를 차단하는 동안 글 유지
                     if (post == null && isBlockingPostAuthor) return@intent
                     if (post == null && state.post != null && !state.isLoading) {
                         postSideEffect(PostDetailSideEffect.NavigateBack)
@@ -127,13 +126,13 @@ class PostDetailViewModel @Inject constructor(
         observeCachedCommentsUseCase()
             .onEach { cachedComments ->
                 intent {
-                    // 반영은 reduce 안에서, 동시 갱신 유실 방지
+                    // 동시에 바뀌어도 빠지지 않게 reduce 안에서 반영
                     reduce {
                         state.copy(
                             comments = state.comments.mapNotNull { comment ->
                                 cachedComments[comment.id]
                             },
-                            expandedCommentReplies = state.expandedCommentReplies.mapValues { (_, replies) ->
+                            expandedCommentReplies = state.expandedCommentReplies.mapValues { [_, replies] ->
                                 replies.mapNotNull { reply ->
                                     cachedComments[reply.id]
                                 }
@@ -154,12 +153,11 @@ class PostDetailViewModel @Inject constructor(
     private fun observeUploadResults() {
         commentUploadEventRepository.uploadEvents
             .onEach { result ->
-                // 해당 post의 결과만 처리
                 when (result) {
                     is CommentUploadEvent.Success -> {
                         if (result.postId == postId) {
                             val parentCommentId = result.parentCommentId
-                            // 답글 화면이 열려 있으면 스낵바는 그쪽 몫
+                            // 답글 화면이 열려 있으면 그 화면에서 안내
                             if (parentCommentId == null || !commentUploadEventRepository.isCommentDetailActive(parentCommentId)) {
                                 intent {
                                     reduce {
@@ -168,7 +166,7 @@ class PostDetailViewModel @Inject constructor(
                                 }
                             }
 
-                            // 최상위 댓글은 맨 위 고정, 답글은 스레드만 재조회
+                            // 새 댓글은 맨 위에 표시, 답글은 그 댓글만 다시 받음
                             if (parentCommentId == null) {
                                 intent {
                                     reduce { state.copy(comments = (listOf(result.comment) + state.comments).distinctBy { it.id }) }
@@ -184,8 +182,7 @@ class PostDetailViewModel @Inject constructor(
                             if (parentCommentId == null || !commentUploadEventRepository.isCommentDetailActive(parentCommentId)) {
                                 intent {
                                     reduce {
-                                        // 서버 메시지 우선
-                                        state.copy(snackbarState = SnackbarState(result.errorMessage.ifBlank { "게시 실패" }))
+                                        state.copy(snackbarState = SnackbarState(result.errorMessage.ifBlank { "게시에 실패했습니다" }))
                                     }
                                 }
                             }
@@ -200,7 +197,6 @@ class PostDetailViewModel @Inject constructor(
         pendingCommentRepository.getPendingCommentsByPostId(postId)
             .onEach { pending ->
                 val topLevel = pending.filter { it.parentCommentId == null }
-                // 부모 댓글 id별 펜딩 답글
                 val replies = pending
                     .mapNotNull { comment -> comment.parentCommentId?.let { it to comment } }
                     .groupBy({ it.first }, { it.second })
@@ -211,7 +207,6 @@ class PostDetailViewModel @Inject constructor(
             .launchIn(viewModelScope)
     }
 
-    // 내 프로필이 늦게 오면 내 글 판정 다시
     private fun observeMyProfile() {
         observeMyProfileUseCase()
             .filterNotNull()
@@ -237,7 +232,7 @@ class PostDetailViewModel @Inject constructor(
             is PostDetailIntent.DeletePost -> deletePost()
             is PostDetailIntent.EditPost -> editPost()
             is PostDetailIntent.PinPost -> pinPost()
-            // 댓글 관련
+            // 댓글
             is PostDetailIntent.LoadMoreComments -> loadMoreComments()
             is PostDetailIntent.ChangeSortType -> changeSortType(intent.sortType)
             is PostDetailIntent.SetReplyTo -> setReplyTo(intent.comment)
@@ -261,50 +256,48 @@ class PostDetailViewModel @Inject constructor(
             is PostDetailIntent.DismissShareSheet -> dismissShareSheet()
             is PostDetailIntent.ShareCompleted -> shareCompleted(intent.sharedRoomIds, intent.recipientCount)
             is PostDetailIntent.NavigateToChatRoom -> navigateToChatRoom(intent.roomId)
-            // 네비게이션
+            // 내비게이션
             is PostDetailIntent.NavigateToUserProfile -> navigateToUserProfile(intent.userId)
             is PostDetailIntent.NavigateToCommentDetail -> navigateToCommentDetail(intent.commentId)
-            // Snackbar
+            // 스낵바
             is PostDetailIntent.SnackbarDismissed -> dismissSnackbar()
         }
     }
 
     // 포스트
 
-    private fun loadPost(id: Int = postId) = intent {
-        // 캐시된 데이터가 없을 때만 로딩 표시
+    private fun loadPost() = intent {
         val showLoading = state.post == null
         if (showLoading) {
             reduce { state.copy(isLoading = true, error = null) }
         }
 
-        getPostByIdUseCase(id)
+        getPostByIdUseCase(postId)
             .onSuccess { post ->
                 reduce {
                     state.copy(
                         post = post,
                         isFollowing = post.author.isFollowing,
                         isLoading = false,
-                        isViewCountLoaded = true,  // API 응답 완료 → 조회수 표시
+                        isViewCountLoaded = true,
                         error = null
                     )
                 }
-                loadComments(id)
+                loadComments()
             }
             .onFailure { error ->
                 if (error.isPostUnavailable()) {
                     showPostError(error)
                 } else {
-                    // 그 외 오류는 지금 화면 유지
-                    reduce { state.copy(snackbarState = SnackbarState(error.message ?: "포스트를 불러올 수 없습니다")) }
+                    reduce { state.copy(snackbarState = SnackbarState(error.message ?: "포스트를 불러올 수 없습니다", isSystem = true)) }
                 }
             }
     }
 
-    // 삭제·블라인드·차단이면 캐시에서도 뺌
+    // 볼 수 없는 글은 캐시에서도 제거
     private suspend fun Syntax<PostDetailState, PostDetailSideEffect>.showPostError(error: Throwable) {
         val message = error.message ?: "포스트를 불러올 수 없습니다"
-        // 글을 먼저 비워 캐시 제거 방출이 뒤로 가기로 이어지지 않음
+        // 글을 먼저 비워야 캐시에서 지워질 때 화면이 닫히지 않음
         reduce {
             state.copy(
                 post = null,
@@ -318,7 +311,7 @@ class PostDetailViewModel @Inject constructor(
         if (error.isPostUnavailable()) removeCachedPostUseCase(postId)
     }
 
-    private fun Throwable.isPostUnavailable(): Boolean =  // 삭제·블라인드 404, 차단 403
+    private fun Throwable.isPostUnavailable(): Boolean =  // 404 삭제·블라인드, 403 차단
         toUnavailablePostReason() != null
 
     private fun refreshPost() = intent {
@@ -340,7 +333,7 @@ class PostDetailViewModel @Inject constructor(
                         expandedCommentReplies = emptyMap()
                     )
                 }
-                loadComments(postId)
+                loadComments()
             }
             .onFailure { error ->
                 if (error.isPostUnavailable()) {
@@ -350,7 +343,7 @@ class PostDetailViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         isRefreshing = false,
-                        snackbarState = SnackbarState(error.message ?: "새로고침 실패")
+                        snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)
                     )
                 }
             }
@@ -360,7 +353,7 @@ class PostDetailViewModel @Inject constructor(
         val post = state.post ?: return@intent
         postMutationDelegate.togglePostLike(post.id, shouldLike = true)
             ?.onFailure {
-                reduce { state.copy(snackbarState = SnackbarState("좋아요 실패")) }
+                reduce { state.copy(snackbarState = SnackbarState("좋아요에 실패했습니다")) }
             }
     }
 
@@ -368,7 +361,7 @@ class PostDetailViewModel @Inject constructor(
         val post = state.post ?: return@intent
         postMutationDelegate.togglePostLike(post.id, shouldLike = false)
             ?.onFailure {
-                reduce { state.copy(snackbarState = SnackbarState("좋아요 취소 실패")) }
+                reduce { state.copy(snackbarState = SnackbarState("좋아요 취소에 실패했습니다")) }
             }
     }
 
@@ -384,20 +377,20 @@ class PostDetailViewModel @Inject constructor(
 
         postMutationDelegate.togglePostBookmark(post.id, shouldBookmark)
             ?.onFailure {
-                reduce { state.copy(snackbarState = SnackbarState("저장 실패")) }
+                reduce { state.copy(snackbarState = SnackbarState("저장에 실패했습니다")) }
             }
     }
 
     private fun followAuthor() = intent {
         val authorId = state.post?.author?.id ?: return@intent
-        // 캐시가 먼저 바뀌어 버튼이 깜빡이지 않게 미리 켬
+        // 버튼이 깜빡이지 않게 먼저 켬
         reduce { state.copy(showFollowingButton = true) }
         postMutationDelegate.toggleAuthorFollow(authorId, shouldFollow = true)
             ?.onSuccess {
-                postSideEffect(PostDetailSideEffect.ShowCenterToast("팔로우"))
+                reduce { state.copy(snackbarState = SnackbarState("팔로우했습니다")) }
             }
             ?.onFailure {
-                reduce { state.copy(snackbarState = SnackbarState("팔로우 실패")) }
+                reduce { state.copy(snackbarState = SnackbarState("팔로우에 실패했습니다")) }
             }
     }
 
@@ -405,10 +398,10 @@ class PostDetailViewModel @Inject constructor(
         val authorId = state.post?.author?.id ?: return@intent
         postMutationDelegate.toggleAuthorFollow(authorId, shouldFollow = false)
             ?.onSuccess {
-                postSideEffect(PostDetailSideEffect.ShowCenterToast("팔로우 취소"))
+                reduce { state.copy(snackbarState = SnackbarState("팔로우를 취소했습니다")) }
             }
             ?.onFailure {
-                reduce { state.copy(snackbarState = SnackbarState("팔로우 취소 실패")) }
+                reduce { state.copy(snackbarState = SnackbarState("팔로우 취소에 실패했습니다")) }
             }
     }
 
@@ -431,7 +424,7 @@ class PostDetailViewModel @Inject constructor(
                 postSideEffect(PostDetailSideEffect.PostDeleted)
             }
             .onFailure { error ->
-                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "삭제 실패")) }
+                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "삭제에 실패했습니다")) }
             }
     }
 
@@ -456,7 +449,7 @@ class PostDetailViewModel @Inject constructor(
             .onFailure { error ->
                 reduce {
                     state.copy(
-                        snackbarState = SnackbarState(error.message ?: "고정 처리 실패")
+                        snackbarState = SnackbarState(error.message ?: "고정 처리에 실패했습니다")
                     )
                 }
             }
@@ -471,8 +464,8 @@ class PostDetailViewModel @Inject constructor(
                 showBlockConfirmDialog = true,
                 blockTargetUser = BlockTargetUser(
                     id = author.id,
-                    displayName = author.displayName ?: author.username,
-                    avatarUrl = author.avatarUrl
+                    displayName = author.name,
+                    avatarUrl = author.smallAvatarUrl
                 )
             )
         }
@@ -480,11 +473,11 @@ class PostDetailViewModel @Inject constructor(
 
     // 댓글
 
-    private fun loadComments(id: Int = postId) = intent {
+    private fun loadComments() = intent {
         reduce { state.copy(isCommentsLoading = true, commentsError = null, commentsPage = 1) }
 
         val sortBy = state.commentSortBy
-        getPostCommentsUseCase(id, 1, 20, sortBy.apiValue)
+        getPostCommentsUseCase(postId, 1, 20, sortBy.apiValue)
             .onSuccess { comments ->
                 if (state.commentSortBy != sortBy) return@intent
                 commentsGeneration.next()
@@ -500,14 +493,13 @@ class PostDetailViewModel @Inject constructor(
                 }
                 ensureHighlightCommentLoaded()
             }
-            .onFailure { e ->
+            .onFailure { error ->
                 if (state.commentSortBy != sortBy) return@intent
-                // 스켈레톤 그대로, 다시 받기는 당겨서 새로고침
-                reduce { state.copy(snackbarState = SnackbarState(e.message ?: "댓글을 불러오는데 실패했습니다")) }
+                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "댓글을 불러오는데 실패했습니다", isSystem = !state.isChangingSort)) }
             }
     }
 
-    /** 하이라이트 댓글까지 페이지 로드 */
+    /** 강조할 댓글이 나올 때까지 페이지 로드 */
     private fun ensureHighlightCommentLoaded() = intent {
         val targetId = state.highlightCommentId ?: return@intent
         if (highlightCommentEnsured) return@intent
@@ -521,7 +513,7 @@ class PostDetailViewModel @Inject constructor(
             val comments = getPostCommentsUseCase(postId, nextPage, 20, sortBy.apiValue)
                 .getOrNull() ?: break
             attempts++
-            // 그사이 새로 받았으면 새 목록에서 다시 찾음
+            // 그사이 목록이 바뀌었으면 처음부터 다시 찾음
             if (commentsGeneration.current() != generation || state.commentSortBy != sortBy) continue
             reduce {
                 state.copy(
@@ -531,7 +523,7 @@ class PostDetailViewModel @Inject constructor(
                 )
             }
         }
-        // 지워졌거나 가려진 댓글
+        // 삭제되거나 가려진 댓글
         if (state.comments.none { it.id == targetId } && !state.hasMoreComments) {
             reduce { state.copy(snackbarState = SnackbarState("볼 수 없는 댓글입니다")) }
         }
@@ -563,7 +555,7 @@ class PostDetailViewModel @Inject constructor(
                 reduce {
                     state.copy(
                         isCommentsLoading = false,
-                        snackbarState = SnackbarState(error.message ?: "더 불러오기 실패")
+                        snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")
                     )
                 }
             }
@@ -571,7 +563,7 @@ class PostDetailViewModel @Inject constructor(
 
     private fun changeSortType(sortType: CommentSortType) = intent {
         if (state.commentSortBy == sortType) return@intent
-        commentsGeneration.next()  // 옛 정렬로 진행 중이던 더보기 버림
+        commentsGeneration.next()  // 이전 정렬의 더보기 응답 무시
 
         reduce {
             state.copy(
@@ -596,11 +588,11 @@ class PostDetailViewModel @Inject constructor(
         val comment = findComment(state, commentId) ?: return@intent
         postMutationDelegate.toggleCommentLike(commentId, shouldLike = !comment.isLiked)
             ?.onFailure {
-                reduce { state.copy(snackbarState = SnackbarState("좋아요 처리 실패")) }
+                reduce { state.copy(snackbarState = SnackbarState("좋아요 처리에 실패했습니다")) }
             }
     }
 
-    private fun findComment(state: PostDetailState, commentId: Int): Comment? {  // 최상위·firstReply·펼친 답글
+    private fun findComment(state: PostDetailState, commentId: Int): Comment? {  // 댓글·첫 답글·펼친 답글에서 찾음
         for (top in state.comments) {
             if (top.id == commentId) return top
             top.firstReply?.takeIf { it.id == commentId }?.let { return it }
@@ -655,7 +647,8 @@ class PostDetailViewModel @Inject constructor(
                 val existingReplies = state.expandedCommentReplies[commentId] ?: emptyList()
                 reduce {
                     state.copy(
-                        expandedCommentReplies = state.expandedCommentReplies + (commentId to (existingReplies + newReplies).distinctBy { it.id }),
+                        expandedCommentReplies = state.expandedCommentReplies +
+                                (commentId to (existingReplies + newReplies).distinctBy { it.id }),
                         loadingRepliesCommentIds = state.loadingRepliesCommentIds - commentId,
                         repliesPage = state.repliesPage + (commentId to nextPage),
                         hasMoreReplies = state.hasMoreReplies + (commentId to (newReplies.size >= pageSize))
@@ -687,18 +680,13 @@ class PostDetailViewModel @Inject constructor(
         val selected = state.selectedComment ?: return@intent
         dismissCommentOptions()
 
-        // 목록 반영은 캐시 구독 몫
+        // 목록과 댓글 수는 캐시가 바뀌면 자동 반영
         deleteCommentUseCase(selected.id)
             .onSuccess {
-                reduce {
-                    state.copy(
-                        post = state.post?.copy(commentCount = maxOf(0, (state.post?.commentCount ?: 0) - 1)),
-                        snackbarState = SnackbarState("댓글 삭제됨")
-                    )
-                }
+                reduce { state.copy(snackbarState = SnackbarState("댓글 삭제됨")) }
             }
             .onFailure { error ->
-                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "삭제 실패")) }
+                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "삭제에 실패했습니다")) }
             }
     }
 
@@ -718,7 +706,7 @@ class PostDetailViewModel @Inject constructor(
                 }
             }
             ?.onFailure {
-                reduce { state.copy(snackbarState = SnackbarState("저장 실패")) }
+                reduce { state.copy(snackbarState = SnackbarState("저장에 실패했습니다")) }
             }
     }
 
@@ -731,8 +719,8 @@ class PostDetailViewModel @Inject constructor(
                 showBlockConfirmDialog = true,
                 blockTargetUser = BlockTargetUser(
                     id = author.id,
-                    displayName = author.displayName ?: author.username,
-                    avatarUrl = author.avatarUrl
+                    displayName = author.name,
+                    avatarUrl = author.smallAvatarUrl
                 )
             )
         }
@@ -757,7 +745,10 @@ class PostDetailViewModel @Inject constructor(
 
         isBlockingPostAuthor = isPostAuthor
         postMutationDelegate.blockUser(targetUser.id)
-            .onFailure { isBlockingPostAuthor = false }
+            .onFailure { error ->
+                isBlockingPostAuthor = false
+                reduce { state.copy(snackbarState = SnackbarState(error.message ?: "차단에 실패했습니다")) }
+            }
             .onSuccess {
                 if (isPostAuthor) {
                     reduce {
@@ -767,7 +758,7 @@ class PostDetailViewModel @Inject constructor(
                     reduce {
                         state.copy(
                             comments = state.comments.filter { it.author.id != targetUser.id },
-                            expandedCommentReplies = state.expandedCommentReplies.mapValues { (_, replies) ->
+                            expandedCommentReplies = state.expandedCommentReplies.mapValues { [_, replies] ->
                                 replies.filter { it.author.id != targetUser.id }
                             },
                             showBlockCompletedDialog = true

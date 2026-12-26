@@ -9,7 +9,9 @@ import com.ninezero.halo.feature.feed.domain.model.FeedType
 import com.ninezero.halo.feature.feed.domain.model.Post
 import com.ninezero.halo.feature.feed.domain.repository.FeedRepository
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class FeedRepositoryImpl @Inject constructor(
     private val api: FeedApi
 ) : FeedRepository {

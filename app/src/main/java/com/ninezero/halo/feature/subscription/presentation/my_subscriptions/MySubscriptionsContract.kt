@@ -17,7 +17,6 @@ data class MySubscriptionsState(
     // 자동 갱신 해제 확인 다이얼로그
     val autoRenewOffTarget: Subscription? = null,
     val error: String? = null,
-    val toastMessage: String? = null,
     val snackbarState: SnackbarState? = null
 )
 
@@ -28,13 +27,12 @@ sealed interface MySubscriptionsIntent {
     // 필터
     data class FilterByStatus(val status: SubscriptionStatus?) : MySubscriptionsIntent
     // 자동 갱신 변경
-    data class ToggleAutoRenew(val subscriptionId: Int, val autoRenew: Boolean) : MySubscriptionsIntent
+    data class EnableAutoRenew(val subscriptionId: Int) : MySubscriptionsIntent
     data class RequestAutoRenewOff(val subscription: Subscription) : MySubscriptionsIntent
     data object ConfirmAutoRenewOff : MySubscriptionsIntent
     data object DismissAutoRenewOffDialog : MySubscriptionsIntent
     // 크리에이터 프로필로 이동
     data class NavigateToCreatorProfile(val creatorId: Int) : MySubscriptionsIntent
-    data object DismissToast : MySubscriptionsIntent
     data object SnackbarDismissed : MySubscriptionsIntent
 }
 

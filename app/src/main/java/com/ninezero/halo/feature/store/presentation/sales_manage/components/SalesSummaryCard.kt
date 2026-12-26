@@ -162,7 +162,7 @@ private fun StepFilter(
         )
         StepArrow()
         StepSegment(
-            label = "배송중",
+            label = "배송 중",
             count = summary.shippingCount,
             filter = OrderFilter.SHIPPED,
             selectedFilter = selectedFilter,

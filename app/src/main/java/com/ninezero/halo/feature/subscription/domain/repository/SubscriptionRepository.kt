@@ -11,7 +11,7 @@ import com.ninezero.halo.feature.subscription.domain.model.SubscriptionStatusInf
 import com.ninezero.halo.feature.subscription.domain.model.UserTierInfo
 
 interface SubscriptionRepository {
-    // 구독 플랜, Creator
+    // 내 구독 플랜
 
     /** 내 플랜 목록 조회 */
     suspend fun getMyPlans(page: Int, limit: Int): Result<SubscriptionPlanListResult>
@@ -41,7 +41,7 @@ interface SubscriptionRepository {
     /** 내 구독자 목록 조회 */
     suspend fun getMySubscribers(page: Int, limit: Int, search: String?): Result<SubscriberListResult>
 
-    // 구독 플랜, 공개
+    // 크리에이터 구독 플랜
     /** 크리에이터 플랜 목록 조회 */
     suspend fun getCreatorPlans(creatorId: Int, page: Int, limit: Int): Result<SubscriptionPlanListResult>
 

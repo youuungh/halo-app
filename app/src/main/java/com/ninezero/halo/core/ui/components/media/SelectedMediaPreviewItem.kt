@@ -71,7 +71,7 @@ internal fun SelectedMediaPreviewItem(
                 .size(24.dp)
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.5f))
-                .clickable { onRemove() },
+                .clickable(onClick = onRemove),
             contentAlignment = Alignment.Center
         ) {
             Icon(

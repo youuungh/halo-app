@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -22,6 +21,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.ninezero.halo.core.ui.components.layout.HazeScreenHeader
 import com.ninezero.halo.core.ui.components.layout.rememberSaveableDp
 import com.ninezero.halo.core.ui.components.list.HaloPullToRefreshBox
+import com.ninezero.halo.core.ui.components.list.InfiniteScrollTrigger
 import com.ninezero.halo.core.ui.components.list.ListErrorState
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
@@ -29,6 +29,7 @@ import com.ninezero.halo.feature.profile.domain.model.SectionType
 import com.ninezero.halo.feature.profile.presentation.section_detail.components.PostsList
 import com.ninezero.halo.feature.profile.presentation.section_detail.components.ProductsGrid
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
 
@@ -92,14 +93,12 @@ internal fun SectionDetailScreenContent(
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
 
-    // 포스트 무한 스크롤
-    val shouldLoadMorePosts by remember {
-        derivedStateOf {
-            val lastVisibleItem = listState.layoutInfo.visibleItemsInfo.lastOrNull()
-            val totalItems = listState.layoutInfo.totalItemsCount
-            lastVisibleItem != null && lastVisibleItem.index >= totalItems - 3
-        }
-    }
+    InfiniteScrollTrigger(
+        listState = listState,
+        isLoading = state.isLoading,
+        hasMore = state.hasMore && state.posts.isNotEmpty(),
+        onLoadMore = { onIntent(SectionDetailIntent.LoadMore) }
+    )
 
     // 상품 무한 스크롤
     val shouldLoadMoreProducts by remember {
@@ -110,13 +109,8 @@ internal fun SectionDetailScreenContent(
         }
     }
 
-    LaunchedEffect(shouldLoadMorePosts, shouldLoadMoreProducts, state.sectionType) {
-        val shouldLoad = if (state.sectionType == SectionType.PRODUCT_TAG) {
-            shouldLoadMoreProducts
-        } else {
-            shouldLoadMorePosts
-        }
-        if (shouldLoad && !state.isLoading && state.hasMore) {
+    LaunchedEffect(shouldLoadMoreProducts) {
+        if (shouldLoadMoreProducts && !state.isLoading && state.hasMore) {
             onIntent(SectionDetailIntent.LoadMore)
         }
     }
@@ -129,15 +123,18 @@ internal fun SectionDetailScreenContent(
         HaloPullToRefreshBox(
             isRefreshing = state.isLoading && state.posts.isEmpty() && state.products.isEmpty(),
             onRefresh = { onIntent(SectionDetailIntent.Refresh) },
+            snackbarHostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.fillMaxSize(),
             indicatorPadding = PaddingValues(top = headerHeight)
         ) {
         when {
-            // 에러 상태
+            // 오류 상태
             state.error != null && state.posts.isEmpty() && state.products.isEmpty() -> {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .hazeSource(hazeState)
                         .padding(top = headerHeight),
                     contentAlignment = Alignment.Center
                 ) {
@@ -182,18 +179,6 @@ internal fun SectionDetailScreenContent(
                     }
                 )
             }
-            // PINNED_POST는 여기로 안 옴
-            else -> {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "지원하지 않는 섹션 타입입니다",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
         }
         }
 
@@ -207,8 +192,8 @@ internal fun SectionDetailScreenContent(
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
 }
-

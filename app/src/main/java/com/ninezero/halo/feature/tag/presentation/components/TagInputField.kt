@@ -28,8 +28,11 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.components.input.InputClearButton
 import com.ninezero.halo.core.ui.components.input.inputBorder
+import com.ninezero.halo.core.ui.components.input.limitInput
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
+
+private const val MAX_TAG_LENGTH = 20
 
 /** 태그 입력 필드 */
 @Composable
@@ -41,12 +44,11 @@ fun TagInputField(
     placeholder: String = "태그 입력",
     buttonText: String = "추가",
     isPlainButton: Boolean = false,
-    maxLength: Int = 20,
     enabled: Boolean = true
 ) {
-    val isAddEnabled = enabled && value.isNotBlank() && value.length <= maxLength
+    val isAddEnabled = enabled && value.isNotBlank() && value.length <= MAX_TAG_LENGTH
 
-    // placeholder 줄 높이 정규화
+    // 힌트와 입력 글자의 높이를 맞춤
     val inputTextStyle = MaterialTheme.typography.bodyMedium.copy(
         color = MaterialTheme.colorScheme.onSurface,
         lineHeightStyle = LineHeightStyle(
@@ -77,11 +79,9 @@ fun TagInputField(
         BasicTextField(
             value = value,
             onValueChange = { newValue ->
-                if (newValue.length <= maxLength) {
-                    // 공백·# 제거
-                    val filtered = newValue.replace(Regex("[\\s#]"), "")
-                    onValueChange(filtered)
-                }
+                // 공백·# 제거
+                val filtered = newValue.replace(Regex("[\\s#]"), "")
+                onValueChange(limitInput(value, filtered, MAX_TAG_LENGTH))
             },
             modifier = Modifier
                 .weight(1f)

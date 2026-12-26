@@ -1,7 +1,6 @@
 package com.ninezero.halo.core.ui.components.post
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -41,8 +40,9 @@ import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 import com.ninezero.halo.core.ui.preview.previewMediaItem
 import com.ninezero.halo.feature.feed.domain.model.MediaItem
 import com.ninezero.halo.feature.feed.domain.model.MediaType
+import kotlin.math.abs
 
-/** 글 미디어, 하나면 크게 여럿이면 가로 줄 */
+/** 포스트 미디어, 여러 개면 가로 스크롤 */
 @Composable
 internal fun PostMediaAttachments(
     attachments: List<MediaItem>,
@@ -66,7 +66,7 @@ internal fun PostMediaAttachments(
                 .padding(start = startPadding, end = endPadding)
         ) {
             val availableWidth = maxWidth
-            // 세로 영상은 긴 비율 허용, 이미지 4:5
+            // 세로로 긴 동영상은 9:16, 이미지는 4:5까지
             val singleMinRatio = if (media.type == MediaType.VIDEO) {
                 MediaDisplayPolicy.FEED_SINGLE_VIDEO_MIN_RATIO
             } else {
@@ -85,7 +85,6 @@ internal fun PostMediaAttachments(
             )
 
             if (media.type == MediaType.VIDEO) {
-                // 세로 영상 비율은 유지하되 높이만 캡
                 val videoHeight = singleMediaHeight.coerceAtMost(
                     availableWidth * MediaDisplayPolicy.FEED_SINGLE_VIDEO_MAX_HEIGHT_RATIO
                 )
@@ -104,7 +103,7 @@ internal fun PostMediaAttachments(
                 )
             } else {
                 AsyncImage(
-                    // 목록은 썸네일, 키는 원본
+                    // 표시는 썸네일, 캐시 키는 원본 주소
                     model = rememberAnimatedImage(media.thumbnailUrl ?: media.url),
                     contentDescription = "첨부 이미지",
                     modifier = Modifier
@@ -114,14 +113,13 @@ internal fun PostMediaAttachments(
                         .clip(MaterialTheme.shapes.medium)
                         .then(
                             if (isUploading) Modifier else Modifier.clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = null,
                                 indication = null
                             ) { onMediaClick(0) }
                         ),
                     contentScale = ContentScale.Crop,
                     placeholder = ColorPainter(placeholderColor),
                     error = ColorPainter(placeholderColor),
-                    // 뷰어 morph용 캐시 키·비율 보관
                     onSuccess = ImageThumbnailInfoStore.onSuccessCapture(media.url)
                 )
             }
@@ -129,24 +127,23 @@ internal fun PostMediaAttachments(
     } else {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val maxItemWidth = (maxWidth - startPadding - endPadding).coerceAtLeast(1.dp)
-            // peek 여백만큼 줄인 폭으로 비율 캡
+            // 옆 미디어가 살짝 보이도록 줄인 폭
             val peekTargetWidth = (maxItemWidth * MediaDisplayPolicy.MULTI_PEEK_FRACTION).coerceAtLeast(1.dp)
             val maxVisibleRatio = (peekTargetWidth / multiMediaHeight).coerceIn(
                 MediaDisplayPolicy.FEED_MULTI_MIN_RATIO,
                 MediaDisplayPolicy.FEED_MULTI_MAX_RATIO
             )
             val rowState = rememberLazyListState()
-            // 중앙 미디어 1개만 재생
+            // 가운데 동영상 하나만 재생
             val activeMediaId by remember {
                 derivedStateOf {
                     val info = rowState.layoutInfo
                     val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2
                     info.visibleItemsInfo
-                        .minByOrNull { kotlin.math.abs((it.offset + it.size / 2) - viewportCenter) }
+                        .minByOrNull { abs((it.offset + it.size / 2) - viewportCenter) }
                         ?.key as? Int
                 }
             }
-            // 영상 1개면 중앙 매칭 생략, 여럿이면 중앙만 재생
             val videoCount = remember(attachments) { attachments.count { it.type == MediaType.VIDEO } }
 
             LazyRow(
@@ -186,7 +183,7 @@ internal fun PostMediaAttachments(
                             maxRatio = maxVisibleRatio
                         )
                         AsyncImage(
-                            // 목록은 썸네일, 키는 원본
+                            // 표시는 썸네일, 캐시 키는 원본 주소
                             model = rememberAnimatedImage(media.thumbnailUrl ?: media.url),
                             contentDescription = "첨부 이미지",
                             modifier = Modifier
@@ -196,7 +193,7 @@ internal fun PostMediaAttachments(
                                 .clip(MaterialTheme.shapes.medium)
                                 .then(
                                     if (isUploading) Modifier else Modifier.clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
+                                        interactionSource = null,
                                         indication = null
                                     ) { onMediaClick(index) }
                                 ),

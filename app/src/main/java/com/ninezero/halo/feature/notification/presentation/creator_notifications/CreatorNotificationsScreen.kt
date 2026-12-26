@@ -2,7 +2,6 @@ package com.ninezero.halo.feature.notification.presentation.creator_notification
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -44,6 +42,8 @@ import com.ninezero.halo.core.ui.components.list.ListEmptyState
 import com.ninezero.halo.core.ui.components.list.ListErrorState
 import com.ninezero.halo.core.ui.components.loading.CenteredLoadingIndicator
 import com.ninezero.halo.core.ui.components.loading.LoadingIndicatorSize
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.components.snackbar.DefaultSnackbarHost
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.core.ui.components.toggle.HaloSwitch
@@ -58,7 +58,7 @@ fun CreatorNotificationsScreen(
     onNavigateBack: () -> Unit,
     viewModel: CreatorNotificationsViewModel = hiltViewModel()
 ) {
-    val state = viewModel.collectAsState().value
+    val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     viewModel.collectSideEffect { sideEffect ->
@@ -75,16 +75,16 @@ fun CreatorNotificationsScreen(
 
     CreatorNotificationsScreenContent(
         state = state,
-        snackbarHostState = snackbarHostState,
-        onIntent = viewModel::onIntent
+        onIntent = viewModel::onIntent,
+        snackbarHostState = snackbarHostState
     )
 }
 
 @Composable
 internal fun CreatorNotificationsScreenContent(
     state: CreatorNotificationsState,
-    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    onIntent: (CreatorNotificationsIntent) -> Unit = {}
+    onIntent: (CreatorNotificationsIntent) -> Unit = {},
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     val hazeState = remember { HazeState() }
     val backgroundColor = MaterialTheme.colorScheme.background
@@ -150,7 +150,7 @@ internal fun CreatorNotificationsScreenContent(
                     modifier = Modifier
                         .fillMaxSize()
                         .hazeSource(hazeState),
-                    contentPadding = PaddingValues(top = headerHeight, bottom = 16.dp)
+                    contentPadding = PaddingValues(top = headerHeight, bottom = 16.dp + buttonNavigationHeight())
                 ) {
                     itemsIndexed(
                         items = state.creators,
@@ -163,10 +163,7 @@ internal fun CreatorNotificationsScreenContent(
                             )
 
                             if (index < state.creators.lastIndex) {
-                                HorizontalDivider(
-                                    thickness = 0.5.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                )
+                                HaloDivider()
                             }
                         }
                     }
@@ -197,6 +194,7 @@ internal fun CreatorNotificationsScreenContent(
 
         DefaultSnackbarHost(
             hostState = snackbarHostState,
+            hazeState = hazeState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
@@ -211,7 +209,7 @@ internal fun CreatorNotifyItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = null,
                 indication = null
             ) { onToggle() }
             .padding(horizontal = 20.dp, vertical = 12.dp),
@@ -225,7 +223,7 @@ internal fun CreatorNotifyItem(
             contentAlignment = Alignment.Center
         ) {
             AsyncImage(
-                model = creator.avatarThumbUrl ?: creator.avatarUrl,
+                model = creator.smallAvatarUrl,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,

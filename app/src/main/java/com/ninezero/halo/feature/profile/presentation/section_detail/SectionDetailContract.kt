@@ -6,7 +6,7 @@ import com.ninezero.halo.feature.profile.domain.model.SectionType
 import com.ninezero.halo.feature.store.domain.model.Product
 
 data class SectionDetailState(
-    val sectionType: SectionType = SectionType.PINNED_POST,
+    val sectionType: SectionType = SectionType.POST_TAG,
     val creatorId: Int = 0,
     val tagId: Int? = null,
     val title: String = "",

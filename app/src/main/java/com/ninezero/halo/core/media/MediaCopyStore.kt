@@ -14,7 +14,7 @@ import javax.inject.Singleton
 
 /** 업로드 전 미디어 사본 저장소 */
 @Singleton
-class MediaCopyStore @Inject constructor(  // content 권한 만료 대비 업로드 전 사본
+class MediaCopyStore @Inject constructor(  // content 권한 만료 대비
     @param:ApplicationContext private val context: Context
 ) {
     enum class OwnerType(val dirName: String) {
@@ -26,9 +26,6 @@ class MediaCopyStore @Inject constructor(  // content 권한 만료 대비 업�
 
     private val rootDir: File
         get() = File(context.filesDir, "media").apply { if (!exists()) mkdirs() }
-
-    private fun ownerDir(type: OwnerType, ownerId: Long): File =
-        File(rootDir, "${type.dirName}/$ownerId")
 
     suspend fun copyForOwner(
         sourceUris: List<Uri>,
@@ -42,6 +39,32 @@ class MediaCopyStore @Inject constructor(  // content 권한 만료 대비 업�
             copyOne(sourceUri, dir, index)
         }
     }
+
+    suspend fun cleanupOwner(ownerType: OwnerType, ownerId: Long) = withContext(Dispatchers.IO) {
+        val dir = ownerDir(ownerType, ownerId)
+        if (dir.exists()) {
+            val ok = dir.deleteRecursively()
+            if (!ok) Timber.w("owner 디렉터리 전체 삭제 실패: ${dir.absolutePath}")
+        }
+    }
+
+    suspend fun cleanupOrphans(
+        ownerType: OwnerType,
+        activeOwnerIds: Set<Long>
+    ) = withContext(Dispatchers.IO) {
+        val typeDir = File(rootDir, ownerType.dirName)
+        if (!typeDir.exists()) return@withContext
+        typeDir.listFiles()?.forEach { ownerDir ->
+            val id = ownerDir.name.toLongOrNull()
+            if (id == null || id !in activeOwnerIds) {
+                ownerDir.deleteRecursively()
+                Timber.d("고아 미디어 정리 완료: ${ownerDir.absolutePath}")
+            }
+        }
+    }
+
+    private fun ownerDir(type: OwnerType, ownerId: Long): File =
+        File(rootDir, "${type.dirName}/$ownerId")
 
     private fun copyOne(sourceUri: Uri, targetDir: File, index: Int): Uri? {
         return try {
@@ -86,29 +109,6 @@ class MediaCopyStore @Inject constructor(  // content 권한 만료 대비 업�
                 else -> subType
             }
             else -> "bin"
-        }
-    }
-
-    suspend fun cleanupOwner(ownerType: OwnerType, ownerId: Long) = withContext(Dispatchers.IO) {
-        val dir = ownerDir(ownerType, ownerId)
-        if (dir.exists()) {
-            val ok = dir.deleteRecursively()
-            if (!ok) Timber.w("owner 디렉터리 전체 삭제 실패: ${dir.absolutePath}")
-        }
-    }
-
-    suspend fun cleanupOrphans(
-        ownerType: OwnerType,
-        activeOwnerIds: Set<Long>
-    ) = withContext(Dispatchers.IO) {
-        val typeDir = File(rootDir, ownerType.dirName)
-        if (!typeDir.exists()) return@withContext
-        typeDir.listFiles()?.forEach { ownerDir ->
-            val id = ownerDir.name.toLongOrNull()
-            if (id == null || id !in activeOwnerIds) {
-                ownerDir.deleteRecursively()
-                Timber.d("고아 미디어 정리 완료: ${ownerDir.absolutePath}")
-            }
         }
     }
 }

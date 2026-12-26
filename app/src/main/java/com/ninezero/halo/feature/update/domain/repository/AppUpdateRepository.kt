@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
 interface AppUpdateRepository {
     val currentVersion: String
 
-    /** 새 릴리즈 · 성공 결과는 켜져 있는 동안 재사용 */
+    /** 새 릴리즈 확인, 성공하면 앱을 끌 때까지 결과 유지 */
     suspend fun getNewerRelease(): Result<AppRelease?>
 
     fun download(release: AppRelease): Flow<UpdateDownload>

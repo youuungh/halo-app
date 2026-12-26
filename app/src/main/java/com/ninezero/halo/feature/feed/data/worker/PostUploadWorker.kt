@@ -15,6 +15,7 @@ import com.ninezero.halo.core.database.entity.UploadStatus
 import com.ninezero.halo.core.media.MediaCopyStore
 import com.ninezero.halo.core.media.MediaUtils
 import com.ninezero.halo.core.util.toEnumOrDefault
+import com.ninezero.halo.core.util.toJsonListOrNull
 import com.ninezero.halo.feature.feed.data.repository.PostUploadEventRepositoryImpl
 import com.ninezero.halo.feature.feed.domain.model.MediaDraftTargetType
 import com.ninezero.halo.feature.feed.domain.model.PostType
@@ -26,7 +27,6 @@ import com.ninezero.halo.feature.subscription.domain.model.SubscriptionPlanTier
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
-import kotlinx.serialization.json.Json
 import timber.log.Timber
 
 @HiltWorker
@@ -40,6 +40,31 @@ class PostUploadWorker @AssistedInject constructor(
     private val uploadEventBus: PostUploadEventRepositoryImpl,
     private val mediaCopyStore: MediaCopyStore
 ) : CoroutineWorker(context, workerParams) {
+
+    companion object {
+        const val KEY_PENDING_POST_ID = "pending_post_id"
+
+        fun createWorkRequest(pendingPostId: Long) =
+            OneTimeWorkRequestBuilder<PostUploadWorker>()
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build()
+                )
+                .setInputData(
+                    Data.Builder()
+                        .putLong(KEY_PENDING_POST_ID, pendingPostId)
+                        .build()
+                )
+                .addTag("post_upload_$pendingPostId")
+                .build()
+
+        fun enqueue(context: Context, pendingPostId: Long): String {
+            val workRequest = createWorkRequest(pendingPostId)
+            WorkManager.getInstance(context).enqueue(workRequest)
+            return workRequest.id.toString()
+        }
+    }
 
     override suspend fun doWork(): Result {
         val pendingPostId = inputData.getLong(KEY_PENDING_POST_ID, -1)
@@ -57,14 +82,7 @@ class PostUploadWorker @AssistedInject constructor(
         pendingPostDao.updateStatus(pendingPostId, UploadStatus.UPLOADING)
 
         return try {
-            val mediaUris: List<String> = pendingPost.mediaUris?.let {
-                try {
-                    Json.decodeFromString<List<String>>(it)
-                } catch (e: Exception) {
-                    Timber.e(e, "mediaUris JSON 파싱 실패")
-                    emptyList()
-                }
-            } ?: emptyList()
+            val mediaUris: List<String> = pendingPost.mediaUris.toJsonListOrNull() ?: emptyList()
 
             val postType = when {
                 mediaUris.isEmpty() -> PostType.TEXT
@@ -75,16 +93,9 @@ class PostUploadWorker @AssistedInject constructor(
                 else -> PostType.IMAGE
             }
 
-            val tagIds: List<Int>? = pendingPost.tagIds?.let {
-                try {
-                    Json.decodeFromString<List<Int>>(it)
-                } catch (e: Exception) {
-                    Timber.e(e, "tagIds JSON 파싱 실패")
-                    null
-                }
-            }
+            val tagIds: List<Int>? = pendingPost.tagIds.toJsonListOrNull()
 
-            // 미디어 초안 먼저, 글은 준비된 뒤 생성
+            // 미디어를 먼저 올린 뒤 포스트 생성
             val mediaDraftIds = mediaDraftRepository.createDrafts(MediaDraftTargetType.POST, mediaUris).getOrElse { exception ->
                 Timber.e(exception, "PostUploadWorker: 미디어 초안 생성 실패")
                 handleFailure(pendingPostId, pendingPost.creatorId)
@@ -154,30 +165,5 @@ class PostUploadWorker @AssistedInject constructor(
                 creatorId = creatorId
             )
         )
-    }
-
-    companion object {
-        const val KEY_PENDING_POST_ID = "pending_post_id"
-
-        fun createWorkRequest(pendingPostId: Long) =
-            OneTimeWorkRequestBuilder<PostUploadWorker>()
-                .setConstraints(
-                    Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build()
-                )
-                .setInputData(
-                    Data.Builder()
-                        .putLong(KEY_PENDING_POST_ID, pendingPostId)
-                        .build()
-                )
-                .addTag("post_upload_$pendingPostId")
-                .build()
-
-        fun enqueue(context: Context, pendingPostId: Long): String {
-            val workRequest = createWorkRequest(pendingPostId)
-            WorkManager.getInstance(context).enqueue(workRequest)
-            return workRequest.id.toString()
-        }
     }
 }

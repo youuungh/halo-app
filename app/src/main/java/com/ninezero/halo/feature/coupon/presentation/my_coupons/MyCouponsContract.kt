@@ -16,7 +16,6 @@ data class MyCouponsState(
     // 쿠폰 등록
     val couponCode: String = "",
     val isClaiming: Boolean = false,
-    val toastMessage: String? = null,
     val snackbarState: SnackbarState? = null
 )
 
@@ -30,7 +29,6 @@ sealed interface MyCouponsIntent {
     // 쿠폰 등록
     data class UpdateCouponCode(val code: String) : MyCouponsIntent
     data object ClaimCoupon : MyCouponsIntent
-    data object DismissToast : MyCouponsIntent
     data object SnackbarDismissed : MyCouponsIntent
 }
 

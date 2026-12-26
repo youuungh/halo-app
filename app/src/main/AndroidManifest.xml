@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- GitHub 릴리즈로 받은 새 버전 설치 -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- 채팅 미디어 전송/파일 다운로드 워커의 FGS 승격 (진행률 알림) -->
+    <!-- 채팅 전송·다운로드를 포그라운드 서비스로 실행 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
@@ -108,18 +108,23 @@
             </intent-filter>
         </service>
 
-        <!-- WorkManager FGS 승격(setForeground) 시 API 34+는 서비스 타입 선언 필수 -->
+        <!-- API 34부터 포그라운드 서비스 타입 선언 필수 -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
 
-        <!-- FCM V1 등록(FID) 활성화  -->
+        <!-- FID로 FCM 등록 -->
         <meta-data
             android:name="firebase_messaging_installation_id_enabled"
             android:value="true" />
 
-        <!-- WorkManager 기본 초기화 비활성화 (HiltWorkerFactory 사용) -->
+        <!-- 오류 기록 전송(배포용) -->
+        <meta-data
+            android:name="firebase_crashlytics_collection_enabled"
+            android:value="${crashlyticsEnabled}" />
+
+        <!-- HiltWorkerFactory를 쓰려고 WorkManager 기본 초기화 끔 -->
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"

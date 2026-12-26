@@ -9,7 +9,9 @@ import com.ninezero.halo.feature.creator.data.remote.dto.toDomain
 import com.ninezero.halo.feature.creator.domain.model.CreatorApplication
 import com.ninezero.halo.feature.creator.domain.repository.CreatorRepository
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class CreatorRepositoryImpl @Inject constructor(
     private val api: CreatorApi
 ) : CreatorRepository {

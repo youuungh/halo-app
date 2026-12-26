@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.components.loading.ListLoadMoreIndicator
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
 import com.ninezero.halo.core.ui.components.section.PostThumbnailListItem
 import com.ninezero.halo.core.ui.components.section.ProductThumbnail
 import com.ninezero.halo.feature.feed.domain.model.Post
@@ -37,7 +38,7 @@ internal fun PostsList(
         state = listState,
         contentPadding = PaddingValues(
             top = headerHeight + 8.dp,
-            bottom = 16.dp
+            bottom = 16.dp + buttonNavigationHeight()
         ),
         modifier = Modifier
             .fillMaxSize()
@@ -78,7 +79,7 @@ internal fun ProductsGrid(
             start = 16.dp,
             end = 16.dp,
             top = headerHeight + 8.dp,
-            bottom = 16.dp
+            bottom = 16.dp + buttonNavigationHeight()
         ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),

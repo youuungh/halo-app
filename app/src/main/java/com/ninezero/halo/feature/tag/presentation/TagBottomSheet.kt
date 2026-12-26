@@ -3,7 +3,6 @@ package com.ninezero.halo.feature.tag.presentation
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,7 +54,7 @@ import com.ninezero.halo.feature.tag.presentation.components.TagInputField
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 
-/** 공용 태그 시트 */
+/** 태그 선택·편집 시트 */
 @Composable
 fun TagBottomSheet(
     sheetState: SheetState,
@@ -92,10 +91,9 @@ fun TagBottomSheet(
         ) {
             GlassIconButton(
                 onClick = onDismiss,
-                icon = painterResource(R.drawable.ic_close),
+                icon = R.drawable.ic_close,
                 contentDescription = "취소",
                 hazeState = hazeState,
-                backgroundColor = MaterialTheme.colorScheme.surface,
                 size = 36.dp,
                 iconSize = 20.dp
             )
@@ -111,10 +109,9 @@ fun TagBottomSheet(
 
             GlassIconButton(
                 onClick = onConfirm,
-                icon = painterResource(R.drawable.ic_check),
+                icon = R.drawable.ic_check,
                 contentDescription = "확인",
                 hazeState = hazeState,
-                backgroundColor = MaterialTheme.colorScheme.surface,
                 size = 36.dp,
                 iconSize = 20.dp
             )
@@ -323,7 +320,7 @@ private fun SectionTagTabContent(
                 }
             },
             placeholder = "새 섹션 이름",
-            // 로드·편집 중엔 막아 입력 유실 방지
+            // 입력한 글이 사라지지 않게 로딩 중에는 막음
             enabled = !isLoading
         )
 
@@ -344,7 +341,6 @@ private fun SectionTagTabContent(
                     size = LoadingIndicatorSize.Medium
                 )
             } else if (sectionTags.isEmpty()) {
-                // 빈 상태: 선택안함만 표시
                 SectionTagItem(
                     tag = null,
                     isSelected = true,
@@ -364,7 +360,7 @@ private fun SectionTagTabContent(
                         .blockSheetFling(),
                     overscrollEffect = null
                 ) {
-                    // 선택 안함 옵션
+                    // 선택 안 함
                     item {
                         SectionTagItem(
                             tag = null,
@@ -428,14 +424,14 @@ private fun SectionTagItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = null,
                 indication = null,
                 onClick = onSelect
             )
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 체크 아이콘, 선택 시만
+        // 체크 아이콘
         Box(
             modifier = Modifier.size(20.dp),
             contentAlignment = Alignment.Center
@@ -480,7 +476,7 @@ private fun SectionTagItem(
             )
 
             if (tag.itemCount > 0) {
-                // count 배지
+                // 개수 뱃지
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))

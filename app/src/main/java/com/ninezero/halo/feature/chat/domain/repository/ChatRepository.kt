@@ -8,7 +8,6 @@ import com.ninezero.halo.feature.chat.domain.model.MessageListResult
 import com.ninezero.halo.feature.chat.domain.model.MessageSearchResult
 import kotlinx.coroutines.flow.Flow
 
-
 /** 채팅방·메시지 저장소 */
 interface ChatRepository {  // observe*는 로컬 DB 관찰, sync*는 서버 동기화
     /** 보관 안 된 채팅방 관찰 */
@@ -24,7 +23,7 @@ interface ChatRepository {  // observe*는 로컬 DB 관찰, sync*는 서버 동
     /** 최근 메시지 서버 동기화 */
     suspend fun syncRecentMessages(roomId: Int, limit: Int): Result<Unit>
     /** 실시간 채팅 이벤트 캐시 반영 */
-    suspend fun applyRealtimeEvents()  // 수집하는 동안 계속
+    suspend fun applyRealtimeEvents()
 
     // 채팅방
     /** 채팅방 목록 조회 */
@@ -37,6 +36,10 @@ interface ChatRepository {  // observe*는 로컬 DB 관찰, sync*는 서버 동
     suspend fun findChatRoomWithUser(otherUserId: Int): Result<Chat?>
     /** 채팅방 보관/해제 */
     suspend fun toggleArchive(roomId: Int, archived: Boolean): Result<Unit>
+    /** 채팅방 알림 끄기/켜기 */
+    suspend fun setMuted(roomId: Int, muted: Boolean): Result<Unit>
+    /** 알림을 끈 채팅방인지 */
+    suspend fun isMuted(roomId: Int): Boolean
     /** 채팅방 삭제 */
     suspend fun clearChatRoom(roomId: Int): Result<Unit>
 
@@ -75,10 +78,10 @@ interface ChatRepository {  // observe*는 로컬 DB 관찰, sync*는 서버 동
     /** 메시지 캐시 저장 */
     suspend fun cacheMessages(messages: List<Message>)
     /** 최신 페이지 캐시 저장 */
-    suspend fun cacheLatestMessages(roomId: Int, messages: List<Message>, hasNext: Boolean)  // 옛 보낸 메시지 캐시는 삭제
-    /** 메시지 캐시가 대화 처음까지 닿았는지 */
+    suspend fun cacheLatestMessages(roomId: Int, messages: List<Message>, hasNext: Boolean)
+    /** 대화 처음까지 캐시됐는지 여부 */
     suspend fun isChatHistoryComplete(roomId: Int): Boolean
-    /** 메시지 캐시가 대화 처음까지 닿음 기록 */
+    /** 대화 처음까지 캐시됐다고 기록 */
     suspend fun markChatHistoryComplete(roomId: Int)
 
     // 낙관적 갱신

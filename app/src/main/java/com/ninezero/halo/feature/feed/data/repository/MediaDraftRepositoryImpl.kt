@@ -37,7 +37,7 @@ class MediaDraftRepositoryImpl @Inject constructor(
         val draftIds = mutableListOf<Int>()
         val imageParts = mutableListOf<MultipartBody.Part>()
 
-        // 사진은 연속 구간 한 요청, 영상은 하나씩
+        // 사진은 이어진 것끼리 한 번에, 동영상은 하나씩
         suspend fun flushImages(): Result<Unit> {
             if (imageParts.isEmpty()) return Result.success(Unit)
             draftIds += createImageDrafts(targetType, imageParts.toList()).getOrElse { return Result.failure(it) }
@@ -51,7 +51,7 @@ class MediaDraftRepositoryImpl @Inject constructor(
                 flushImages().getOrElse { return Result.failure(it) }
                 draftIds += createVideoDraft(targetType, uri).getOrElse { return Result.failure(it) }
             } else {
-                // 하나라도 못 읽으면 실패, 빠진 채 게시하지 않음
+                // 하나라도 못 읽으면 게시 실패
                 imageParts += MediaUtils.createUploadPart(context, uri, "mediaFiles", "image_${imageParts.size}")
                     ?: return Result.failure(IOException("미디어를 읽을 수 없음: $uriString"))
             }
@@ -82,17 +82,17 @@ class MediaDraftRepositoryImpl @Inject constructor(
         return awaitVideoDraft(draft)
     }
 
-    /** 서버 가공 완료까지 상태 조회 */
-    private suspend fun awaitVideoDraft(draft: MediaDraft): Result<Int> {  // 서버가 실패로 답하거나 시한을 넘기면 실패
+    /** 서버 처리가 끝날 때까지 상태 확인 */
+    private suspend fun awaitVideoDraft(draft: MediaDraft): Result<Int> {
         var current = draft
         val deadline = System.currentTimeMillis() + VIDEO_DRAFT_TIMEOUT_MS
         while (current.status == MediaDraftStatus.PROCESSING) {
             if (System.currentTimeMillis() >= deadline) {
-                return Result.failure(IOException("영상 처리가 끝나지 않았습니다"))
+                return Result.failure(IOException("동영상 처리가 끝나지 않았습니다"))
             }
             delay(VIDEO_DRAFT_POLL_INTERVAL_MS)
             current = safeApiCall { api.getDraft(draft.id) }.map { it.toDomain() }.getOrElse { error ->
-                // 4xx면 중단, 그 외 오류는 시한 안에서 재조회
+                // 4xx면 중단, 그 외 오류는 다시 확인
                 val code = (error as? ApiException)?.code
                 if (code != null && code in 400..499) return Result.failure(error)
                 current
@@ -101,7 +101,7 @@ class MediaDraftRepositoryImpl @Inject constructor(
         return if (current.status == MediaDraftStatus.READY) {
             Result.success(current.id)
         } else {
-            Result.failure(IOException("영상 처리에 실패했습니다"))
+            Result.failure(IOException("동영상 처리에 실패했습니다"))
         }
     }
 }

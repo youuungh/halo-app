@@ -17,7 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.core.ui.components.comment.CommentItemSkeleton
 import com.ninezero.halo.core.ui.components.navigation.LocalBottomBarPadding
@@ -35,7 +35,7 @@ fun MyRepliesTabContent(
     topPadding: Dp,
     listState: LazyListState,
     onShowMediaViewer: (List<ViewerMediaItem>, Int, String?) -> Unit,
-    onProfileClick: (Int, IntOffset) -> Unit,
+    onProfileClick: (Int, IntRect) -> Unit,
     onIntent: (MyProfileIntent) -> Unit
 ) {
     val activeVideoKey = rememberActiveVideoKey(state.myCommentThreads, listState)
@@ -45,7 +45,7 @@ fun MyRepliesTabContent(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = topPadding + ProfileTabRowHeight, bottom = LocalBottomBarPadding.current)
     ) {
-        // chip은 항상 상단 고정
+        // 필터 칩
         item(key = "replies_filter_chips") {
             ProfileFilterChipsRow(
                 selectedContextType = state.repliesContextType,
@@ -86,7 +86,6 @@ fun MyRepliesTabContent(
             else -> {
                 itemsIndexed(
                     items = state.myCommentThreads,
-                    // 스레드 고유 식별자 - 본인 댓글 id는 전역 유일
                     key = { _, thread -> "thread_${thread.post.id}_${thread.comments.lastOrNull()?.id ?: 0}" }
                 ) { index, thread ->
                     if (index == 0) {
@@ -106,7 +105,7 @@ fun MyRepliesTabContent(
                         onPostCommentClick = { postId ->
                             onIntent(MyProfileIntent.NavigateToPostDetail(postId))
                         },
-                        onPostMoreClick = { postId ->
+                        onPostMoreClick = {
                             onIntent(MyProfileIntent.ShowThreadPostOptions(thread.post))
                         },
                         onCommentLikeClick = { commentId ->
@@ -123,12 +122,13 @@ fun MyRepliesTabContent(
                         onCommentMoreClick = { commentId ->
                             val comment = thread.comments.find { it.id == commentId }
                             comment?.let {
-                                onIntent(MyProfileIntent.ShowCommentOptions(it, thread))
+                                onIntent(MyProfileIntent.ShowCommentOptions(it))
                             }
                         },
                         onProfileClick = { userId, offset ->
                             onProfileClick(userId, offset)
                         },
+                        onMentionClick = { if (it != state.profile?.userId) onIntent(MyProfileIntent.NavigateToUserProfile(it)) },
                         onMediaClick = { items, index, ownerKey -> onShowMediaViewer(items, index, ownerKey) },
                         activeVideoKey = activeVideoKey
                     )
@@ -138,7 +138,7 @@ fun MyRepliesTabContent(
                     )
                 }
 
-                if (state.isRepliesLoading && state.myCommentThreads.isNotEmpty()) {
+                if (state.isRepliesLoading) {
                     items(2) {
                         Column(modifier = Modifier.padding(top = 12.dp)) {
                             CommentItemSkeleton(showLine = true, avatarSize = 40.dp)

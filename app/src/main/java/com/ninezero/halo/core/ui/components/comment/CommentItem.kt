@@ -3,7 +3,6 @@ package com.ninezero.halo.core.ui.components.comment
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,33 +32,34 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.badge.PostAuthorBadge
 import com.ninezero.halo.core.ui.components.badge.VerifiedBadge
-import com.ninezero.halo.core.ui.components.modifiers.bounceClick
+import com.ninezero.halo.core.ui.components.button.LikeButton
+import com.ninezero.halo.core.ui.components.button.ReactionButton
 import com.ninezero.halo.core.ui.components.overlay.CoverOverlay
 import com.ninezero.halo.core.ui.components.overlay.CoverOverlayShape
-import com.ninezero.halo.core.ui.components.text.AnimatedCounter
+import com.ninezero.halo.core.ui.components.popup.windowRect
+import com.ninezero.halo.core.ui.components.text.MentionText
 import com.ninezero.halo.core.ui.components.viewer.ViewerMediaItem
 import com.ninezero.halo.core.ui.components.viewer.toViewerItems
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
-import com.ninezero.halo.core.ui.theme.Like
 import com.ninezero.halo.core.util.toRelativeTime
 import com.ninezero.halo.feature.feed.domain.model.Comment
 import com.ninezero.halo.feature.feed.domain.model.MediaItem
 import com.ninezero.halo.feature.feed.domain.model.MediaType
+import com.ninezero.halo.feature.feed.domain.model.Mention
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 
-/** 댓글 아이템 */
 @Composable
 fun CommentItem(
     authorName: String,
@@ -73,8 +73,10 @@ fun CommentItem(
     onLikeClick: () -> Unit,
     onReplyClick: () -> Unit,
     onMoreClick: () -> Unit,
-    onProfileClick: (IntOffset) -> Unit,
+    onProfileClick: (IntRect) -> Unit,
+    onMentionClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    mentions: List<Mention> = emptyList(),
     authorRole: String? = null,
     onCommentClick: (() -> Unit)? = null,
     mediaAttachments: List<MediaItem> = emptyList(),
@@ -89,7 +91,7 @@ fun CommentItem(
     horizontalPadding: Dp = 8.dp,
     avatarSize: Dp = 32.dp,
     avatarSpacing: Dp = 12.dp,
-    indentStart: Dp = 0.dp,  // 들여쓰기는 안에서 처리, 미디어는 풀폭 유지
+    indentStart: Dp = 0.dp,  // 글만 들여쓰기, 미디어는 전체 폭
     lineWidth: Dp = 1.5.dp,
     lineColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
     lineBottomSpacing: Dp = 12.dp,
@@ -107,7 +109,7 @@ fun CommentItem(
     val likeAction = if (isDeleted) ({}) else onLikeClick
     val replyAction = if (isDeleted) ({}) else onReplyClick
 
-    var profilePosition by remember { mutableStateOf(IntOffset.Zero) }
+    var profilePosition by remember { mutableStateOf(IntRect.Zero) }
 
     Column(
         modifier = modifier
@@ -115,14 +117,13 @@ fun CommentItem(
             .then(
                 if (onCommentClick != null) {
                     Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = null,
                         indication = null,
                         onClick = onCommentClick
                     )
                 } else Modifier
             )
     ) {
-        // 텍스트 컨텐츠 섹션
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -152,14 +153,10 @@ fun CommentItem(
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                             .onGloballyPositioned { coordinates ->
-                                val position = coordinates.positionInWindow()
-                                profilePosition = IntOffset(
-                                    position.x.toInt(),
-                                    position.y.toInt() + coordinates.size.height
-                                )
+                                profilePosition = coordinates.windowRect()
                             }
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = null,
                                 indication = null,
                                 onClick = { onProfileClick(profilePosition) }
                             ),
@@ -170,7 +167,6 @@ fun CommentItem(
                     )
                 }
 
-                // 연결선은 실제 스레드일 때만
                 if (showLine) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Box(
@@ -194,7 +190,7 @@ fun CommentItem(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(if (isCovered) Modifier.clip(CoverOverlayShape) else Modifier)
-                        // 오버레이 꺼져도 블러 소스 유지
+                        // 펼친 뒤에도 블러 소스 유지
                         .then(
                             if (isCovered || isBlinded) Modifier.hazeSource(state = hazeState) else Modifier
                         )
@@ -204,20 +200,27 @@ fun CommentItem(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = authorName,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = authorFontWeight,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        VerifiedBadge(role = authorRole, size = 14.dp)
-                        Text(
-                            text = " · ${createdAt.toRelativeTime()}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (isPostAuthorReply && !isBlocked && !isDeleted) PostAuthorBadge()
-                        Spacer(modifier = Modifier.weight(1f))
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = authorName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = authorFontWeight,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            VerifiedBadge(role = authorRole, size = 14.dp)
+                            Text(
+                                text = " · ${createdAt.toRelativeTime()}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (isPostAuthorReply && !isBlocked && !isDeleted) PostAuthorBadge()
+                        }
                         // 펼친 블라인드 본문 다시 가리기
                         if (isBlinded && !isDeleted && isBlindRevealed) {
                             BlindHideButton(onClick = { isBlindRevealed = false })
@@ -236,7 +239,7 @@ fun CommentItem(
                                     modifier = Modifier
                                         .size(20.dp)
                                         .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
+                                            interactionSource = null,
                                             indication = null,
                                             onClick = onMoreClick
                                         ),
@@ -251,22 +254,23 @@ fun CommentItem(
                         Text(
                             text = replyToText,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.MiddleEllipsis
                         )
                     }
 
-                    // 미디어만 있는 댓글은 본문 줄 없음, 가림 자리는 높이 유지
+                    // 미디어만 있는 댓글은 본문 생략
                     if (content.isNotBlank() || !hasMedia) {
                         Spacer(modifier = Modifier.height(4.dp))
 
-                        Text(
+                        MentionText(
                             text = content,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            mentions = mentions,
+                            onMentionClick = onMentionClick
                         )
                     }
 
-                    // 이미지·버튼 없을 때만 버튼, 업로드 중 숨김
                     if (!hasMedia && !isUploading) {
                         Spacer(modifier = Modifier.height(12.dp))
                         CommentActionButtons(
@@ -285,7 +289,7 @@ fun CommentItem(
                 if (isCovered) {
                     CoverOverlay(
                         hazeState = hazeState,
-                        // 블라인드가 차단·삭제보다 우선, 본문 없는 블라인드 자리는 남의 댓글
+                        // 블라인드 안내가 우선
                         icon = when {
                             isBlinded -> R.drawable.ic_warning
                             isBlocked -> R.drawable.ic_block
@@ -298,14 +302,13 @@ fun CommentItem(
                             else -> "삭제된 댓글입니다"
                         },
                         color = if (isBlinded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                        // 펼칠 본문 있는 작성자만 탭해서 펼침
+                        // 작성자 본인만 눌러서 펼침
                         onClick = if (isBlinded && !isDeleted) ({ isBlindRevealed = true }) else null
                     )
                 }
             }
         }
 
-        // 선 아래 여백
         if (!hasMedia && showLine && lineBottomSpacing > 0.dp) {
             Spacer(modifier = Modifier.height(lineBottomSpacing))
         }
@@ -326,7 +329,7 @@ fun CommentItem(
                 mediaOwnerKey = mediaOwnerKey
             )
 
-            // 버튼 섹션, 업로드 중 숨김
+            // 버튼
             if (!isUploading) {
                 Box(
                     modifier = Modifier
@@ -382,71 +385,26 @@ private fun CommentActionButtons(
     showReplyButton: Boolean = true,
     enabled: Boolean = true
 ) {
-    val baseColor = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-    val likeColor = if (isLiked && enabled) Like else baseColor
-
     Row(
         horizontalArrangement = Arrangement.spacedBy(20.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 좋아요
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                enabled = enabled,
-                onClick = onLikeClick
-            )
-        ) {
-            Icon(
-                painter = painterResource(
-                    if (isLiked) R.drawable.ic_post_heart_filled else R.drawable.ic_post_heart
-                ),
-                contentDescription = "좋아요",
-                modifier = Modifier
-                    .size(20.dp)
-                    .bounceClick(enabled = enabled),
-                tint = likeColor
-            )
-            if (likeCount > 0) {
-                Spacer(modifier = Modifier.width(4.dp))
-                AnimatedCounter(
-                    count = likeCount,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = likeColor
-                )
-            }
-        }
+        LikeButton(
+            isLiked = isLiked,
+            count = likeCount,
+            onClick = onLikeClick,
+            enabled = enabled
+        )
 
         // 답글
         if (showReplyButton) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    enabled = enabled,
-                    onClick = onReplyClick
-                )
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_post_comment),
-                    contentDescription = "답글",
-                    modifier = Modifier
-                        .size(20.dp)
-                        .bounceClick(enabled = enabled),
-                    tint = baseColor
-                )
-                if (replyCount != null && replyCount > 0) {
-                    Spacer(modifier = Modifier.width(4.dp))
-                    AnimatedCounter(
-                        count = replyCount,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = baseColor
-                    )
-                }
-            }
+            ReactionButton(
+                icon = R.drawable.ic_post_comment,
+                contentDescription = "답글",
+                count = replyCount ?: 0,
+                onClick = onReplyClick,
+                enabled = enabled
+            )
         }
     }
 }
@@ -463,7 +421,7 @@ fun BlindHideButton(
             modifier = Modifier
                 .size(18.dp)
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = null,
                     indication = null,
                     onClick = onClick
                 ),
@@ -486,7 +444,8 @@ fun BlindHideButton(
 @Composable
 fun CommentItem(
     comment: Comment,
-    onProfileClick: (Int, IntOffset) -> Unit,
+    onProfileClick: (Int, IntRect) -> Unit,
+    onMentionClick: (Int) -> Unit,
     onLikeClick: (Int) -> Unit,
     onReplyClick: (Int) -> Unit,
     onMoreClick: (Int) -> Unit,
@@ -503,10 +462,11 @@ fun CommentItem(
     postAuthorId: Int? = null
 ) {
     CommentItem(
-        authorName = comment.author.displayName ?: comment.author.username,
+        authorName = comment.author.name,
         authorRole = comment.author.role,
-        authorAvatarUrl = comment.author.avatarThumbUrl ?: comment.author.avatarUrl,
+        authorAvatarUrl = comment.author.smallAvatarUrl,
         content = comment.content,
+        mentions = comment.mentions,
         createdAt = comment.createdAt,
         likeCount = comment.likeCount,
         isLiked = comment.isLiked,
@@ -517,7 +477,8 @@ fun CommentItem(
         onLikeClick = { onLikeClick(comment.id) },
         onReplyClick = { onReplyClick(comment.id) },
         onMoreClick = { onMoreClick(comment.id) },
-        onProfileClick = { offset -> if (!comment.author.isDeleted) onProfileClick(comment.author.id, offset) },  // 탈퇴자는 프로필로 이동 안 함
+        onProfileClick = { offset -> if (!comment.author.isDeleted) onProfileClick(comment.author.id, offset) },
+        onMentionClick = onMentionClick,
         modifier = modifier,
         onCommentClick = onCommentClick?.let { { it(comment.id) } },
         mediaAttachments = comment.mediaAttachments,
@@ -550,7 +511,8 @@ private fun CommentItemPreview() {
                 onLikeClick = {},
                 onReplyClick = {},
                 onMoreClick = {},
-                onProfileClick = {}
+                onProfileClick = {},
+                onMentionClick = {}
             )
     }
 }
@@ -574,7 +536,8 @@ private fun CommentItemWithReplyToPreview() {
                 onLikeClick = {},
                 onReplyClick = {},
                 onMoreClick = {},
-                onProfileClick = {}
+                onProfileClick = {},
+                onMentionClick = {}
             )
     }
 }
@@ -595,7 +558,8 @@ private fun CommentItemBlockedPreview() {
                 onLikeClick = {},
                 onReplyClick = {},
                 onMoreClick = {},
-                onProfileClick = {}
+                onProfileClick = {},
+                onMentionClick = {}
             )
     }
 }
@@ -617,7 +581,8 @@ private fun CommentItemDeletedPreview() {
                 onLikeClick = {},
                 onReplyClick = {},
                 onMoreClick = {},
-                onProfileClick = {}
+                onProfileClick = {},
+                onMentionClick = {}
             )
     }
 }
@@ -638,7 +603,8 @@ private fun CommentItemNoLinePreview() {
                 onLikeClick = {},
                 onReplyClick = {},
                 onMoreClick = {},
-                onProfileClick = {}
+                onProfileClick = {},
+                onMentionClick = {}
             )
     }
 }
@@ -665,7 +631,8 @@ private fun CommentItemWithImagesPreview() {
                 onLikeClick = {},
                 onReplyClick = {},
                 onMoreClick = {},
-                onProfileClick = {}
+                onProfileClick = {},
+                onMentionClick = {}
             )
     }
 }
@@ -677,7 +644,7 @@ private fun CommentItemWithVideoPreview() {
             CommentItem(
                 authorName = "사용자1",
                 authorAvatarUrl = null,
-                content = "비디오가 포함된 댓글입니다.",
+                content = "동영상이 포함된 댓글입니다.",
                 createdAt = System.currentTimeMillis() - 3600000,
                 likeCount = 5,
                 isLiked = false,
@@ -690,7 +657,8 @@ private fun CommentItemWithVideoPreview() {
                 onLikeClick = {},
                 onReplyClick = {},
                 onMoreClick = {},
-                onProfileClick = {}
+                onProfileClick = {},
+                onMentionClick = {}
             )
     }
 }

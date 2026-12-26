@@ -19,8 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.ninezero.halo.core.ui.components.media.LocalAutoplayEnabled
 import com.ninezero.halo.core.ui.components.modifiers.LocalActiveViewerMediaKey
 import com.ninezero.halo.core.ui.components.modifiers.LocalMediaSharedTransitionScope
@@ -70,20 +68,23 @@ fun MainScreen(
     onNavigateToProductDetail: (Int) -> Unit,
     onNavigateToSectionDetail: (SectionType, Int, Int?, String) -> Unit,
     onNavigateToCreateCommunityPost: (Int) -> Unit,
-    onNavigateToFollowList: (userId: Int, displayName: String, initialTab: Int, followerCount: Int, followingCount: Int, subscriberCount: Int, showSubscribers: Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
-    onNavigateToMembershipManage: () -> Unit = {},
-    onNavigateToMySubscriptions: () -> Unit = {},
-    onNavigateToPoint: () -> Unit = {},
-    onNavigateToCoupon: () -> Unit = {},
-    onNavigateToCouponManage: () -> Unit = {},
-    onNavigateToMyReviews: () -> Unit = {},
-    onNavigateToAddress: () -> Unit = {},
-    onNavigateToWishlist: () -> Unit = {},
-    onNavigateToCart: () -> Unit = {},
-    onNavigateToMyOrders: () -> Unit = {},
-    onNavigateToMyProducts: () -> Unit = {},
-    onNavigateToSalesManage: () -> Unit = {},
-    onNavigateToNotifications: () -> Unit = {},
+    onNavigateToFollowList: (
+        userId: Int, displayName: String, initialTab: Int, followerCount: Int, followingCount: Int,
+        subscriberCount: Int, showSubscribers: Boolean
+    ) -> Unit,
+    onNavigateToMembershipManage: () -> Unit,
+    onNavigateToMySubscriptions: () -> Unit,
+    onNavigateToPoint: () -> Unit,
+    onNavigateToCoupon: () -> Unit,
+    onNavigateToCouponManage: () -> Unit,
+    onNavigateToMyReviews: () -> Unit,
+    onNavigateToAddress: () -> Unit,
+    onNavigateToWishlist: () -> Unit,
+    onNavigateToCart: () -> Unit,
+    onNavigateToMyOrders: () -> Unit,
+    onNavigateToMyProducts: () -> Unit,
+    onNavigateToSalesManage: () -> Unit,
+    onNavigateToNotifications: () -> Unit,
     viewModel: MainViewModel = hiltViewModel(),
     updateViewModel: AppUpdateViewModel = hiltViewModel()
 ) {
@@ -99,17 +100,17 @@ fun MainScreen(
         }
     }
 
-    // 탭 재선택 이벤트 버스, 버퍼 1로 최근 신호 보장
+    // 같은 탭을 다시 누른 신호
     val tabReselectFlow = remember { MutableSharedFlow<MainTab>(extraBufferCapacity = 1) }
 
     var profileImageViewerState by remember { mutableStateOf(ProfileImageViewerState()) }
     val profileViewerHazeState = remember { HazeState() }
 
-    val bottomBarBackdrop = rememberLayerBackdrop()
-    val bottomBarReservePadding = BottomBarDefaults.reservedContentPadding()  // BottomNavBar 만큼 각 탭 스크롤이 예약할 패딩
+    val bottomBarHazeState = remember { HazeState() }
+    val bottomBarReservePadding = BottomBarDefaults.reservedContentPadding()
     val bottomBarSideButton = remember { BottomBarSideButtonState() }
 
-    val viewerHostState = rememberViewerOverlayHostState()  // 이미지/비디오 뷰어 호스트
+    val viewerHostState = rememberViewerOverlayHostState()
 
     viewModel.collectSideEffect { sideEffect ->
         when (sideEffect) {
@@ -130,7 +131,6 @@ fun MainScreen(
         onDismiss = { viewModel.onIntent(MainIntent.SnackbarDismissed) }
     )
 
-    // SharedTransitionLayout으로 아바타 morph
     SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalProfileImageTransitionScope provides this@SharedTransitionLayout,
@@ -141,7 +141,7 @@ fun MainScreen(
             LocalBottomBarPadding provides bottomBarReservePadding,
             LocalBottomBarSideButton provides bottomBarSideButton
         ) {
-            // 오버레이는 Scaffold 밖이라 바 위 풀스크린
+            // 뷰어가 하단 바까지 덮도록 Scaffold 밖에 배치
             Box(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = Modifier
                     .fillMaxSize()
@@ -159,8 +159,8 @@ fun MainScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(paddingValues)
-                                // 하단 바는 이 Box 밖이라 source에서 빠짐
-                                .layerBackdrop(bottomBarBackdrop)
+                                // 하단 바가 블러 소스에 들어가지 않게 이 Box에만 적용
+                                .hazeSource(bottomBarHazeState)
                         ) {
                             TabSlot(visible = state.selectedTab == MainTab.FEED) {
                                 FeedTabContent(
@@ -197,6 +197,7 @@ fun MainScreen(
                             }
                             TabSlot(visible = state.selectedTab == MainTab.PROFILE) {
                                 ProfileTabContent(
+                                    isVisible = state.selectedTab == MainTab.PROFILE,
                                     onNavigateToSettings = onNavigateToSettings,
                                     onNavigateToEditProfile = onNavigateToEditProfile,
                                     onNavigateToEditPost = onNavigateToEditPost,
@@ -237,8 +238,8 @@ fun MainScreen(
                     BottomNavBar(
                         selectedTab = state.selectedTab,
                         hasUnreadMessage = state.hasUnreadMessage,
-                        backdrop = bottomBarBackdrop,
-                        // 탭 화면은 숨겨져도 남아 있어서 보이는 탭 것만
+                        hazeState = bottomBarHazeState,
+                        // 보이는 탭의 버튼만 표시
                         sideButton = bottomBarSideButton.sideButton.takeIf { state.selectedTab == MainTab.PROFILE },
                         modifier = Modifier.align(Alignment.BottomCenter),
                         onTabSelected = { tab ->
@@ -249,11 +250,11 @@ fun MainScreen(
                             }
                         }
                     )
-                }  // hazeSource Box
+                }
 
                 ProfileImageViewerOverlay(
                     state = profileImageViewerState,
-                    // isVisible만 끔, imageUrl은 유지
+                    // 닫히는 애니메이션 동안 사진 유지
                     onDismiss = {
                         profileImageViewerState = profileImageViewerState.copy(isVisible = false)
                     },
@@ -261,29 +262,29 @@ fun MainScreen(
                     sharedTransitionScope = this@SharedTransitionLayout
                 )
 
-                // 하위 탭은 이 호스트에 위임
+                // 각 탭에서 여는 미디어 뷰어
                 ViewerOverlayHost(
                     state = viewerHostState,
                     sharedTransitionScope = this@SharedTransitionLayout
                 )
-            }  // outer Box
-        }  // CompositionLocalProvider
-    }  // SharedTransitionLayout
+            }
+        }
+    }
 }
 
-/** 탭 콘텐츠 상주 슬롯 */
+/** 탭 화면 */
 @Composable
-private fun TabSlot(  // 한 번 보인 탭은 alive 유지, 비선택은 alpha 0
+private fun TabSlot(  // 한 번 연 탭은 숨기기만 하고 유지
     visible: Boolean,
     content: @Composable () -> Unit
 ) {
     var hasBeenVisible by remember { mutableStateOf(visible) }
     if (visible) hasBeenVisible = true
 
-    // 보이는 탭에만 scope, 활성 탭만 morph
+    // 보이는 탭에만 사진 확대 전환 적용
     val mediaSharedScope = LocalMediaSharedTransitionScope.current
 
-    // 숨은 탭 스낵바 등록 흡수용 더미 relay
+    // 숨은 탭의 스낵바는 등록되지 않게
     val snackbarRelay = LocalSnackbarRelay.current
     val detachedSnackbarRelay = remember { SnackbarRelay() }
 
@@ -297,7 +298,6 @@ private fun TabSlot(  // 한 번 보인 탭은 alive 유지, 비선택은 alpha 
             CompositionLocalProvider(
                 LocalMediaSharedTransitionScope provides if (visible) mediaSharedScope else null,
                 LocalSnackbarRelay provides if (visible) snackbarRelay else detachedSnackbarRelay,
-                // 숨긴 탭은 자동재생 끔
                 LocalAutoplayEnabled provides visible
             ) {
                 content()
@@ -321,7 +321,6 @@ private fun FeedTabContent(
         onNavigateToProfile = onNavigateToProfile,
         onNavigateToEditPost = onNavigateToEditPost,
         onNavigateToNotifications = onNavigateToNotifications,
-        // 공유 완료 스낵바 "채팅 열기"가 채팅방으로 이동하려면 필요
         onNavigateToChatRoom = onNavigateToChat,
         hasUnreadNotification = hasUnreadNotification,
         tabReselectFlow = tabReselectFlow
@@ -360,6 +359,7 @@ private fun ChatTabContent(
 
 @Composable
 private fun ProfileTabContent(
+    isVisible: Boolean,
     onNavigateToSettings: () -> Unit,
     onNavigateToEditProfile: () -> Unit,
     onNavigateToEditPost: (Int) -> Unit,
@@ -369,24 +369,28 @@ private fun ProfileTabContent(
     onNavigateToProductDetail: (Int) -> Unit,
     onNavigateToSectionDetail: (SectionType, Int, Int?, String) -> Unit,
     onNavigateToCreateCommunityPost: (Int) -> Unit,
-    onNavigateToFollowList: (userId: Int, displayName: String, initialTab: Int, followerCount: Int, followingCount: Int, subscriberCount: Int, showSubscribers: Boolean) -> Unit,
+    onNavigateToFollowList: (
+        userId: Int, displayName: String, initialTab: Int, followerCount: Int, followingCount: Int,
+        subscriberCount: Int, showSubscribers: Boolean
+    ) -> Unit,
     tabReselectFlow: Flow<Unit>,
-    onNavigateToMembershipManage: () -> Unit = {},
-    onNavigateToMySubscriptions: () -> Unit = {},
-    onNavigateToPoint: () -> Unit = {},
-    onNavigateToCoupon: () -> Unit = {},
-    onNavigateToCouponManage: () -> Unit = {},
-    onNavigateToMyReviews: () -> Unit = {},
-    onNavigateToAddress: () -> Unit = {},
-    onNavigateToWishlist: () -> Unit = {},
-    onNavigateToCart: () -> Unit = {},
-    onNavigateToMyOrders: () -> Unit = {},
-    onNavigateToMyProducts: () -> Unit = {},
-    onNavigateToSalesManage: () -> Unit = {},
-    onNavigateToChat: (Int) -> Unit = {},
+    onNavigateToMembershipManage: () -> Unit,
+    onNavigateToMySubscriptions: () -> Unit,
+    onNavigateToPoint: () -> Unit,
+    onNavigateToCoupon: () -> Unit,
+    onNavigateToCouponManage: () -> Unit,
+    onNavigateToMyReviews: () -> Unit,
+    onNavigateToAddress: () -> Unit,
+    onNavigateToWishlist: () -> Unit,
+    onNavigateToCart: () -> Unit,
+    onNavigateToMyOrders: () -> Unit,
+    onNavigateToMyProducts: () -> Unit,
+    onNavigateToSalesManage: () -> Unit,
+    onNavigateToChat: (Int) -> Unit,
     onShowProfileImageViewer: ((String?) -> Unit)? = null
 ) {
     MyProfileScreen(
+        isVisible = isVisible,
         onNavigateToEditProfile = onNavigateToEditProfile,
         onNavigateToSettings = onNavigateToSettings,
         onNavigateToPostDetail = onNavigateToPostDetail,

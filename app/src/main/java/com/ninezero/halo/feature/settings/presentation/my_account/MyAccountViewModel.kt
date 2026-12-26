@@ -19,6 +19,7 @@ import com.ninezero.halo.feature.profile.domain.repository.ProfileRepository
 import com.ninezero.halo.feature.profile.domain.usecase.GetMyProfileUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.orbitmvi.orbit.OrbitContainer
@@ -42,58 +43,53 @@ class MyAccountViewModel @Inject constructor(
     override val container: OrbitContainer<MyAccountState, MyAccountState, MyAccountSideEffect> =
         orbitContainer(MyAccountState())
 
-    // 연결 실패 뒤 네트워크 복귀 때 다시 받음
+    // 네트워크가 돌아오면 다시 받음
     private var networkRestoredJob: Job? = null
 
-    private fun loadAccountInfo(): Job = intent {  // 네트워크 복귀 때 자기 호출이라 타입 명시
+    private fun loadAccountInfo(): Job = intent {
         var offline = false
         fun Throwable.isOffline() = (this as? ApiException)?.code == 0
 
-        // 앱이 받아 둔 내 프로필로 카드부터, 오프라인 빈 칸 방지
+        // 오프라인에서도 보이게 캐시된 프로필 먼저 표시
         val cached = profileRepository.getCachedMyProfile()
-        if (cached != null && !state.isAccountLoaded) {
-            reduce {
-                state.copy(
-                    isAccountLoaded = true,
-                    displayName = cached.displayName,
-                    username = cached.username,
-                    avatarUrl = cached.avatarThumbUrl ?: cached.avatarUrl,
-                    isCreator = cached.isCreator
-                )
-            }
+        if (cached != null && !state.isCreatorLoaded) {
+            reduce { state.copy(isCreatorLoaded = true, isCreator = cached.isCreator) }
         }
 
-        authRepository.getCurrentUser()
-            .onSuccess { user ->
-                reduce {
-                    state.copy(
-                        username = user.username,
-                        hasPassword = user.hasPassword,
-                        socialProviders = user.socialProviders
-                    )
-                }
+        coroutineScope {
+            launch {
+                authRepository.getCurrentUser()
+                    .onSuccess { user ->
+                        reduce {
+                            state.copy(
+                                email = user.email,
+                                joinedAt = user.createdAt,
+                                hasPassword = user.hasPassword,
+                                socialProviders = user.socialProviders
+                            )
+                        }
+                    }
+                    .onFailure { if (it.isOffline()) offline = true }
             }
-            .onFailure { if (it.isOffline()) offline = true }
-
-        getMyProfileUseCase()
-            .onSuccess { profile ->
-                reduce {
-                    state.copy(
-                        isAccountLoaded = true,
-                        displayName = profile.displayName,
-                        avatarUrl = profile.avatarThumbUrl ?: profile.avatarUrl,
-                        isCreator = profile.isCreator
-                    )
-                }
+            launch {
+                getMyProfileUseCase()
+                    .onSuccess { profile ->
+                        reduce { state.copy(isCreatorLoaded = true, isCreator = profile.isCreator) }
+                    }
+                    .onFailure { if (it.isOffline()) offline = true }
             }
-            .onFailure { if (it.isOffline()) offline = true }
-
-        // 배너 문구
-        creatorRepository.getMyApplication()
-            .onSuccess { application ->
-                reduce { state.copy(applicationStatus = application.status) }
+            launch {
+                creatorRepository.getMyApplication()
+                    .onSuccess { application ->
+                        reduce { state.copy(applicationStatus = application.status) }
+                    }
+                    .onFailure {
+                        if (it.isOffline()) offline = true
+                        // 신청 내역 없음
+                        if ((it as? ApiException)?.code == 404) reduce { state.copy(applicationStatus = null) }
+                    }
             }
-            .onFailure { if (it.isOffline()) offline = true }
+        }
 
         if (offline) {
             if (networkRestoredJob == null) {
@@ -111,7 +107,10 @@ class MyAccountViewModel @Inject constructor(
 
     fun onIntent(intent: MyAccountIntent) {
         when (intent) {
-            is MyAccountIntent.Load -> loadAccountInfo()
+            is MyAccountIntent.Load -> {
+                loadAccountInfo()
+                loadDevices()
+            }
             is MyAccountIntent.ChangePasswordClick -> navigateToChangePassword()
             is MyAccountIntent.BackToRoot -> backToRoot()
             is MyAccountIntent.CurrentPasswordChanged -> onCurrentPasswordChanged(intent.value)
@@ -125,6 +124,7 @@ class MyAccountViewModel @Inject constructor(
             is MyAccountIntent.DismissDeleteDialog -> dismissDeleteDialog()
             is MyAccountIntent.DeleteAgreementChanged -> changeDeleteAgreement(intent.agreed)
             is MyAccountIntent.ConfirmDeleteAccount -> deleteAccount()
+            is MyAccountIntent.CreatorApplicationClick -> navigateToCreatorApplication()
             is MyAccountIntent.LeaveCreatorClick -> showLeaveDialog()
             is MyAccountIntent.DismissLeaveDialog -> dismissLeaveDialog()
             is MyAccountIntent.LeaveAgreementChanged -> changeLeaveAgreement(intent.agreed)
@@ -182,13 +182,17 @@ class MyAccountViewModel @Inject constructor(
         reduce { state.copy(page = MyAccountPage.CHANGE_PASSWORD) }
     }
 
+    private fun navigateToCreatorApplication() = intent {
+        reduce { state.copy(page = MyAccountPage.CREATOR_APPLICATION) }
+    }
+
     private fun navigateToDevices() = intent {
         reduce { state.copy(page = MyAccountPage.DEVICES) }
         loadDevices()
     }
 
     private fun loadDevices() = intent {
-        reduce { state.copy(isDevicesLoading = true, devicesError = null) }
+        reduce { state.copy(isDevicesLoading = state.devices.isEmpty(), devicesError = null) }
         deviceRepository.getActiveDevices()
             .onSuccess { devices ->
                 reduce {
@@ -241,6 +245,8 @@ class MyAccountViewModel @Inject constructor(
     }
 
     private fun backToRoot() = intent {
+        // 신청 상태가 바뀌었을 수 있어 다시 받음
+        if (state.page == MyAccountPage.CREATOR_APPLICATION) loadAccountInfo()
         reduce {
             state.copy(
                 page = MyAccountPage.ROOT,
@@ -363,7 +369,7 @@ class MyAccountViewModel @Inject constructor(
     private fun deleteAccount() = intent {
         reduce { state.copy(isDeleting = true) }
 
-        // 탈퇴 뒤엔 네이버 해제 불가라 먼저, 실패해도 진행
+        // 탈퇴 후에는 네이버 연결을 끊을 수 없어 먼저 처리, 실패해도 진행
         disconnectNaver()
         deleteAccountUseCase()
             .onSuccess {

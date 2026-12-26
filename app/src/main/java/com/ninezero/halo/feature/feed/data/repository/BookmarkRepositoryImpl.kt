@@ -7,7 +7,9 @@ import com.ninezero.halo.feature.feed.data.remote.dto.toDomain
 import com.ninezero.halo.feature.feed.domain.model.BookmarkItem
 import com.ninezero.halo.feature.feed.domain.repository.BookmarkRepository
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class BookmarkRepositoryImpl @Inject constructor(
     private val api: BookmarkApi
 ) : BookmarkRepository {

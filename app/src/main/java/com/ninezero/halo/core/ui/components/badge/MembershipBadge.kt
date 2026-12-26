@@ -19,7 +19,6 @@ import com.ninezero.halo.core.ui.theme.MembershipColors
 
 private val MembershipBadgeShape = RoundedCornerShape(5.dp)
 
-/** 멤버십 표시 뱃지 */
 @Composable
 fun MembershipBadge(
     modifier: Modifier = Modifier,

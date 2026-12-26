@@ -5,7 +5,6 @@ import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloScreenPreview
 import com.ninezero.halo.feature.subscription.domain.model.SubscriptionPlan
 import com.ninezero.halo.feature.subscription.domain.model.SubscriptionPlanTier
-import java.time.LocalDateTime
 
 internal fun previewMembershipManageState(): MembershipManageState {
     return MembershipManageState(isLoading = false, plans = previewMembershipPlans, totalSubscribers = 185)
@@ -56,8 +55,7 @@ private fun previewMembershipPlan(
     description: String,
     price: Long,
     benefits: List<String>,
-    subscriberCount: Int,
-    now: LocalDateTime = LocalDateTime.now()
+    subscriberCount: Int
 ): SubscriptionPlan {
     return SubscriptionPlan(
         id = id,

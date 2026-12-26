@@ -1,5 +1,6 @@
 package com.ninezero.halo.core.database.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -31,6 +32,8 @@ data class CachedChatRoomEntity(
     // 카운트·플래그
     val unreadCount: Int,
     val isArchived: Boolean,
+    @ColumnInfo(defaultValue = "0")
+    val isMuted: Boolean = false,
     val isBlockedByMe: Boolean,
     val isBlockedByOther: Boolean,
     val createdAt: Long,

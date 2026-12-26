@@ -5,26 +5,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.button.GlassIconButton
+import com.ninezero.halo.core.ui.components.button.PillButtonTone
 import com.ninezero.halo.core.ui.components.dialog.ConfirmDialog
+import com.ninezero.halo.core.ui.components.layout.OnReturnEffect
 import com.ninezero.halo.core.ui.components.list.PagedListScreenShell
-import com.ninezero.halo.core.ui.components.overlay.CenterToast
+import com.ninezero.halo.core.ui.components.modifiers.buttonNavigationHeight
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarHandler
 import com.ninezero.halo.feature.address.presentation.address_manage.components.AddressItem
 import com.ninezero.halo.feature.address.presentation.components.DaumPostcodeBottomSheet
@@ -40,15 +35,7 @@ fun AddressManageScreen(
 ) {
     val state by viewModel.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
-    var hasInitialResumeHandled by rememberSaveable { mutableStateOf(false) }
-
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (hasInitialResumeHandled) {
-            viewModel.onIntent(AddressManageIntent.RefreshAddresses)
-        } else {
-            hasInitialResumeHandled = true
-        }
-    }
+    OnReturnEffect { viewModel.onIntent(AddressManageIntent.RefreshAddresses) }
 
     viewModel.collectSideEffect { sideEffect ->
         when (sideEffect) {
@@ -96,20 +83,19 @@ internal fun AddressManageScreenContent(
         onRetry = { onIntent(AddressManageIntent.LoadAddresses) },
         onLoadMore = {},
         snackbarHostState = snackbarHostState,
-        headerActions = { hazeState, backgroundColor ->
+        headerActions = { hazeState, _ ->
             GlassIconButton(
                 onClick = { onIntent(AddressManageIntent.ShowPostcodeSheet) },
-                icon = painterResource(R.drawable.ic_plus),
+                icon = R.drawable.ic_plus,
                 contentDescription = "배송지 추가",
                 hazeState = hazeState,
-                backgroundColor = backgroundColor,
                 modifier = Modifier.align(Alignment.CenterEnd)
             )
         }
     ) { _, headerHeight ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp)
+            contentPadding = PaddingValues(top = headerHeight, bottom = 32.dp + buttonNavigationHeight())
         ) {
             items(
                 items = state.addresses,
@@ -128,12 +114,6 @@ internal fun AddressManageScreenContent(
         }
     }
 
-    CenterToast(
-        visible = state.toastMessage != null,
-        message = state.toastMessage ?: "",
-        onDismiss = { onIntent(AddressManageIntent.DismissToast) }
-    )
-
     if (state.showPostcodeSheet) {
         DaumPostcodeBottomSheet(
             onDismiss = { onIntent(AddressManageIntent.DismissPostcodeSheet) },
@@ -146,7 +126,7 @@ internal fun AddressManageScreenContent(
             title = "배송지를 삭제하시겠어요?",
             confirmText = "삭제",
             dismissText = "취소",
-            confirmColor = MaterialTheme.colorScheme.error,
+            confirmTone = PillButtonTone.Destructive,
             onConfirm = { onIntent(AddressManageIntent.ConfirmDelete) },
             onDismiss = { onIntent(AddressManageIntent.DismissDeleteDialog) }
         )

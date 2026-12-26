@@ -199,7 +199,7 @@ private fun VideoAttachmentPreview(
         if (video.thumbnail != null) {
             Image(
                 bitmap = video.thumbnail.asImageBitmap(),
-                contentDescription = "비디오 미리보기",
+                contentDescription = "동영상 미리보기",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
@@ -308,7 +308,7 @@ private fun FileAttachmentPreview(
             modifier = Modifier
                 .size(20.dp)
                 .clip(CircleShape)
-                .clickable { onRemove() },
+                .clickable(onClick = onRemove),
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -324,7 +324,7 @@ private fun RemoveButton(
             .size(20.dp)
             .clip(CircleShape)
             .background(Color.Black.copy(alpha = 0.6f))
-            .clickable { onClick() },
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(

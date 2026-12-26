@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -40,28 +38,28 @@ import coil3.compose.AsyncImage
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.badge.VerifiedBadge
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
-import com.ninezero.halo.core.ui.components.text.rememberKoreanNumberFormat
+import com.ninezero.halo.core.ui.components.section.HaloDivider
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.theme.HaloTheme
-import com.ninezero.halo.core.util.Constants
 import com.ninezero.halo.core.util.toFormattedDate
+import com.ninezero.halo.core.util.toFormattedPrice
+import com.ninezero.halo.core.util.toLocalDateTime
 import com.ninezero.halo.feature.store.domain.model.Order
 import com.ninezero.halo.feature.store.domain.model.OrderItem
 import com.ninezero.halo.feature.store.domain.model.OrderStatus
 import com.ninezero.halo.feature.store.domain.model.PaymentStatus
 import com.ninezero.halo.feature.store.domain.model.ShippingStatus
 import com.ninezero.halo.feature.store.domain.model.creatorGroupsOrFallback
+import com.ninezero.halo.feature.store.domain.model.isMoving
 import com.ninezero.halo.feature.store.presentation.components.CartCircleButton
 import com.ninezero.halo.feature.store.presentation.components.GroupShippingBadge
 import com.ninezero.halo.feature.store.presentation.components.OrderDetailItemRow
 import com.ninezero.halo.feature.store.presentation.components.OrderStatusBadge
-import java.util.Calendar
-import java.util.concurrent.TimeUnit
+import com.ninezero.halo.feature.store.presentation.components.reviewDeadlineLabel
+import java.time.LocalDate
 
-// 여러 건 주문 카드 아래 사진 줄에 보이는 최대 장수
+// 사진 줄에 보이는 최대 장수
 private const val STRIP_MAX_IMAGES = 4
-
-private val InTransitStatuses = setOf(ShippingStatus.SHIPPED, ShippingStatus.IN_TRANSIT, ShippingStatus.OUT_FOR_DELIVERY)
 
 @Composable
 fun OrderCard(
@@ -74,15 +72,14 @@ fun OrderCard(
     onTrackShipping: (creatorId: Int?) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val numberFormat = rememberKoreanNumberFormat()
     val creatorGroups = remember(order) { order.creatorGroupsOrFallback() }
 
-    // 그룹 상태를 대표 상태로 집계
+    // 판매자가 여럿이면 배송 상태를 하나로 합침
     val actualShippingStatus = remember(creatorGroups) {
         when {
             creatorGroups.isNotEmpty() && creatorGroups.all { it.shippingStatus == ShippingStatus.DELIVERED } ->
                 ShippingStatus.DELIVERED
-            creatorGroups.any { it.shippingStatus in InTransitStatuses } -> ShippingStatus.IN_TRANSIT
+            creatorGroups.any { it.shippingStatus.isMoving } -> ShippingStatus.IN_TRANSIT
             else -> null
         }
     }
@@ -90,24 +87,17 @@ fun OrderCard(
     val isDelivered = order.status == OrderStatus.DELIVERED
     val firstItem = order.items.firstOrNull()
     val itemCount = order.items.size
-    val reviewDeadlineBaseMillis = remember(isDelivered, order.actualDeliveryDate, order.updatedAt) {
-        if (!isDelivered) {
-            null
-        } else {
-            order.actualDeliveryDate ?: order.updatedAt
-        }
+    val reviewDeadlineLabel = remember(isDelivered, order.actualDeliveryDate, order.updatedAt) {
+        if (isDelivered) reviewDeadlineLabel(order.actualDeliveryDate ?: order.updatedAt) else null
     }
-    val reviewDeadlineLabel = remember(reviewDeadlineBaseMillis) {
-        reviewDeadlineBaseMillis?.let { reviewDeadlineLabel(it) }
-    }
-    val canWriteReview = isDelivered && reviewDeadlineLabel != null && reviewDeadlineLabel != "만료"
+    val canWriteReview = reviewDeadlineLabel != null
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        // 상태 배지 + 날짜
+        // 상태 뱃지 + 날짜
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -131,21 +121,20 @@ fun OrderCard(
             if (firstItem == null) return@Column
             OrderDetailItemRow(
                 item = firstItem,
-                numberFormat = numberFormat,
                 showLineTotal = true,
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier.clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = null,
                     indication = null,
                     onClick = onOrderClick
                 ),
-                // 장바구니 원, 못 사는 상품은 화살표만
+                // 구매할 수 없는 상품은 장바구니 버튼 없음
                 trailing = {
                     if (firstItem.isProductActive) CartCircleButton(onClick = { onAddToCart(firstItem) }) else RowChevron()
                 }
             )
 
-            // 버튼 줄은 할 일이 있을 때만
+            // 리뷰나 배송 조회가 가능할 때만 표시
             val group = creatorGroups.firstOrNull()
             val primaryAction: OrderPillData? = when {
                 canWriteReview && !firstItem.hasReview && firstItem.isProductActive -> OrderPillData(
@@ -153,8 +142,8 @@ fun OrderCard(
                     badge = reviewDeadlineLabel,
                     onClick = { onWriteReview(firstItem) }
                 )
-                group?.shippingStatus in InTransitStatuses -> OrderPillData(
-                    label = "배송조회",
+                group?.shippingStatus.isMoving -> OrderPillData(
+                    label = "배송 조회",
                     onClick = { onTrackShipping(group?.creatorId) }
                 )
                 else -> null
@@ -164,12 +153,12 @@ fun OrderCard(
                 OrderPill(primaryAction, Modifier.fillMaxWidth())
             }
         } else {
-            // 여러 건: 이름·건수·금액, 아래 사진 줄
+            // 상품이 여럿인 주문
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = null,
                         indication = null,
                         onClick = onOrderClick
                     ),
@@ -190,7 +179,7 @@ fun OrderCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "${numberFormat.format(order.totalPrice)}원",
+                            text = order.totalPrice.toFormattedPrice(),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -215,22 +204,24 @@ fun OrderCard(
             ) {
                 Column {
                     creatorGroups.forEach { group ->
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.padding(top = 12.dp, bottom = 10.dp)
-                        )
+                        HaloDivider(modifier = Modifier.padding(top = 12.dp, bottom = 10.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
                                     text = group.creatorName ?: "스토어",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                                 VerifiedBadge(role = group.creatorRole, size = 14.dp)
                             }
@@ -239,12 +230,11 @@ fun OrderCard(
                         group.items.forEach { item ->
                             OrderDetailItemRow(
                                 item = item,
-                                numberFormat = numberFormat,
                                 showLineTotal = true,
                                 imageSize = 44.dp,
                                 contentPadding = PaddingValues(vertical = 6.dp),
                                 modifier = Modifier.clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
+                                    interactionSource = null,
                                     indication = null,
                                     onClick = onOrderClick
                                 )
@@ -285,23 +275,10 @@ fun OrderCard(
     }
 }
 
-private fun reviewDeadlineLabel(deadlineMillis: Long): String {
-    val now = System.currentTimeMillis()
-    val daysPassed = TimeUnit.MILLISECONDS.toDays(now - deadlineMillis).toInt()
-    val daysLeft = Constants.Commerce.REVIEW_WRITE_DEADLINE_DAYS - daysPassed
-
-    return when {
-        daysLeft < 0 -> "만료"
-        daysLeft == 0 -> "D-Day"
-        else -> "D-$daysLeft"
-    }
-}
-
 /** 올해는 '10.15', 이전 해는 '2025.10.15' */
 private fun orderDateLabel(createdAt: Long): String {
-    val year = Calendar.getInstance().apply { timeInMillis = createdAt }.get(Calendar.YEAR)
-    val thisYear = Calendar.getInstance().get(Calendar.YEAR)
-    return createdAt.toFormattedDate(if (year == thisYear) "MM.dd" else "yyyy.MM.dd")
+    val isThisYear = createdAt.toLocalDateTime().year == LocalDate.now().year
+    return createdAt.toFormattedDate(if (isThisYear) "MM.dd" else "yyyy.MM.dd")
 }
 
 @Immutable
@@ -311,7 +288,7 @@ private data class OrderPillData(
     val onClick: () -> Unit
 )
 
-/** 리뷰 쓰기·배송조회 전용 */
+/** 리뷰 쓰기·배송 조회 전용 */
 @Composable
 private fun OrderPill(pill: OrderPillData, modifier: Modifier = Modifier) {
     val contentColor = MaterialTheme.colorScheme.primary
@@ -393,7 +370,6 @@ private fun RowChevron() {
         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
     )
 }
-
 
 private fun previewOrder(
     id: Int,

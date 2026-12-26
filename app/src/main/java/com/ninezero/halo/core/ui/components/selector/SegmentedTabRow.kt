@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -67,8 +67,9 @@ fun SegmentedTabRow(
                 .padding(vertical = 2.dp)
                 .width(with(density) { tabSize.width.toDp() } - 4.dp)
                 .height(36.dp)
+                .dropShadow(MaterialTheme.shapes.small, ChipShadow)  // 선택된 탭에 옅은 그림자
                 .clip(MaterialTheme.shapes.small)
-                .background(MaterialTheme.colorScheme.surface)
+                .background(TabChipColor.copy(alpha = 1f))  // 시트에는 블러가 없어 불투명하게
         )
 
         Row(modifier = Modifier.fillMaxWidth()) {
@@ -84,7 +85,7 @@ fun SegmentedTabRow(
                             }
                         }
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = null,
                             indication = null,
                             onClick = { onTabSelected(index) }
                         ),
@@ -108,7 +109,7 @@ fun SegmentedTabRow(
     }
 }
 
-/** 탭 페이지 전환, 자리에서 짧게 겹쳐 바뀜 */
+/** 탭 페이지 전환 애니메이션 */
 fun segmentedTabTransition(): ContentTransform =
     fadeIn(tween(durationMillis = 180)) togetherWith fadeOut(tween(durationMillis = 120))
 

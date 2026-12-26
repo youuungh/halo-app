@@ -3,7 +3,6 @@ package com.ninezero.halo.feature.store.presentation.my_reviews.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,7 +18,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,7 +54,6 @@ internal fun MyReviewItem(
             .fillMaxWidth()
             .padding(top = 12.dp)
     ) {
-        // 텍스트 컨텐츠 섹션
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -84,7 +81,7 @@ internal fun MyReviewItem(
                             shape = RoundedCornerShape(10.dp)
                         )
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = null,
                             indication = null,
                             onClick = onClick
                         )
@@ -144,13 +141,12 @@ internal fun MyReviewItem(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.weight(1f))
-                // 다른 ⋯처럼 32dp 너비
                 Box(
                     modifier = Modifier
                         .width(32.dp)
                         .height(20.dp)
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = null,
                             indication = null,
                             onClick = onMoreClick
                         )
@@ -175,7 +171,6 @@ internal fun MyReviewItem(
             )
         }
 
-        // 이미지
         ReviewImageRow(
             images = review.images,
             startPadding = horizontalPadding,

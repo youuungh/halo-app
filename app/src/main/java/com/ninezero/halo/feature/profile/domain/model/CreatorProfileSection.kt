@@ -47,7 +47,6 @@ data class CreatorProfileSection(
 )
 
 enum class SectionType {
-    PINNED_POST,
     POST_TAG,
     PRODUCT_TAG
 }

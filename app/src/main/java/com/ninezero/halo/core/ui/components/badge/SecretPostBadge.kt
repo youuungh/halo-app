@@ -20,7 +20,6 @@ import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.preview.HaloLightDarkPreview
 import com.ninezero.halo.core.ui.preview.HaloSurfacePreview
 
-/** 비밀글 뱃지 */
 @Composable
 fun SecretPostBadge(modifier: Modifier = Modifier) {
     Row(

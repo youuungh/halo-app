@@ -15,7 +15,7 @@ data class OrderListState(
     val error: String? = null,
     val snackbarState: SnackbarState? = null,
     val expandedOrderIds: Set<Int> = emptySet(),
-    // 배송조회 시트
+    // 배송 조회 시트
     val shippingSheetOrderId: Int? = null,
     val shippingSheetCreatorId: Int? = null,
     val shippingStatus: ShippingStatusResponse? = null,
@@ -35,7 +35,7 @@ sealed interface OrderListIntent {
     data object DismissShippingSheet : OrderListIntent
     data object NavigateBack : OrderListIntent
     data class NavigateToDetail(val orderId: Int) : OrderListIntent
-    // Snackbar
+    // 스낵바
     data object SnackbarDismissed : OrderListIntent
 }
 

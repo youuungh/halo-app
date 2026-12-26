@@ -3,7 +3,6 @@ package com.ninezero.halo.feature.store.presentation.my_products.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,9 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.ninezero.halo.R
 import com.ninezero.halo.core.ui.components.popup.HaloPopupMenu
@@ -47,7 +44,7 @@ val GroupColors = listOf(
     Color(0xFF78909C)  // Blue Grey
 )
 
-// 막대/배경용 흐린 색상
+// 막대와 배경에 쓰는 연한 색
 val GroupBarColors = listOf(
     Color(0xFFE0A0A0),  // Soft Red
     Color(0xFFDEA0BD),  // Soft Pink
@@ -72,7 +69,7 @@ fun barColorFor(color: Color): Color {
 
 @Composable
 fun ColorPickerPopup(
-    hazeState: HazeState?,
+    hazeState: HazeState,
     selectedColor: Color?,
     onColorSelected: (Color?) -> Unit,
     onDismiss: () -> Unit
@@ -82,8 +79,7 @@ fun ColorPickerPopup(
     HaloPopupMenu(
         hazeState = hazeState,
         alignment = Alignment.TopEnd,
-        onDismiss = onDismiss,
-        offset = IntOffset(0, with(LocalDensity.current) { 32.dp.roundToPx() })
+        onDismiss = onDismiss
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -99,7 +95,7 @@ fun ColorPickerPopup(
                                     .clip(CircleShape)
                                     .border(1.dp, outlineColor, CircleShape)
                                     .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
+                                        interactionSource = null,
                                         indication = null
                                     ) { onColorSelected(null) },
                                 contentAlignment = Alignment.Center
@@ -128,7 +124,7 @@ fun ColorPickerPopup(
                                         ) else Modifier
                                     )
                                     .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
+                                        interactionSource = null,
                                         indication = null
                                     ) { onColorSelected(color) },
                                 contentAlignment = Alignment.Center
@@ -157,7 +153,7 @@ private fun ColorPickerPopupPreview() {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(modifier = Modifier.padding(16.dp)) {
                 ColorPickerPopup(
-                    hazeState = null,
+                    hazeState = remember { HazeState() },
                     selectedColor = GroupColors.first(),
                     onColorSelected = {},
                     onDismiss = {}

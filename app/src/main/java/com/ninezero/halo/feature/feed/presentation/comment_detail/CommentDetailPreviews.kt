@@ -357,7 +357,8 @@ private fun CommentDetailScreenNoImagePreview() {
         CommentDetailScreenContent(
             state = previewCommentDetailNoImageState(),
             onNavigateBack = {},
-            onIntent = {}
+            onIntent = {},
+            onNavigateToReply = {}
         )
     }
 }
@@ -369,7 +370,8 @@ private fun CommentDetailScreenBlockedPostPreview() {
         CommentDetailScreenContent(
             state = previewCommentDetailBlockedPostState(),
             onNavigateBack = {},
-            onIntent = {}
+            onIntent = {},
+            onNavigateToReply = {}
         )
     }
 }
@@ -381,7 +383,8 @@ private fun CommentDetailScreenWithImagesPreview() {
         CommentDetailScreenContent(
             state = previewCommentDetailWithImagesState(),
             onNavigateBack = {},
-            onIntent = {}
+            onIntent = {},
+            onNavigateToReply = {}
         )
     }
 }
@@ -393,7 +396,8 @@ private fun CommentDetailScreenWithVideoPreview() {
         CommentDetailScreenContent(
             state = previewCommentDetailWithVideoState(),
             onNavigateBack = {},
-            onIntent = {}
+            onIntent = {},
+            onNavigateToReply = {}
         )
     }
 }
@@ -405,7 +409,8 @@ private fun CommentDetailScreenLoadingPreview() {
         CommentDetailScreenContent(
             state = previewCommentDetailLoadingState(),
             onNavigateBack = {},
-            onIntent = {}
+            onIntent = {},
+            onNavigateToReply = {}
         )
     }
 }
@@ -417,7 +422,8 @@ private fun CommentDetailScreenNoRepliesPreview() {
         CommentDetailScreenContent(
             state = previewCommentDetailNoRepliesState(),
             onNavigateBack = {},
-            onIntent = {}
+            onIntent = {},
+            onNavigateToReply = {}
         )
     }
 }
@@ -429,7 +435,8 @@ private fun CommentDetailScreenWithParentChainPreview() {
         CommentDetailScreenContent(
             state = previewCommentDetailWithParentChainState(),
             onNavigateBack = {},
-            onIntent = {}
+            onIntent = {},
+            onNavigateToReply = {}
         )
     }
 }

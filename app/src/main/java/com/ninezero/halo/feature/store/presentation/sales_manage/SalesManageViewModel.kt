@@ -23,8 +23,8 @@ class SalesManageViewModel @Inject constructor(
     override val container: OrbitContainer<SalesManageState, SalesManageState, SalesManageSideEffect> =
         orbitContainer(SalesManageState())
 
-    private val listGeneration = ListGeneration()  // 새로고침 뒤 늦게 온 더보기 응답 버림
-    private val trackingGeneration = ListGeneration()  // 시트를 열고 닫을 때마다 올림, 옛 응답은 버림
+    private val listGeneration = ListGeneration()  // 새로고침 전에 보낸 더보기 응답 무시용
+    private val trackingGeneration = ListGeneration()  // 시트를 닫은 뒤 늦게 온 응답 무시용
 
     init {
         load()
@@ -59,7 +59,6 @@ class SalesManageViewModel @Inject constructor(
             is SalesManageIntent.UpdateTrackingNumber -> updateTrackingNumber(intent.trackingNumber)
             is SalesManageIntent.SaveShippingInfo -> saveShippingInfo()
             is SalesManageIntent.DismissShippingError -> dismissShippingError()
-            is SalesManageIntent.DismissToast -> dismissToast()
             is SalesManageIntent.SnackbarDismissed -> dismissSnackbar()
         }
     }
@@ -103,7 +102,7 @@ class SalesManageViewModel @Inject constructor(
             reduce {
                 state.copy(
                     isRefreshing = false,
-                    isLoading = false,  // 버린 더보기의 로딩 표시
+                    isLoading = false,
                     orders = result.items,
                     nextCursor = result.nextCursor,
                     hasMore = result.nextCursor != null,
@@ -114,7 +113,7 @@ class SalesManageViewModel @Inject constructor(
             reduce {
                 state.copy(
                     isRefreshing = false,
-                    toastMessage = error.message ?: "새로고침 실패"
+                    snackbarState = SnackbarState(error.message ?: "새로고침에 실패했습니다", isSystem = true)
                 )
             }
         }
@@ -138,25 +137,24 @@ class SalesManageViewModel @Inject constructor(
                     hasMore = result.nextCursor != null
                 )
             }
-        }.onFailure { e ->
+        }.onFailure { error ->
             if (state.selectedFilter != filter || listGeneration.current() != generation) return@intent
             reduce {
                 state.copy(
                     isLoading = false,
-                    snackbarState = SnackbarState(message = e.message ?: "더 불러오기 실패")
+                    snackbarState = SnackbarState(error.message ?: "더 불러오지 못했습니다")
                 )
             }
         }
     }
 
     private fun loadSummary() = intent {
-        // 스켈레톤은 첫 로드만
         reduce { state.copy(isSummaryLoading = state.salesSummary == null) }
 
         orderRepository.getCreatorSalesSummary().onSuccess { summary ->
             reduce { state.copy(salesSummary = summary, isSummaryLoading = false) }
         }.onFailure {
-            // 요약 실패는 카드만 숨기고 주문 목록은 정상 노출
+            // 실패하면 매출 요약만 숨김
             reduce { state.copy(salesSummary = null, isSummaryLoading = false) }
         }
     }
@@ -167,45 +165,23 @@ class SalesManageViewModel @Inject constructor(
 
     private fun selectFilter(filter: OrderFilter) = intent {
         if (state.selectedFilter == filter) return@intent
-        listGeneration.next()  // 필터를 빠르게 오가도 옛 필터 더보기가 붙지 않게
+        listGeneration.next()  // 이전 필터의 더보기 응답 무시
 
-        // 서버 필터, 1페이지부터
         reduce {
             state.copy(
                 selectedFilter = filter,
                 isLoading = true,
                 orders = emptyList(),
                 nextCursor = null,
-                hasMore = true,
-                error = null
+                hasMore = true
             )
         }
-
-        orderRepository.getCreatorOrders(null, PAGE_SIZE, filter.toQuery()).onSuccess { result ->
-            if (state.selectedFilter != filter) return@intent
-            listGeneration.next()
-            reduce {
-                state.copy(
-                    isLoading = false,
-                    orders = result.items,
-                    nextCursor = result.nextCursor,
-                    hasMore = result.nextCursor != null
-                )
-            }
-        }.onFailure { error ->
-            if (state.selectedFilter != filter) return@intent
-            reduce {
-                state.copy(
-                    isLoading = false,
-                    error = error.message ?: "주문 목록을 불러올 수 없습니다"
-                )
-            }
-        }
+        load()
     }
 
     private fun OrderFilter.toQuery(): String? = if (this == OrderFilter.ALL) null else name
 
-    private fun List<Order>.applyActiveFilter(  // 필터 버킷 벗어난 주문 제거
+    private fun List<Order>.applyActiveFilter(  // 현재 필터에 맞지 않는 주문 제거
         activeFilter: OrderFilter
     ): List<Order> =
         if (activeFilter == OrderFilter.ALL) this else filter { it.matches(activeFilter) }
@@ -228,7 +204,7 @@ class SalesManageViewModel @Inject constructor(
             )
         }
 
-        // creatorId 없이 부르면 서버가 내 배송 묶음을 골라 줌
+        // creatorId가 null이면 내 배송 정보를 응답
         orderRepository.getShippingStatus(orderId, null)
             .onSuccess { shipping ->
                 if (trackingGeneration.current() != generation) return@intent
@@ -236,7 +212,7 @@ class SalesManageViewModel @Inject constructor(
             }
             .onFailure {
                 if (trackingGeneration.current() != generation) return@intent
-                // 실패는 조용히, 시트는 주문에 있는 값으로
+                // 실패하면 주문에 있는 배송 정보만 표시
                 reduce { state.copy(isTrackingStatusLoading = false) }
             }
     }
@@ -261,14 +237,14 @@ class SalesManageViewModel @Inject constructor(
                     statusUpdatingOrderId = null,
                     orders = state.orders.map { if (it.id == orderId) updated else it }
                         .applyActiveFilter(state.selectedFilter),
-                    snackbarState = SnackbarState(message = "주문이 확인되었습니다")
+                    snackbarState = SnackbarState("주문이 확인되었습니다")
                 )
             }
         }.onFailure { error ->
             reduce {
                 state.copy(
                     statusUpdatingOrderId = null,
-                    snackbarState = SnackbarState(message = error.message ?: "주문 확인에 실패했습니다")
+                    snackbarState = SnackbarState(error.message ?: "주문 확인에 실패했습니다")
                 )
             }
         }
@@ -311,7 +287,7 @@ class SalesManageViewModel @Inject constructor(
                     isCancellingOrder = false,
                     orders = state.orders.map { if (it.id == orderId) updated else it }
                         .applyActiveFilter(state.selectedFilter),
-                    snackbarState = SnackbarState(message = "판매가 취소되었습니다")
+                    snackbarState = SnackbarState("판매가 취소되었습니다")
                 )
             }
         }.onFailure { error ->
@@ -319,14 +295,14 @@ class SalesManageViewModel @Inject constructor(
                 state.copy(
                     statusUpdatingOrderId = null,
                     isCancellingOrder = false,
-                    snackbarState = SnackbarState(message = error.message ?: "판매 취소에 실패했습니다")
+                    snackbarState = SnackbarState(error.message ?: "판매 취소에 실패했습니다")
                 )
             }
         }
     }
 
     private fun showShippingSheet(orderId: Int) = intent {
-        // 등록된 송장이면 현재 값으로 채운 수정 시트
+        // 이미 등록한 운송장이 있으면 수정
         val order = state.orders.find { it.id == orderId }
         reduce {
             state.copy(
@@ -372,7 +348,7 @@ class SalesManageViewModel @Inject constructor(
         val unchanged = current?.carrier == state.selectedCarrier &&
             current.trackingNumber == state.trackingNumber.trim()
         if (isEditing && unchanged) {
-            dismissShippingSheet()  // 바뀐 게 없으면 요청 없이 닫기
+            dismissShippingSheet()  // 바뀐 내용이 없으면 요청하지 않음
             return@intent
         }
 
@@ -395,7 +371,7 @@ class SalesManageViewModel @Inject constructor(
                     orders = state.orders.map { if (it.id == orderId) updated else it }
                         .applyActiveFilter(state.selectedFilter),
                     snackbarState = SnackbarState(
-                        message = if (isEditing) "송장번호가 수정되었습니다" else "송장번호가 등록되었습니다"
+                        if (isEditing) "운송장번호가 수정되었습니다" else "운송장번호가 등록되었습니다"
                     )
                 )
             }
@@ -403,7 +379,7 @@ class SalesManageViewModel @Inject constructor(
             reduce {
                 state.copy(
                     isSavingShipping = false,
-                    shippingError = error.message ?: "송장번호 등록에 실패했습니다"
+                    shippingError = error.message ?: "운송장번호 등록에 실패했습니다"
                 )
             }
         }
@@ -415,10 +391,6 @@ class SalesManageViewModel @Inject constructor(
 
     private fun navigateBack() = intent {
         postSideEffect(SalesManageSideEffect.NavigateBack)
-    }
-
-    private fun dismissToast() = intent {
-        reduce { state.copy(toastMessage = null) }
     }
 
     private fun dismissSnackbar() = intent {

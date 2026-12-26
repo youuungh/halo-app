@@ -49,6 +49,13 @@ interface ChatApi {
         @Query("archived") archived: Boolean = true
     ): Response<ApiResponse<Map<String, String>>>
 
+    /** 채팅방 알림 끄기/켜기 */
+    @PUT("api/v1/chats/{roomId}/mute")
+    suspend fun setMuted(
+        @Path("roomId") roomId: Int,
+        @Query("muted") muted: Boolean
+    ): Response<ApiResponse<Map<String, String>>>
+
     /** 채팅방 삭제 */
     @PUT("api/v1/chats/{roomId}/clear")
     suspend fun clearChatRoom(

@@ -39,7 +39,6 @@ class MainViewModel @Inject constructor(
         observePostUploadEvents()
         observeNotificationEvents()
         observeNotificationSync()
-        refreshUnreadCounts()
         observeChatUnread()
     }
 
@@ -54,10 +53,48 @@ class MainViewModel @Inject constructor(
                     }
                     is PostUploadEvent.Failure -> if (event.creatorId == null) {
                         intent {
-                            reduce { state.copy(snackbarState = SnackbarState("게시 실패")) }
+                            reduce { state.copy(snackbarState = SnackbarState("게시에 실패했습니다")) }
                         }
                     }
                 }
+            }
+            .launchIn(viewModelScope)
+    }
+
+    private fun observeNotificationEvents() {
+        notificationEventRepository.events
+            .onEach { event ->
+                when (event) {
+                    is NotificationEvent.NewNotification -> {
+                        intent {
+                            reduce { state.copy(hasUnreadNotification = true) }
+                        }
+                    }
+                    is NotificationEvent.RefreshRequired -> refreshUnreadCounts()
+                    is NotificationEvent.Connected -> {
+                        Timber.d("알림 WebSocket 연결됨")
+
+                        refreshUnreadCounts()
+                    }
+                }
+            }
+            .launchIn(viewModelScope)
+    }
+
+    private fun observeNotificationSync() {
+        notificationSyncBus.events
+            .onEach {
+                refreshUnreadCounts()
+            }
+            .launchIn(viewModelScope)
+    }
+
+    private fun observeChatUnread() {
+        viewModelScope.launch { chatRepository.syncChatRooms() }
+        chatRepository.observeChatRooms()
+            .onEach { rooms ->
+                val hasUnread = rooms.any { it.unreadCount > 0 }
+                intent { reduce { state.copy(hasUnreadMessage = hasUnread) } }
             }
             .launchIn(viewModelScope)
     }
@@ -78,51 +115,11 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    // 연결 수명은 HaloApplication 소유
-    private fun observeNotificationEvents() {
-        notificationEventRepository.events
-            .onEach { event ->
-                when (event) {
-                    is NotificationEvent.NewNotification -> {
-                        intent {
-                            reduce { state.copy(hasUnreadNotification = true) }
-                        }
-                    }
-                    NotificationEvent.RefreshRequired -> refreshUnreadCounts()
-                    is NotificationEvent.Connected -> {
-                        Timber.d("알림 WebSocket 연결됨")
-
-                        refreshUnreadCounts()
-                    }
-                }
-            }
-            .launchIn(viewModelScope)
-    }
-
-    private fun observeNotificationSync() {
-        notificationSyncBus.events
-            .onEach {
-                refreshUnreadCounts()
-            }
-            .launchIn(viewModelScope)
-    }
-
     private fun refreshUnreadCounts() = intent {
         notificationRepository.getUnreadCount()
             .onSuccess { count ->
                 reduce { state.copy(hasUnreadNotification = count > 0) }
             }
-    }
-
-    // 서버 동기화 후 로컬 SSOT로 배지 갱신
-    private fun observeChatUnread() {
-        viewModelScope.launch { chatRepository.syncChatRooms() }
-        chatRepository.observeChatRooms()
-            .onEach { rooms ->
-                val hasUnread = rooms.any { it.unreadCount > 0 }
-                intent { reduce { state.copy(hasUnreadMessage = hasUnread) } }
-            }
-            .launchIn(viewModelScope)
     }
 
     private fun preloadMyProfile() = intent {
