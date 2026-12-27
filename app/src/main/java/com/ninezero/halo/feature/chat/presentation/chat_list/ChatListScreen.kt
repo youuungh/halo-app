@@ -106,7 +106,9 @@ internal fun ChatListScreenContent(
 
     // 맨 위에서 새 메시지를 받으면 위로 올라온 방까지 보이게 함
     DisposableEffect(state.chatRooms.firstOrNull()?.id) {
-        if (!listState.canScrollBackward) listState.requestScrollToItem(0)
+        val atTop = listState.firstVisibleItemIndex == 0 &&
+                listState.firstVisibleItemScrollOffset == 0
+        if (atTop) listState.requestScrollToItem(0)
         onDispose {}
     }
 

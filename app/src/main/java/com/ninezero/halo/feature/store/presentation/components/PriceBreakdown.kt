@@ -67,8 +67,8 @@ fun calcCreatorPriceLines(
             shippingFee = shippingFee,
             freeShippingReason = when {
                 shippingFee > 0L -> null
-                isFreeShippingReached(subtotal) -> FreeShippingReason.AMOUNT
                 creatorId in pricing.shipping.membershipFreeShipIds -> FreeShippingReason.MEMBERSHIP
+                isFreeShippingReached(subtotal) -> FreeShippingReason.AMOUNT
                 else -> FreeShippingReason.COUPON
             },
             earnPoints = calcEarnPoints(subtotal, rate),

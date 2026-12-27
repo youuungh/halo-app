@@ -87,7 +87,7 @@ internal fun ImagePage(
                 .then(modifier),  // 확대보다 뒤에 둬야 축소될 때 잘리지 않음
             contentScale = if (ratio != null || isMorphing) ContentScale.Crop else ContentScale.Fit,
             onState = { state ->
-                onLoadingChange(state is AsyncImagePainter.State.Loading)
+                onLoadingChange(state is AsyncImagePainter.State.Loading && state.painter == null)
                 if (state is AsyncImagePainter.State.Success) {
                     val image = state.result.image
                     if (image.height > 0) imageRatio = image.width.toFloat() / image.height

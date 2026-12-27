@@ -138,9 +138,10 @@ class WishlistViewModel @Inject constructor(
             .onSuccess { result ->
                 listGeneration.next()
                 reduce {
-                    val merged = state.items.mergeFreshHead(result.items) { it.id }
+                    val freshItems = state.withoutPending(result.items)
+                    val merged = state.items.mergeFreshHead(freshItems) { it.id }
                     // 기존 목록을 이어 붙였으면 커서도 그대로 사용
-                    val keepsTail = merged.size > result.items.size
+                    val keepsTail = merged.size > freshItems.size
                     state.copy(
                         items = merged,
                         hasMore = if (keepsTail) state.hasMore else result.nextCursor != null,
@@ -164,7 +165,7 @@ class WishlistViewModel @Inject constructor(
                     state.copy(
                         isRefreshing = false,
                         isLoading = false,
-                        items = result.items,
+                        items = state.withoutPending(result.items),
                         nextCursor = result.nextCursor,
                         hasMore = result.nextCursor != null
                     )
@@ -201,7 +202,10 @@ class WishlistViewModel @Inject constructor(
 
     // 원래 위치로 복원
     private fun List<Wishlist>.restoredAt(index: Int, item: Wishlist): List<Wishlist> =
-        toMutableList().apply { add(index.coerceIn(0, size), item) }
+        if (any { it.id == item.id }) this else toMutableList().apply { add(index.coerceIn(0, size), item) }
+
+    private fun WishlistState.withoutPending(items: List<Wishlist>): List<Wishlist> =
+        items.filter { it.id != deletedItem?.id && it.id != pendingCartMove?.id }
 
     // 삭제·이동 취소
     private fun snackbarActionClicked() = intent {
