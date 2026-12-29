@@ -27,8 +27,10 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -174,10 +176,15 @@ internal fun FeedScreenContent(
     val coroutineScope = rememberCoroutineScope()
     val newPostAuthors = remember(state.newPosts, state.posts) { state.newPostAuthors }
     val hasNewPosts = state.newPosts != null
+    var animatePlacement by remember { mutableStateOf(true) }
     LaunchedEffect(hasNewPosts, listState) {
-        if (!hasNewPosts) return@LaunchedEffect
+        if (!hasNewPosts) {
+            animatePlacement = true
+            return@LaunchedEffect
+        }
         snapshotFlow { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }
             .first { it }
+        animatePlacement = false
         onIntent(FeedIntent.ShowNewPosts)
     }
 
@@ -329,7 +336,9 @@ internal fun FeedScreenContent(
                             items = allPosts,
                             key = { _, post -> post.pendingId?.let { "pending_$it" } ?: "post_${post.id}" }
                         ) { index, post ->
-                            Column(modifier = Modifier.animateItem()) {
+                            Column(
+                                modifier = if (animatePlacement) Modifier.animateItem() else Modifier.animateItem(placementSpec = null)
+                            ) {
                                 if (index == 0) {
                                     HorizontalDivider(
                                         thickness = 0.25.dp,
