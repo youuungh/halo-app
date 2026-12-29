@@ -28,6 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -68,12 +70,15 @@ import com.ninezero.halo.core.ui.theme.GodoRounded
 import com.ninezero.halo.feature.feed.domain.model.MediaType
 import com.ninezero.halo.feature.feed.domain.model.PostContextType
 import com.ninezero.halo.feature.feed.domain.model.videoUrlsById
+import com.ninezero.halo.feature.feed.presentation.components.NewPostsPill
 import com.ninezero.halo.feature.feed.presentation.components.RecommendedCreatorsSection
 import com.ninezero.halo.feature.share.presentation.ShareIntent
 import com.ninezero.halo.feature.share.presentation.ShareSheetHost
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
 
@@ -164,6 +169,16 @@ internal fun FeedScreenContent(
                 listState.animateScrollToItem(0)
             }
         }
+    }
+
+    val coroutineScope = rememberCoroutineScope()
+    val newPostAuthors = remember(state.newPosts, state.posts) { state.newPostAuthors }
+    val hasNewPosts = state.newPosts != null
+    LaunchedEffect(hasNewPosts, listState) {
+        if (!hasNewPosts) return@LaunchedEffect
+        snapshotFlow { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }
+            .first { it }
+        onIntent(FeedIntent.ShowNewPosts)
     }
 
     val videoPostIds = remember(state.posts) {
@@ -408,6 +423,15 @@ internal fun FeedScreenContent(
                     }
                 }
             }
+
+            NewPostsPill(
+                authors = newPostAuthors.take(3),
+                hazeState = hazeState,
+                onClick = { coroutineScope.launch { listState.animateScrollToItem(0) } },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = topPadding)
+            )
         }
         }
     }

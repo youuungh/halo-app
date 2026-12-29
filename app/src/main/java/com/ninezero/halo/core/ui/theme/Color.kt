@@ -125,6 +125,11 @@ private val BlurFieldDark = Color(0xFF3E3E41).copy(alpha = 0.7f)
 val BlurFieldTint: Color
     @Composable @ReadOnlyComposable get() = if (LocalIsDarkTheme.current) BlurFieldDark else BlurFieldLight
 
+private val FloatingCardLight = Color.White.copy(alpha = 0.6f)
+private val FloatingCardDark = Color(0xFF2C2C2F).copy(alpha = 0.7f)
+val FloatingCardTint: Color
+    @Composable @ReadOnlyComposable get() = if (LocalIsDarkTheme.current) FloatingCardDark else FloatingCardLight
+
 // Halo 시그니처 그라데이션
 val HaloGradientStart = Color(0xFF9B9FFF)
 val HaloGradientMid1 = Color(0xFF6BB6FF)

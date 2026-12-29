@@ -1,7 +1,9 @@
 package com.ninezero.halo.feature.feed.presentation
 
+import com.ninezero.halo.core.model.CursorPage
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarState
 import com.ninezero.halo.feature.explore.domain.model.Creator
+import com.ninezero.halo.feature.feed.domain.model.Author
 import com.ninezero.halo.feature.feed.domain.model.Post
 
 data class FeedState(
@@ -13,6 +15,7 @@ data class FeedState(
     val isRefreshing: Boolean = false,
     val hasMore: Boolean = true,
     val nextCursor: String? = null,
+    val newPosts: CursorPage<Post>? = null,
     val error: String? = null,
     val snackbarState: SnackbarState? = null,
     // 현재 로그인한 사용자 정보
@@ -25,13 +28,23 @@ data class FeedState(
     val showShareSheet: Boolean = false,
     val sharePostId: Int? = null,
     val navigateRoomId: Int? = null
-)
+) {
+    val newPostAuthors: List<Author>
+        get() {
+            val postIds = posts.mapTo(HashSet()) { it.id }
+            return newPosts?.items.orEmpty()
+                .takeWhile { it.id !in postIds }
+                .map { it.author }
+                .distinctBy { it.id }
+        }
+}
 
 sealed interface FeedIntent {
     // 데이터 로딩
     data object LoadFeed : FeedIntent
     data object RefreshFeed : FeedIntent
     data object LoadMorePosts : FeedIntent
+    data object ShowNewPosts : FeedIntent
     // 포스트 상호작용
     data class LikePost(val postId: Int) : FeedIntent
     data class UnlikePost(val postId: Int) : FeedIntent

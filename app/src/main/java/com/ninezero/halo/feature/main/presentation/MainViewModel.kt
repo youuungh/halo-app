@@ -12,6 +12,7 @@ import com.ninezero.halo.feature.notification.domain.repository.NotificationEven
 import com.ninezero.halo.feature.notification.domain.repository.NotificationRepository
 import com.ninezero.halo.feature.profile.domain.usecase.GetMyProfileUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -20,6 +21,8 @@ import org.orbitmvi.orbit.OrbitContainerHost
 import org.orbitmvi.orbit.viewmodel.orbitContainer
 import timber.log.Timber
 import javax.inject.Inject
+
+private const val EXIT_WAIT_MILLIS = 2000L
 
 @HiltViewModel
 class MainViewModel @Inject constructor(
@@ -102,6 +105,7 @@ class MainViewModel @Inject constructor(
     fun onIntent(intent: MainIntent) {
         when (intent) {
             is MainIntent.SelectTab -> selectTab(intent.tab)
+            is MainIntent.BackPressed -> pressBack()
             is MainIntent.RefreshUnreadCounts -> refreshUnreadCounts()
             is MainIntent.SnackbarDismissed -> dismissSnackbar()
         }
@@ -112,6 +116,23 @@ class MainViewModel @Inject constructor(
             postSideEffect(MainSideEffect.NavigateToCreatePost)
         } else {
             reduce { state.copy(selectedTab = tab) }
+        }
+    }
+
+    private fun pressBack() = intent {
+        if (state.selectedTab != MainTab.FEED) {
+            reduce { state.copy(selectedTab = MainTab.FEED) }
+            return@intent
+        }
+
+        val notice = SnackbarState("한 번 더 누르면 종료됩니다")
+        reduce { state.copy(snackbarState = notice, isExitReady = true) }
+        delay(EXIT_WAIT_MILLIS)
+        reduce {
+            state.copy(
+                snackbarState = state.snackbarState.takeIf { it != notice },
+                isExitReady = false
+            )
         }
     }
 

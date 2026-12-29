@@ -1,5 +1,6 @@
 package com.ninezero.halo.feature.main.presentation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -57,6 +58,7 @@ import org.orbitmvi.orbit.compose.collectSideEffect
 
 @Composable
 fun MainScreen(
+    isCurrentScreen: Boolean,
     onNavigateToCreatePost: () -> Unit,
     onNavigateToPostDetail: (Int) -> Unit,
     onNavigateToCommentDetail: (Int) -> Unit,
@@ -123,6 +125,10 @@ fun MainScreen(
         updateViewModel.onIntent(AppUpdateIntent.CheckOnLaunch)
     }
 
+    BackHandler(enabled = isCurrentScreen && (state.selectedTab != MainTab.FEED || !state.isExitReady)) {
+        viewModel.onIntent(MainIntent.BackPressed)
+    }
+
     AppUpdateSheetHost(viewModel = updateViewModel)
 
     SnackbarHandler(
@@ -150,6 +156,7 @@ fun MainScreen(
                         snackbarHost = {
                             DefaultSnackbarHost(
                                 hostState = snackbarHostState,
+                                hazeState = bottomBarHazeState,
                                 modifier = Modifier.padding(bottom = BottomBarDefaults.PillSpace)
                             )
                         },

@@ -51,8 +51,10 @@ import com.ninezero.halo.core.ui.components.loading.CenteredLoadingIndicator
 import com.ninezero.halo.core.ui.components.media.Avatar
 import com.ninezero.halo.core.ui.components.modifiers.HaloBlurs
 import com.ninezero.halo.core.ui.components.modifiers.bounceClick
+import com.ninezero.halo.core.ui.components.modifiers.cardBorder
 import com.ninezero.halo.core.ui.components.modifiers.haloBlur
 import com.ninezero.halo.core.ui.components.section.HaloDivider
+import com.ninezero.halo.core.ui.theme.FloatingCardTint
 import com.ninezero.halo.core.ui.theme.LocalIsDarkTheme
 import dev.chrisbanes.haze.HazeState
 
@@ -65,10 +67,8 @@ private val RowHeight = 60.dp
 private val NameStart = 64.dp
 private val CloseTop = 10.dp
 private val CloseEnd = 4.dp
-private val LightCard = Color.White.copy(alpha = 0.8f)
-private val DarkCard = Color(0xFF2C2C2F).copy(alpha = 0.78f)
 private val DarkClose = Color(0xFF3A3A3D)
-private val CardShadow = DropShadow(radius = 24.dp, color = Color.Black.copy(alpha = 0.13f), offset = DpOffset(0.dp, 6.dp))
+private val CardShadow = DropShadow(radius = 6.dp, color = Color.Black.copy(alpha = 0.08f), offset = DpOffset(0.dp, 1.dp))
 private val CloseShadow = DropShadow(radius = 5.dp, color = Color.Black.copy(alpha = 0.18f), offset = DpOffset(0.dp, 1.dp))
 
 /** 언급할 사용자 목록 */
@@ -94,8 +94,9 @@ internal fun MentionSuggestions(
                 .padding(top = CloseTop, end = CloseEnd)
                 .fillMaxWidth()
                 .dropShadow(CardShape, CardShadow)
+                .cardBorder(CardShape)
                 .clip(CardShape)
-                .haloBlur(hazeState, HaloBlurs.field(MaterialTheme.colorScheme.background, if (isDark) DarkCard else LightCard))
+                .haloBlur(hazeState, HaloBlurs.field(MaterialTheme.colorScheme.background, FloatingCardTint))
                 .animateContentSize(tween(MENTION_HEIGHT_MILLIS, easing = MentionHeightEasing))
         ) {
             if (users.isEmpty()) {

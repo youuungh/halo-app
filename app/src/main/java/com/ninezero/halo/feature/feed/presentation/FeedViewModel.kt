@@ -3,6 +3,7 @@ package com.ninezero.halo.feature.feed.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ninezero.halo.core.ui.components.snackbar.SnackbarState
+import com.ninezero.halo.core.util.AppReturnMonitor
 import com.ninezero.halo.core.util.ListGeneration
 import com.ninezero.halo.feature.auth.domain.usecase.GetCurrentUserIdUseCase
 import com.ninezero.halo.feature.explore.domain.usecase.GetPopularCreatorsUseCase
@@ -23,6 +24,7 @@ import com.ninezero.halo.feature.profile.domain.usecase.ObserveMyProfileUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -32,6 +34,7 @@ import org.orbitmvi.orbit.viewmodel.orbitContainer
 import javax.inject.Inject
 
 private const val PAGE_SIZE = 10
+private const val NEW_POSTS_CHECK_MILLIS = 5 * 60 * 1000L
 
 @HiltViewModel
 class FeedViewModel @Inject constructor(
@@ -46,7 +49,8 @@ class FeedViewModel @Inject constructor(
     private val observeMyProfileUseCase: ObserveMyProfileUseCase,
     private val subscriptionEventBus: SubscriptionEventBus,
     private val pendingPostRepository: PendingPostRepository,
-    private val postUploadEventRepository: PostUploadEventRepository
+    private val postUploadEventRepository: PostUploadEventRepository,
+    private val appReturnMonitor: AppReturnMonitor
 ) : ViewModel(), OrbitContainerHost<FeedState, FeedState, FeedSideEffect> {
 
     private val cachedPostsTracker = CachedPostsTracker()
@@ -64,6 +68,7 @@ class FeedViewModel @Inject constructor(
         loadRecommendedCreators()
         loadFeed()
         observeUploadResults()
+        observeAppReturn()
     }
 
     private fun observeSubscriptionEvents() {
@@ -81,6 +86,9 @@ class FeedViewModel @Inject constructor(
                     reduce {
                         state.copy(
                             posts = state.posts.syncWithCache(cachedPostsMap, previousCachedIds),
+                            newPosts = state.newPosts?.let {
+                                it.copy(items = it.items.syncWithCache(cachedPostsMap, previousCachedIds))
+                            },
                             selectedPost = state.selectedPost?.syncWithCache(cachedPostsMap, previousCachedIds)
                         )
                     }
@@ -127,8 +135,47 @@ class FeedViewModel @Inject constructor(
     private fun mergeFirstPageSilently() = intent {
         getHomeFeedUseCase(limit = PAGE_SIZE)
             .onSuccess { result ->
-                reduce { state.copy(posts = (result.items + state.posts).distinctBy { it.id }) }
+                reduce {
+                    state.copy(
+                        posts = (result.items + state.posts).distinctBy { it.id },
+                        newPosts = null
+                    )
+                }
             }
+    }
+
+    private fun observeAppReturn() {
+        appReturnMonitor.awayMillis
+            .filter { it >= NEW_POSTS_CHECK_MILLIS }
+            .onEach { checkNewPosts() }
+            .launchIn(viewModelScope)
+    }
+
+    private fun checkNewPosts() = intent {
+        if (state.posts.isEmpty()) return@intent
+
+        val generation = listGeneration.current()
+        getHomeFeedUseCase(limit = PAGE_SIZE)
+            .onSuccess { result ->
+                if (listGeneration.current() != generation) return@intent
+                reduce {
+                    val checked = state.copy(newPosts = result)
+                    if (checked.newPostAuthors.isEmpty()) state.copy(newPosts = null) else checked
+                }
+            }
+    }
+
+    private fun showNewPosts() = intent {
+        val newPosts = state.newPosts ?: return@intent
+        listGeneration.next()
+        reduce {
+            state.copy(
+                posts = newPosts.items,
+                nextCursor = newPosts.nextCursor,
+                hasMore = newPosts.nextCursor != null,
+                newPosts = null
+            )
+        }
     }
 
     fun onIntent(intent: FeedIntent) {
@@ -139,6 +186,7 @@ class FeedViewModel @Inject constructor(
             }
             is FeedIntent.RefreshFeed -> refreshFeed()
             is FeedIntent.LoadMorePosts -> loadMorePosts()
+            is FeedIntent.ShowNewPosts -> showNewPosts()
             is FeedIntent.LikePost -> likePost(intent.postId)
             is FeedIntent.UnlikePost -> unlikePost(intent.postId)
             is FeedIntent.BookmarkPost -> bookmarkPost(intent.postId)
@@ -194,6 +242,7 @@ class FeedViewModel @Inject constructor(
                         posts = result.items,
                         nextCursor = result.nextCursor,
                         hasMore = result.nextCursor != null,
+                        newPosts = null,
                         error = null
                     )
                 }
@@ -232,6 +281,7 @@ class FeedViewModel @Inject constructor(
                         posts = result.items,
                         nextCursor = result.nextCursor,
                         hasMore = result.nextCursor != null,
+                        newPosts = null,
                         error = null
                     )
                 }

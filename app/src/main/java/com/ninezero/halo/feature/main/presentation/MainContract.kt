@@ -7,7 +7,8 @@ data class MainState(
     val currentUserId: Int? = null,
     val hasUnreadMessage: Boolean = false,
     val hasUnreadNotification: Boolean = false,
-    val snackbarState: SnackbarState? = null
+    val snackbarState: SnackbarState? = null,
+    val isExitReady: Boolean = false
 )
 
 enum class MainTab {
@@ -20,6 +21,7 @@ enum class MainTab {
 
 sealed interface MainIntent {
     data class SelectTab(val tab: MainTab) : MainIntent
+    data object BackPressed : MainIntent
     data object RefreshUnreadCounts : MainIntent
     data object SnackbarDismissed : MainIntent
 }

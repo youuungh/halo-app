@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.dropUnlessStarted
 import androidx.navigation.NavBackStackEntry
@@ -14,6 +15,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navDeepLink
 import androidx.navigation.toRoute
 import com.ninezero.halo.core.deeplink.DeepLinks
@@ -213,7 +215,10 @@ fun HaloNavGraph(
                 enterTransition = null,
                 popExitTransition = pushExit
             ) {
+                val currentEntry by navController.currentBackStackEntryAsState()
+
                 MainScreen(
+                    isCurrentScreen = currentEntry?.destination?.hasRoute<Screen.Main>() == true,
                     onNavigateToCreatePost = {
                         navController.navigateUnlessOnTop(Screen.CreatePost)
                     },
